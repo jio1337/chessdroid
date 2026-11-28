@@ -222,6 +222,25 @@ public class ExplanationAuditRegressionTests
     public void CapturesAndAttackingPushesAreNotProphylactic(string game, string label, string move)
         => Assert.DoesNotContain("prophylactic", Explain(game, label, move));
 
+    // 15.c3 is defended by Qe1, but …Nxc3 wins it (Qxc3?? Qxc3): a pawn sacrifice, not "attacks queen".
+    [Fact]
+    public void DefendedPawnThatTheLineWinsIsASacrifice()
+        => Assert.StartsWith("sacrifices pawn",
+            Explain("Whitaker-Capablanca (New York National 1913)", "15.Qe2", "c2c3"));
+
+    // Taken but won back: after a check in between (Nc4 Bxc4 Nf5+ Kd8 Qxc4), straight away
+    // (Qb6+ Qxb6 axb6), or by winning something else (…Ndb4 Nxb4 Kxg7). Trades, not sacrifices.
+    [Theory]
+    [InlineData("Kennicott-Mackenzie (USA-03.Congress+ 1874 r1)", "17.Kf2", "d2c4")]
+    [InlineData("Haughton-Mackenzie (USA-02.Congress 1871 r2)", "21...Qb6+", "f6b6")]
+    [InlineData("Petrosian-Smejkal (IBM 1973)", "13...Kxg7", "d5b4")]
+    public void PieceWonBackIsNotASacrifice(string game, string label, string move)
+    {
+        string exp = Explain(game, label, move);
+        Assert.DoesNotContain("sacrific", exp);
+        Assert.DoesNotContain("gives up", exp);
+    }
+
     // 8.Bg5 hits the d8 queen: "creates threat on queen" already says it, no ", attacks queen" repeat.
     [Fact]
     public void ThreatIsNotRepeatedAsAPlainAttack()

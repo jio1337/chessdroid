@@ -267,12 +267,16 @@ namespace ChessDroid.Services
                 // (Bxb5), Nc7+ "traps rook" (Qxc7). Drop its attack/threat claims.
                 if (LineMaterialOutcome.MovedPieceIsTaken(firstMove, completeFen, pvs))
                 {
+                    string beforeDrop = cleanedExplanation;
                     cleanedExplanation = DropParts(cleanedExplanation, IsAttackClaim);
                     threatsText = DropParts(threatsText, IsAttackClaim);
                     // A sound sacrifice of a piece leads the line; otherwise, if nothing is left,
-                    // say what's given up (pawn pushes keep their "e-pawn break" etc.).
+                    // say what's given up (pawn pushes keep their "e-pawn break" etc.). A pawn push
+                    // whose point was an attack that just got dropped is a pawn sacrifice too
+                    // (15.c3 "attacks queen" …Nxc3).
                     string? sac = LineMaterialOutcome.DescribeSacrifice(firstMove, completeFen, evaluation);
-                    bool pieceNotPawn = sac != null && !sac.EndsWith(" pawn", StringComparison.Ordinal);
+                    bool attackDropped = cleanedExplanation != beforeDrop;
+                    bool pieceNotPawn = sac != null && (attackDropped || !sac.EndsWith(" pawn", StringComparison.Ordinal));
                     if (pieceNotPawn && !cleanedExplanation.Contains("sacrific", StringComparison.Ordinal))
                         cleanedExplanation = string.IsNullOrWhiteSpace(cleanedExplanation) ? sac! : $"{sac}, {cleanedExplanation}";
                     else if (string.IsNullOrWhiteSpace(cleanedExplanation))

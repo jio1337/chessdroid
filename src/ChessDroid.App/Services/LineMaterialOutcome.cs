@@ -192,12 +192,29 @@ namespace ChessDroid.Services
                 string ep = parts.Length > 3 ? parts[3] : "-";
                 ChessRulesService.ApplyUciMove(board, move, ref castling, ref ep);
                 int row = '8' - move[3], col = move[2] - 'a';
-                if (!ChessUtilities.IsPieceEnPrise(board, row, col, moverWhite)) return false;
-
+                string dest = move.Substring(2, 2);
                 string? pv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move);
                 var plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                bool replyTakes = plies != null && plies.Length >= 2 && plies[1].Length >= 4 && plies[1].Substring(2, 2) == dest;
+
+                if (!ChessUtilities.IsPieceEnPrise(board, row, col, moverWhite))
+                {
+                    // Defended on paper, but the line takes it and the mover neither takes back on
+                    // that square (next move or the one after — Nc4 Bxc4 Nf5+ Kd8 Qxc4 is a trade)
+                    // nor wins something else straight away (…Ndb4 Nxb4 Kxg7): 15.c3 is covered by
+                    // Qe1, yet …Nxc3 wins it since Qxc3 drops the queen (Whitaker–Capablanca 1913).
+                    if (!replyTakes || plies!.Length < 3) return false;
+                    bool retaken = plies[2].Substring(2, 2) == dest || (plies.Length > 4 && plies[4].Substring(2, 2) == dest);
+                    if (retaken) return false;
+                    var b = ChessBoard.FromFEN(fen);
+                    string c2 = parts.Length > 2 ? parts[2] : "-", e2 = parts.Length > 3 ? parts[3] : "-";
+                    int start = Balance(b, moverWhite);
+                    for (int i = 0; i < 3; i++) ChessRulesService.ApplyUciMove(b, plies[i], ref c2, ref e2);
+                    return Balance(b, moverWhite) < start;
+                }
+
                 if (plies == null || plies.Length < 2) return true; // no PV: trust the static check
-                return plies[1].Length >= 4 && plies[1].Substring(2, 2) == move.Substring(2, 2);
+                return replyTakes;
             }
             catch { return false; }
         }
