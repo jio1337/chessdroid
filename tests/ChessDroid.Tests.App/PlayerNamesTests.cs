@@ -8,6 +8,13 @@ namespace ChessDroid.Tests.App;
 /// </summary>
 public class PlayerNamesTests
 {
+    private static readonly string[] ImportedHeaderLines =
+    {
+        "[Event \"USA-03.Congress\"]", "[Site \"Chicago\"]", "[Date \"1874.07.??\"]", "[Round \"1\"]",
+        "[White \"Bock, Frederic\"]", "[Black \"Mackenzie, George Henry\"]", "[Result \"*\"]",
+        "[WhiteElo \"2400\"]",
+    };
+
     [Theory]
     [InlineData("Mackenzie, George Henry", null, "Mackenzie, George Henry")]
     [InlineData("Carlsen, Magnus", "2830", "Carlsen, Magnus [2830]")]
@@ -31,12 +38,7 @@ public class PlayerNamesTests
         };
         var lines = AnalysisBoardForm.PgnHeaderLines(imported, "Bock, Frederic", "Mackenzie, George Henry", 0, 0, Today).ToList();
 
-        Assert.Equal(new[]
-        {
-            "[Event \"USA-03.Congress\"]", "[Site \"Chicago\"]", "[Date \"1874.07.??\"]", "[Round \"1\"]",
-            "[White \"Bock, Frederic\"]", "[Black \"Mackenzie, George Henry\"]", "[Result \"*\"]",
-            "[WhiteElo \"2400\"]",
-        }, lines);
+        Assert.Equal(ImportedHeaderLines, lines);
     }
 
     [Fact]

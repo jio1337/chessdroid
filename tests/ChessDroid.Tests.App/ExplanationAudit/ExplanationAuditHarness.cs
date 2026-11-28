@@ -24,6 +24,8 @@ namespace ChessDroid.Tests.App.ExplanationAudit;
 /// </summary>
 public class ExplanationAuditHarness
 {
+    private static readonly JsonSerializerOptions IndentedJson = new() { WriteIndented = true };
+
     private const int Depth = 15;
     private const int MultiPv = 3;
 
@@ -64,7 +66,7 @@ public class ExplanationAuditHarness
             }
         }
 
-        File.WriteAllText(corpusFile, JsonSerializer.Serialize(corpus, new JsonSerializerOptions { WriteIndented = true }));
+        File.WriteAllText(corpusFile, JsonSerializer.Serialize(corpus, IndentedJson));
     }
 
     // ---------------------------------------------------------------- audit
@@ -86,7 +88,7 @@ public class ExplanationAuditHarness
         {
             var pvs = pos.Lines.Select(l => l.Pv).ToList();
             var block = new StringBuilder();
-            block.AppendLine($"=== {pos.Game} | before {pos.Label} | {pos.Fen}");
+            block.AppendLine(CultureInfo.InvariantCulture, $"=== {pos.Game} | before {pos.Label} | {pos.Fen}");
             bool anyFlag = false;
 
             foreach (var line in pos.Lines)
@@ -95,12 +97,12 @@ public class ExplanationAuditHarness
                 string move = line.Pv.Split(' ')[0];
                 var (exp, def, thr) = Explain(move, pos.Fen, pvs, line.Eval, pos.Lines[0].Eval);
                 string san = Pretty(line.Pv, pos.Fen, 8);
-                block.AppendLine($"{line.Eval} {san}");
-                block.AppendLine($"  → {exp}{(def != "" ? " | 🛡 " + def : "")}{(thr != "" ? " | ⚔ " + thr : "")}");
+                block.AppendLine(CultureInfo.InvariantCulture, $"{line.Eval} {san}");
+                block.AppendLine(CultureInfo.InvariantCulture, $"  → {exp}{(def != "" ? " | 🛡 " + def : "")}{(thr != "" ? " | ⚔ " + thr : "")}");
 
                 foreach (var f in Oracle(pos.Fen, line.Pv, exp, def, thr))
                 {
-                    block.AppendLine($"  !! {f}");
+                    block.AppendLine(CultureInfo.InvariantCulture, $"  !! {f}");
                     string key = f.Split(':')[0];
                     flagCounts[key] = flagCounts.GetValueOrDefault(key) + 1;
                     flags++;
@@ -259,21 +261,21 @@ public class ExplanationAuditHarness
             string? l;
             while ((l = _p.StandardOutput.ReadLine()) != null)
             {
-                if (l.StartsWith("bestmove")) break;
+                if (l.StartsWith("bestmove", StringComparison.Ordinal)) break;
                 var m = Regex.Match(l, @"\bdepth (\d+) .*?\bmultipv (\d+) .*?\bscore (cp|mate) (-?\d+).*? pv (.+)$");
-                if (!m.Success || int.Parse(m.Groups[1].Value) != depth) continue;
-                int raw = int.Parse(m.Groups[4].Value);
+                if (!m.Success || int.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) != depth) continue;
+                int raw = int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture);
                 int white = wtm ? raw : -raw;
                 string eval = m.Groups[3].Value == "mate"
                     ? Score.FromMate(white).ToString()
                     : Score.FromCentipawns(white).ToString();
-                best[int.Parse(m.Groups[2].Value)] = new Line(m.Groups[5].Value.Trim(), eval);
+                best[int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture)] = new Line(m.Groups[5].Value.Trim(), eval);
             }
             return best.Values.Take(multiPv).ToList();
         }
 
         private void Send(string s) { _p.StandardInput.WriteLine(s); _p.StandardInput.Flush(); }
-        private void WaitFor(string token) { string? l; while ((l = _p.StandardOutput.ReadLine()) != null && !l.StartsWith(token)) { } }
+        private void WaitFor(string token) { string? l; while ((l = _p.StandardOutput.ReadLine()) != null && !l.StartsWith(token, StringComparison.Ordinal)) { } }
         public void Dispose() { try { Send("quit"); _p.WaitForExit(2000); } catch { } _p.Dispose(); }
     }
 }

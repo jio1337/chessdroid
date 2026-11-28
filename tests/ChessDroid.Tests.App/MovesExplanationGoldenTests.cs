@@ -181,7 +181,7 @@ public class MovesExplanationGoldenTests
     {
         var board = ChessDroid.Models.ChessBoard.FromFEN("r2q1r1k/pp1bn1pB/1b2p2p/n1p1N3/8/B1N5/P1Q2PPP/3R1RK1 b - - 1 18");
         var defenses = DefenseDetection.AnalyzeDefensesAfterMove(board, "d7e8", movingPlayerIsWhite: false);
-        Assert.DoesNotContain(defenses, d => d.Description.StartsWith("saves"));
+        Assert.DoesNotContain(defenses, d => d.Description.StartsWith("saves", StringComparison.Ordinal));
     }
 
     // Bd4 blocks Rd8's line to the undefended Qd1. A quiet bishop move uncovers the queen

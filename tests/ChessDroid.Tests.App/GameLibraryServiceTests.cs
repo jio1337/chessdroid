@@ -17,6 +17,9 @@ namespace ChessDroid.Tests.App;
 /// </summary>
 public class GameLibraryServiceTests : IDisposable
 {
+    private static readonly string[] BlacksInInputOrder = { "Steinitz, William", "Paulsen, Louis" };
+    private static readonly string[] OpeningSans = { "e4", "e5", "Nf3", "Nc6" };
+
     private static readonly string[] NewestFirstIds = { "g3", "g2", "g1" };
 
     private readonly string _appFolder;
@@ -175,7 +178,7 @@ public class GameLibraryServiceTests : IDisposable
 
         Assert.Equal((2, 0), (saved, skipped));
         var all = _library.LoadAll();
-        Assert.Equal(new[] { "Steinitz, William", "Paulsen, Louis" }, all.Select(g => g.Black)); // input order kept
+        Assert.Equal(BlacksInInputOrder, all.Select(g => g.Black)); // input order kept
         var ruy = all[0];
         Assert.Equal("Mackenzie, George Henry", ruy.White);
         Assert.Equal("London", ruy.Event);
@@ -216,7 +219,7 @@ public class GameLibraryServiceTests : IDisposable
     public void SanMoves_StripsHeadersCommentsVariationsNagsAndResult()
     {
         string pgn = "[White \"A\"]\n\n1. e4 $1 {best} e5 (1... c5 2. Nf3 (2. c3)) 2. Nf3 ; note\nNc6 1-0";
-        Assert.Equal(new[] { "e4", "e5", "Nf3", "Nc6" }, GameLibraryService.SanMoves(pgn));
+        Assert.Equal(OpeningSans, GameLibraryService.SanMoves(pgn));
     }
 
     [Fact]

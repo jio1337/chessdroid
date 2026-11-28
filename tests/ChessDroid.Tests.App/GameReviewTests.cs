@@ -21,6 +21,10 @@ namespace ChessDroid.Tests.App;
 /// </summary>
 public class GameReviewTests
 {
+    private static readonly string[] MateInOneEvals = { "Mate in -1", "-5.00" };
+    private static readonly string[] OpeningEvals = { "+0.30", "+0.25" };
+    private static readonly int[] KeyMomentHalfMoves = { 1, 6, 9 };
+
     private static readonly Lazy<List<ReviewAuditHarness.Move>> Corpus = new(ReviewAuditHarness.Replay);
 
     private static ReviewAuditHarness.Move Played(string game, string label)
@@ -65,7 +69,7 @@ public class GameReviewTests
     public void BlackDeliveringMate_IsNotABlunder()
     {
         var (q, sym, _) = MoveClassificationService.ClassifyMove(BeforeQh4, "d8h4", "Qh4#", isWhiteMove: false,
-            bestMove: "a7a6", "Mate in -1", new[] { "Mate in -1", "-5.00" }, "Mate in 0", prevEvalAfter: null);
+            bestMove: "a7a6", "Mate in -1", MateInOneEvals, "Mate in 0", prevEvalAfter: null);
         Assert.Equal((Q.Best, ""), (q, sym));
     }
 
@@ -97,7 +101,7 @@ public class GameReviewTests
     {
         const string start = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
         var (q, _, _) = MoveClassificationService.ClassifyMove(start, "g2g4", "g4!!", isWhiteMove: true,
-            bestMove: "e2e4", "+0.30", new[] { "+0.30", "+0.25" }, "-2.50", prevEvalAfter: null);
+            bestMove: "e2e4", "+0.30", OpeningEvals, "-2.50", prevEvalAfter: null);
         Assert.Equal(Q.Blunder, q);
     }
 
@@ -129,7 +133,7 @@ public class GameReviewTests
         MoveReviewResult R(int ply, Q q) => new() { Node = new MoveNode { HalfMove = ply, SanMove = "x" }, Quality = q, IsWhiteMove = ply % 2 == 0 };
         var results = new[] { R(9, Q.Blunder), R(2, Q.Best), R(4, Q.Inaccuracy), R(1, Q.Brilliant), R(6, Q.Mistake), R(7, Q.Precise) };
 
-        Assert.Equal(new[] { 1, 6, 9 }, ConsoleOutputFormatter.KeyMoments(results).Select(r => r.Node.HalfMove));
+        Assert.Equal(KeyMomentHalfMoves, ConsoleOutputFormatter.KeyMoments(results).Select(r => r.Node.HalfMove));
     }
 
     [Fact]
