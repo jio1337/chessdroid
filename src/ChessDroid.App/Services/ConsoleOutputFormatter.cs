@@ -47,20 +47,28 @@ namespace ChessDroid.Services
         private (string fen, string evaluation, List<string> pvs, List<string> evals, WDLInfo? wdl, int depth) _lastLiveData
             = ("", "", new List<string>(), new List<string>(), null, 0);
 
-        // Continuous mode: the game's own move, searched separately (UCI searchmoves), shown
-        // under the live lines while it isn't one of them.
-        private (string fen, string pv, string eval)? _liveGameMove;
+        /// <summary>
+        /// A move from the move tree that isn't among the engine's top lines, searched on its own
+        /// (UCI searchmoves): the game's next move, or the first move of a variation the user added.
+        /// </summary>
+        public sealed record ExtraMoveLine(string Pv, string Eval, bool IsGameMove);
+
+        // Continuous mode: the tree's next moves, searched separately, shown under the live
+        // lines while they aren't among them.
+        private (string fen, IReadOnlyList<ExtraMoveLine> lines)? _liveExtraMoves;
 
         /// <summary>
-        /// Sets (or clears, with null) the game-move line for continuous mode and re-renders the
-        /// live lines if they're showing that position. UI thread only.
+        /// Sets (or clears, with null) the game/variation-move lines for continuous mode and
+        /// re-renders the live lines if they're showing that position. UI thread only.
         /// </summary>
-        public void SetLiveGameMove(string? fen, string? pv = null, string? eval = null)
+        public void SetLiveExtraMoves(string? fen, IReadOnlyList<ExtraMoveLine>? lines = null)
         {
-            _liveGameMove = fen != null && pv != null && eval != null ? (fen, pv, eval) : null;
-            if (fen != null && _liveGameMove != null && _lastLiveData.fen == fen && _lastLiveData.pvs.Count > 0)
+            _liveExtraMoves = fen != null && lines is { Count: > 0 } ? (fen, lines) : null;
+            if (fen != null && _liveExtraMoves != null && _lastLiveData.fen == fen && _lastLiveData.pvs.Count > 0)
                 DisplayLiveLines(_lastLiveData.fen, _lastLiveData.evaluation, _lastLiveData.pvs, _lastLiveData.evals, _lastLiveData.wdl, _lastLiveData.depth);
         }
+
+        private static string ExtraMoveHeader(ExtraMoveLine line) => line.IsGameMove ? "▶ Game move:" : "▷ Variation move:";
 
         // Continuous analysis re-renders every ~150ms while the search deepens, but the
         // position itself doesn't change between ticks — only the eval/PVs do. Caching
@@ -2452,7 +2460,7 @@ namespace ChessDroid.Services
         private sealed record AnalysisReportData(
             bool IsOnlyWinningMove, bool IsPreciseSaving,
             MoveLineReportData? Best, MoveLineReportData? Second, MoveLineReportData? Third,
-            RecommendedSectionData? Recommended, MoveLineReportData? GameMove = null);
+            RecommendedSectionData? Recommended, IReadOnlyList<(MoveLineReportData Line, ExtraMoveLine Source)>? ExtraMoves = null);
 
         /// <summary>
         /// Computes everything DisplayAnalysisResults needs to render — SAN conversion,
@@ -2465,7 +2473,7 @@ namespace ChessDroid.Services
         private AnalysisReportData BuildAnalysisReport(
             string bestMove, string evaluation, List<string> pvs, List<string> evaluations, string fen,
             bool showBestLine, bool showSecondLine, bool showThirdLine,
-            (string pv, string eval)? gameMove = null)
+            IReadOnlyList<ExtraMoveLine>? extraMoves = null)
         {
             // Detect "only winning move" scenario:
             // Best move is winning but second-best loses the advantage
@@ -2672,26 +2680,28 @@ namespace ChessDroid.Services
                 }
             }
 
-            // The game's own move when it isn't among the top lines (searched on its own with
-            // UCI searchmoves): same explanation pipeline, always graded against the best line.
-            MoveLineReportData? gameMoveLine = null;
-            if (gameMove is { } gm && !string.IsNullOrWhiteSpace(gm.pv))
+            // The tree's next moves that aren't among the top lines — the game's own move and
+            // the user's variations (searched on their own with UCI searchmoves): same
+            // explanation pipeline, always graded against the best line.
+            var extraLines = new List<(MoveLineReportData, ExtraMoveLine)>();
+            foreach (var em in extraMoves ?? Array.Empty<ExtraMoveLine>())
             {
-                var gameSan = ChessNotationService.ConvertFullPvToSan(gm.pv, fen,
+                if (string.IsNullOrWhiteSpace(em.Pv)) continue;
+                var extraSan = ChessNotationService.ConvertFullPvToSan(em.Pv, fen,
                     ChessRulesService.ApplyUciMove, ChessRulesService.CanReachSquare, ChessRulesService.FindAllPiecesOfSameType);
-                string gameFirst = gm.pv.Split(' ')[0];
-                string formattedGameEval = FormatEvaluation(gm.eval);
+                string extraFirst = em.Pv.Split(' ')[0];
+                string formattedExtraEval = FormatEvaluation(em.Eval);
 
-                var gameClassification = GameMoveClassification(fen, bestLineEval, gm.eval);
+                var extraClassification = GameMoveClassification(fen, bestLineEval, em.Eval);
 
-                var pvsWithGame = new List<string>(pvs) { gm.pv };
-                var (exp, threats, defenses) = ComputeMoveLineContent(gameFirst, fen, pvsWithGame, formattedGameEval,
+                var pvsWithExtra = new List<string>(pvs) { em.Pv };
+                var (exp, threats, defenses) = ComputeMoveLineContent(extraFirst, fen, pvsWithExtra, formattedExtraEval,
                     showThreats: true, showExplanation: true, null, bestLineEval);
-                gameMoveLine = new MoveLineReportData(gameSan, formattedGameEval, exp, threats, defenses,
-                    gameClassification, gm.pv);
+                extraLines.Add((new MoveLineReportData(extraSan, formattedExtraEval, exp, threats, defenses,
+                    extraClassification, em.Pv), em));
             }
 
-            return new AnalysisReportData(isOnlyWinningMove, isPreciseSaving, best, second, third, recommended, gameMoveLine);
+            return new AnalysisReportData(isOnlyWinningMove, isPreciseSaving, best, second, third, recommended, extraLines);
         }
 
         /// <summary>
@@ -2740,11 +2750,12 @@ namespace ChessDroid.Services
                         isOnlyWinningMove: false, classification: third.Classification, pvUciLine: third.PvUciLine);
                 }
 
-                if (report.GameMove is { } game)
+                foreach (var (game, source) in report.ExtraMoves ?? Array.Empty<(MoveLineReportData, ExtraMoveLine)>())
                 {
                     Color gameHeader = isDarkMode ? Color.FromArgb(150, 170, 196) : Color.FromArgb(52, 74, 104);
-                    AppendTextWithFormat($"▶ Game move:{Environment.NewLine}", richTextBox.BackColor, gameHeader, FontStyle.Bold);
-                    DisplayMoveLine("Game move", game.San, game.Eval, fen, game.Explanation, game.ThreatsText, game.DefensesText,
+                    AppendTextWithFormat($"{ExtraMoveHeader(source)}{Environment.NewLine}", richTextBox.BackColor, gameHeader, FontStyle.Bold);
+                    DisplayMoveLine(source.IsGameMove ? "Game move" : "Variation move", game.San, game.Eval, fen,
+                        game.Explanation, game.ThreatsText, game.DefensesText,
                         gameHeader, pvExplanationColor, isOnlyWinningMove: false,
                         classification: game.Classification, pvUciLine: game.PvUciLine);
                 }
@@ -2808,13 +2819,13 @@ namespace ChessDroid.Services
             bool showThirdLine,
             WDLInfo? wdl = null,
             List<BookMove>? bookMoves = null,
-            (string pv, string eval)? gameMove = null,
+            IReadOnlyList<ExtraMoveLine>? extraMoves = null,
             CancellationToken ct = default)
         {
             string fen = completeFen ?? throw new ArgumentNullException(nameof(completeFen));
 
             var report = await Task.Run(
-                () => BuildAnalysisReport(bestMove, evaluation, pvs, evaluations, fen, showBestLine, showSecondLine, showThirdLine, gameMove),
+                () => BuildAnalysisReport(bestMove, evaluation, pvs, evaluations, fen, showBestLine, showSecondLine, showThirdLine, extraMoves),
                 ct);
 
             if (ct.IsCancellationRequested) return;
@@ -2879,7 +2890,7 @@ namespace ChessDroid.Services
             int depth,
             WDLInfo? wdl = null,
             List<BookMove>? bookMoves = null,
-            (string pv, string eval)? gameMove = null)
+            IReadOnlyList<ExtraMoveLine>? extraMoves = null)
         {
             string fen = completeFen ?? throw new ArgumentNullException(nameof(completeFen));
             SuspendDrawing();
@@ -2936,16 +2947,17 @@ namespace ChessDroid.Services
                         lineColors[2], expColor, pvUciLine: pvs[2]);
                 }
 
-                // The game's move outside the top lines: eval, line and quality tag, as above.
-                if (gameMove is { } gm && !string.IsNullOrWhiteSpace(gm.pv))
+                // The game's / variations' moves outside the top lines: eval, line and quality tag.
+                foreach (var em in extraMoves ?? Array.Empty<ExtraMoveLine>())
                 {
-                    string gameSan = ChessNotationService.ConvertFullPvToSan(gm.pv, fen,
+                    if (string.IsNullOrWhiteSpace(em.Pv)) continue;
+                    string gameSan = ChessNotationService.ConvertFullPvToSan(em.Pv, fen,
                         ChessRulesService.ApplyUciMove, ChessRulesService.CanReachSquare, ChessRulesService.FindAllPiecesOfSameType);
                     string bestEval = evaluations.Count > 0 ? evaluations[0] : evaluation;
                     Color gameHeader = isDark ? Color.FromArgb(150, 170, 196) : Color.FromArgb(52, 74, 104);
-                    AppendTextWithFormat($"▶ Game move:{Environment.NewLine}", richTextBox.BackColor, gameHeader, FontStyle.Bold);
-                    DisplayMoveLine("", gameSan, FormatEvaluation(gm.eval), fen, "", "", "",
-                        gameHeader, expColor, classification: GameMoveClassification(fen, bestEval, gm.eval), pvUciLine: gm.pv);
+                    AppendTextWithFormat($"{ExtraMoveHeader(em)}{Environment.NewLine}", richTextBox.BackColor, gameHeader, FontStyle.Bold);
+                    DisplayMoveLine("", gameSan, FormatEvaluation(em.Eval), fen, "", "", "",
+                        gameHeader, expColor, classification: GameMoveClassification(fen, bestEval, em.Eval), pvUciLine: em.Pv);
                 }
 
                 if (config?.ShowThreats == true)
@@ -3033,17 +3045,18 @@ namespace ChessDroid.Services
                 ResetFormatting();
             }
 
-            // The game's move, when the live lines don't include it: eval, line and quality tag
-            // against the current best line.
-            if (_liveGameMove is { } gm && gm.fen == fen && gm.pv.Length >= 4 &&
-                !pvs.Take(count).Any(p => p.Split(' ')[0] == gm.pv.Split(' ')[0]))
+            // The game's / variations' moves, when the live lines don't include them: eval, line
+            // and quality tag against the current best line.
+            foreach (var gm in _liveExtraMoves is { } live && live.fen == fen ? live.lines : Array.Empty<ExtraMoveLine>())
             {
-                string gameSan = ChessNotationService.ConvertFullPvToSan(gm.pv, fen,
+                if (gm.Pv.Length < 4 || pvs.Take(count).Any(p => p.Split(' ')[0] == gm.Pv.Split(' ')[0]))
+                    continue;
+                string gameSan = ChessNotationService.ConvertFullPvToSan(gm.Pv, fen,
                     ChessRulesService.ApplyUciMove, ChessRulesService.CanReachSquare, ChessRulesService.FindAllPiecesOfSameType);
                 var gameTokens = gameSan.Split(' ');
                 string tag = "";
                 double? bestParsed = MovesExplanation.ParseEvaluation(evaluation);
-                double? gameParsed = MovesExplanation.ParseEvaluation(gm.eval);
+                double? gameParsed = MovesExplanation.ParseEvaluation(gm.Eval);
                 if (config?.ShowMoveQuality == true && bestParsed.HasValue && gameParsed.HasValue)
                 {
                     var cls = GetMoveClassification(bestParsed.Value, gameParsed.Value, whiteToMove);
@@ -3051,11 +3064,11 @@ namespace ChessDroid.Services
                 }
                 Color gameColor = GetThemeColor(Color.FromArgb(150, 170, 196), Color.FromArgb(52, 74, 104));
                 richTextBox.SelectionColor = gameColor;
-                richTextBox.AppendText($" ▶ {FormatEvaluation(gm.eval)}  ");
+                richTextBox.AppendText($" {(gm.IsGameMove ? "▶" : "▷")} {FormatEvaluation(gm.Eval)}  ");
                 richTextBox.SelectionColor = GetThemeColor(Color.LightGray, Color.Black);
                 richTextBox.AppendText(string.Join(" ", gameTokens.Take(MaxLivePly)) + (gameTokens.Length > MaxLivePly ? " …" : ""));
                 richTextBox.SelectionColor = gameColor;
-                richTextBox.AppendText($"{tag}  (game move){Environment.NewLine}");
+                richTextBox.AppendText($"{tag}  ({(gm.IsGameMove ? "game move" : "variation move")}){Environment.NewLine}");
                 ResetFormatting();
             }
 

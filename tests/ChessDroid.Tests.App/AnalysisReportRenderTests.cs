@@ -114,7 +114,7 @@ public class AnalysisReportRenderTests
 
                     await formatter.DisplayAnalysisResultsAsync("d7d6", "+0.45", pvs, evals, Fen,
                         showBestLine: true, showSecondLine: true, showThirdLine: true,
-                        gameMove: ("a7a6 d2d4 c5d4", "+1.50"));
+                        extraMoves: new[] { new ConsoleOutputFormatter.ExtraMoveLine("a7a6 d2d4 c5d4", "+1.50", IsGameMove: true) });
                     text = richTextBox.Text;
                 }
                 catch (Exception ex) { failure = ex; }
@@ -156,7 +156,7 @@ public class AnalysisReportRenderTests
 
                     formatter.DisplayLiveLines(Fen, "+0.45",
                         new List<string> { "d7d6 d2d4", "g8f6 e4e5", "e7e6 d2d4" }, evals, null, 20);
-                    formatter.SetLiveGameMove(Fen, "a7a6 d2d4 c5d4", "+1.50");
+                    formatter.SetLiveExtraMoves(Fen, new[] { new ConsoleOutputFormatter.ExtraMoveLine("a7a6 d2d4 c5d4", "+1.50", IsGameMove: true) });
                     shown = richTextBox.Text;
 
                     formatter.DisplayLiveLines(Fen, "+0.45",
@@ -178,6 +178,61 @@ public class AnalysisReportRenderTests
         Assert.Contains("?!  (game move)", shown);
         Assert.DoesNotContain("(game move)", hidden);
     }
+    // A variation the user added (…b2 beside the played …h5) gets its own line, labelled as a
+    // variation move, both in the full report and in the live lines.
+    [Fact]
+    public void VariationMove_IsLabelledApartFromTheGameMove()
+    {
+        Exception? failure = null;
+        string? report = null, live = null;
+
+        var thread = new Thread(() =>
+        {
+            var richTextBox = new RichTextBox();
+            using var hostForm = new Form { WindowState = FormWindowState.Minimized, ShowInTaskbar = false };
+            hostForm.Controls.Add(richTextBox);
+
+            hostForm.Load += async (_, _) =>
+            {
+                try
+                {
+                    var config = new AppConfig { ShowMoveQuality = true, ShowExplanations = true };
+                    var formatter = new ConsoleOutputFormatter(richTextBox, config, MovesExplanation.GenerateMoveExplanation);
+                    var pvs = new List<string> { "d7d6 d2d4 c5d4 f3d4", "g8f6 e4e5 f6d5", "e7e6 d2d4 d7d5" };
+                    var evals = new List<string> { "+0.45", "+0.50", "+0.55" };
+                    var extra = new[]
+                    {
+                        new ConsoleOutputFormatter.ExtraMoveLine("a7a6 d2d4 c5d4", "+1.50", IsGameMove: true),
+                        new ConsoleOutputFormatter.ExtraMoveLine("h7h6 d2d4 c5d4", "+0.90", IsGameMove: false),
+                    };
+
+                    await formatter.DisplayAnalysisResultsAsync("d7d6", "+0.45", pvs, evals, Fen,
+                        showBestLine: true, showSecondLine: true, showThirdLine: true, extraMoves: extra);
+                    report = richTextBox.Text;
+
+                    formatter.DisplayLiveLines(Fen, "+0.45", pvs, evals, null, 20);
+                    formatter.SetLiveExtraMoves(Fen, extra);
+                    live = richTextBox.Text;
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { Application.Exit(); }
+            };
+
+            Application.Run(hostForm);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "render test thread did not complete in time");
+
+        Assert.Null(failure);
+        Assert.Contains("▶ Game move:", report);
+        Assert.Contains("▷ Variation move:", report);
+        Assert.Contains("+0.90 h6", report);
+        Assert.Contains("(game move)", live);
+        Assert.Contains("▷ +0.90", live);
+        Assert.Contains("(variation move)", live);
+    }
+
     // Explanations off (raw fixed-depth view): the game-move line still shows, graded.
     [Fact]
     public void RawResults_WithGameMove_RenderGradedGameMoveLine()
@@ -201,7 +256,7 @@ public class AnalysisReportRenderTests
                         new List<string> { "d7d6 d2d4", "g8f6 e4e5", "e7e6 d2d4" },
                         new List<string> { "+0.45", "+0.50", "+0.55" }, Fen,
                         showBestLine: true, showSecondLine: true, showThirdLine: true, depth: 15,
-                        gameMove: ("a7a6 d2d4 c5d4", "+1.50"));
+                        extraMoves: new[] { new ConsoleOutputFormatter.ExtraMoveLine("a7a6 d2d4 c5d4", "+1.50", IsGameMove: true) });
                     text = richTextBox.Text;
                 }
                 catch (Exception ex) { failure = ex; }

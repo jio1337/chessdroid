@@ -71,7 +71,7 @@ namespace ChessDroid
             {
                 lblStatus.Text = "Analyzing...";
                 consoleFormatter?.ResetLiveExpand();
-                consoleFormatter?.SetLiveGameMove(null);
+                consoleFormatter?.SetLiveExtraMoves(null);
                 ShowBookInfoImmediate(fen);
                 _lastLiveUpdate = DateTime.MinValue; // always show first depth update immediately
 
@@ -296,8 +296,8 @@ namespace ChessDroid
                     showBest, showSecond, showThird, depth, wdl, bookMoves);
 
                 // Same game-move line as with explanations (see below), raw style.
-                var rawGameMove = await GetGameMoveLineAsync(fen, pvs, depth, ct);
-                if (rawGameMove != null && !ct.IsCancellationRequested &&
+                var rawGameMove = await GetExtraMoveLinesAsync(fen, pvs, depth, ct);
+                if (rawGameMove.Count > 0 && !ct.IsCancellationRequested &&
                     GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
                 {
                     consoleFormatter?.DisplayAnalysisResultsRaw(
@@ -311,11 +311,11 @@ namespace ChessDroid
                     recommendedMove, evaluation, pvs, evals, fen,
                     showBest, showSecond, showThird, wdl, bookMoves, ct: ct);
 
-                // The game's next move isn't among the top lines (2.f4 in a King's Gambit):
-                // search it on its own and show it as a fourth, graded line. Rendered after
-                // the top lines so they never wait on this second search.
-                var gameMove = await GetGameMoveLineAsync(fen, pvs, depth, ct);
-                if (gameMove != null && !ct.IsCancellationRequested &&
+                // The game's next move isn't among the top lines (2.f4 in a King's Gambit), or
+                // the user added variations here: search each on its own and show them as extra,
+                // graded lines. Rendered after the top lines so they never wait on these searches.
+                var gameMove = await GetExtraMoveLinesAsync(fen, pvs, depth, ct);
+                if (gameMove.Count > 0 && !ct.IsCancellationRequested &&
                     GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
                 {
                     await consoleFormatter.DisplayAnalysisResultsAsync(
@@ -401,9 +401,9 @@ namespace ChessDroid
         {
             try
             {
-                var line = await GetGameMoveLineAsync(fen, new List<string>(), depth, ct, useSideEngine: true);
-                if (line is { } l && !ct.IsCancellationRequested && GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
-                    consoleFormatter?.SetLiveGameMove(fen, l.pv, l.eval);
+                var lines = await GetExtraMoveLinesAsync(fen, new List<string>(), depth, ct, useSideEngine: true);
+                if (lines.Count > 0 && !ct.IsCancellationRequested && GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
+                    consoleFormatter?.SetLiveExtraMoves(fen, lines);
             }
             catch (Exception ex)
             {
@@ -411,22 +411,46 @@ namespace ChessDroid
             }
         }
 
-        /// <summary>
-        /// The game's next main-line move from the current node, searched alone with UCI
-        /// "searchmoves" at the analysis depth — or null when there is no next move, it's
-        /// already one of the top lines, or the search was cancelled. Only reached from
-        /// auto-analysis, which is suspended while a Game Review holds the engine.
-        /// </summary>
-        private async Task<(string pv, string eval)?> GetGameMoveLineAsync(string fen, List<string> pvs, int depth, CancellationToken ct,
-            bool useSideEngine = false)
-        {
-            if (engineService == null || ct.IsCancellationRequested) return null;
-            var node = moveTree.CurrentNode;
-            if (GetPositionKey(node.FEN) != GetPositionKey(fen)) return null;
-            string? uci = node.GetMainLine()?.UciMove;
-            if (string.IsNullOrEmpty(uci) || uci.Length < 4) return null;
-            if (pvs.Any(p => p.Split(' ')[0] == uci)) return null;
+        // At most this many tree moves get their own search per position.
+        private const int MaxExtraMoveLines = 3;
 
+        /// <summary>
+        /// The tree's next moves from the current node that aren't already top lines, each
+        /// searched alone with UCI "searchmoves" at the analysis depth: the game's next move
+        /// (when this position is on the game's main line) and the first move of each variation
+        /// branching here. Empty when there's none or the search was cancelled. Only reached
+        /// from auto-analysis, which is suspended while a Game Review holds the engine.
+        /// </summary>
+        private async Task<List<ConsoleOutputFormatter.ExtraMoveLine>> GetExtraMoveLinesAsync(string fen, List<string> pvs, int depth,
+            CancellationToken ct, bool useSideEngine = false)
+        {
+            var result = new List<ConsoleOutputFormatter.ExtraMoveLine>();
+            if (engineService == null || ct.IsCancellationRequested) return result;
+            var node = moveTree.CurrentNode;
+            if (GetPositionKey(node.FEN) != GetPositionKey(fen)) return result;
+
+            // The first child is the game's move only if this position is itself on the game's
+            // main line; inside a variation, every next move is a variation move.
+            bool onGameLine = true;
+            for (var n = node; n != null; n = n.Parent)
+                if (!n.IsMainLine) { onGameLine = false; break; }
+
+            for (int i = 0; i < node.Children.Count && result.Count < MaxExtraMoveLines; i++)
+            {
+                string uci = node.Children[i].UciMove;
+                if (string.IsNullOrEmpty(uci) || uci.Length < 4) continue;
+                if (pvs.Any(p => p.Split(' ')[0] == uci)) continue;
+                var line = await SearchTreeMoveAsync(fen, uci, depth, useSideEngine, ct);
+                if (ct.IsCancellationRequested) return new();
+                if (line is { } l)
+                    result.Add(new ConsoleOutputFormatter.ExtraMoveLine(l.pv, l.eval, IsGameMove: i == 0 && onGameLine));
+            }
+            return result;
+        }
+
+        private async Task<(string pv, string eval)?> SearchTreeMoveAsync(string fen, string uci, int depth, bool useSideEngine,
+            CancellationToken ct)
+        {
             string key = $"{GetPositionKey(fen)}|{uci}|{depth}";
             if (_gameMoveLineCache.TryGetValue(key, out var cachedLine)) return cachedLine;
 
