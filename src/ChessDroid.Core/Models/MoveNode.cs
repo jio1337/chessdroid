@@ -91,6 +91,36 @@ namespace ChessDroid.Models
             return Children.Count > 0 ? Children[0] : null;
         }
 
+        /// <summary>True when every node from the root down to this one is a first child: the game's own line.</summary>
+        public bool IsOnGameLine
+        {
+            get
+            {
+                for (var n = this; n != null; n = n.Parent)
+                    if (!n.IsMainLine) return false;
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// The next moves stored here that aren't among <paramref name="listedMoves"/> (the engine's
+        /// top lines' first moves), in tree order, at most <paramref name="max"/>. IsGameMove is set
+        /// for the first child of a position on the game's line; every other one is a variation move.
+        /// </summary>
+        public List<(string Uci, bool IsGameMove)> GetUnlistedNextMoves(IEnumerable<string> listedMoves, int max)
+        {
+            var listed = new HashSet<string>(listedMoves);
+            bool onGameLine = IsOnGameLine;
+            var result = new List<(string, bool)>();
+            for (int i = 0; i < Children.Count && result.Count < max; i++)
+            {
+                string uci = Children[i].UciMove;
+                if (string.IsNullOrEmpty(uci) || uci.Length < 4 || listed.Contains(uci)) continue;
+                result.Add((uci, i == 0 && onGameLine));
+            }
+            return result;
+        }
+
         /// <summary>
         /// Navigate to next move in main line
         /// </summary>

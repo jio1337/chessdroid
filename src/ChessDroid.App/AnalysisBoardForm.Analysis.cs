@@ -429,21 +429,12 @@ namespace ChessDroid
             var node = moveTree.CurrentNode;
             if (GetPositionKey(node.FEN) != GetPositionKey(fen)) return result;
 
-            // The first child is the game's move only if this position is itself on the game's
-            // main line; inside a variation, every next move is a variation move.
-            bool onGameLine = true;
-            for (var n = node; n != null; n = n.Parent)
-                if (!n.IsMainLine) { onGameLine = false; break; }
-
-            for (int i = 0; i < node.Children.Count && result.Count < MaxExtraMoveLines; i++)
+            foreach (var (uci, isGameMove) in node.GetUnlistedNextMoves(pvs.Select(p => p.Split(' ')[0]), MaxExtraMoveLines))
             {
-                string uci = node.Children[i].UciMove;
-                if (string.IsNullOrEmpty(uci) || uci.Length < 4) continue;
-                if (pvs.Any(p => p.Split(' ')[0] == uci)) continue;
                 var line = await SearchTreeMoveAsync(fen, uci, depth, useSideEngine, ct);
                 if (ct.IsCancellationRequested) return new();
                 if (line is { } l)
-                    result.Add(new ConsoleOutputFormatter.ExtraMoveLine(l.pv, l.eval, IsGameMove: i == 0 && onGameLine));
+                    result.Add(new ConsoleOutputFormatter.ExtraMoveLine(l.pv, l.eval, isGameMove));
             }
             return result;
         }
