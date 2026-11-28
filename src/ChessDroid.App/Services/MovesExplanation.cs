@@ -325,8 +325,20 @@ namespace ChessDroid.Services
                         }
 
                         string? passedPawnInfo = PositionalEvaluation.DetectPassedPawn(tempBoard, destRank, destFile, isWhite);
-                        if (!string.IsNullOrEmpty(passedPawnInfo))
-                            reasons.Add(passedPawnInfo);
+                        // A promotion has no pawn left to be passed
+                        if (!string.IsNullOrEmpty(passedPawnInfo) && bestMove.Length == 4)
+                        {
+                            // A pawn that was already passed isn't "created" by pushing it: …h6-h5 with no
+                            // enemy pawns on the g/h files just advances it.
+                            if (PositionalEvaluation.DetectPassedPawn(board, srcRank, srcFile, isWhite) != null)
+                            {
+                                string fileName = $"{(char)('a' + destFile)}-pawn";
+                                reasons.Remove($"advances {fileName}");
+                                passedPawnInfo = $"advances passed {fileName}";
+                            }
+                            if (!reasons.Contains("advances passed pawn"))
+                                reasons.Add(passedPawnInfo);
+                        }
 
                         string? connectedInfo = PositionalEvaluation.DetectConnectedPawns(tempBoard, destRank, destFile, isWhite);
                         if (!string.IsNullOrEmpty(connectedInfo) && reasons.Count < 2)

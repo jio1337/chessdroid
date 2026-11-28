@@ -294,9 +294,20 @@ namespace ChessDroid.Services
                     bool pieceNotPawn = sac != null && (attackDropped || !sac.EndsWith(" pawn", StringComparison.Ordinal));
                     bool alreadySaid = System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"sacrific|gives up|loses ");
                     static bool BareAdvance(string p) => p.StartsWith("advances ", StringComparison.Ordinal) && p.EndsWith("-pawn", StringComparison.Ordinal);
+                    // Claims about a pushed pawn that's just been taken for good no longer hold:
+                    // …b2 Bxb2 "creates dangerous passed b-pawn | b-pawn threatens promotion".
+                    string pushedFile = firstMove.Length >= 4 ? firstMove[2].ToString() : "";
+                    bool AboutLostPawn(string p) => BareAdvance(p) || p == "advances passed pawn" ||
+                        System.Text.RegularExpressions.Regex.IsMatch(p, $@"^((creates (dangerous )?|advances )passed {pushedFile}-pawn|{pushedFile}-pawn threatens promotion)$");
                     if (pieceNotPawn && !alreadySaid)
                     {
-                        string rest = sac!.EndsWith(" pawn", StringComparison.Ordinal) ? DropParts(cleanedExplanation, BareAdvance) : cleanedExplanation;
+                        string rest = cleanedExplanation;
+                        if (sac!.EndsWith(" pawn", StringComparison.Ordinal))
+                        {
+                            bool lost = LineMaterialOutcome.MovedPieceIsLost(firstMove, completeFen, pvs);
+                            rest = DropParts(cleanedExplanation, lost ? AboutLostPawn : BareAdvance);
+                            if (lost) threatsText = DropParts(threatsText, AboutLostPawn);
+                        }
                         cleanedExplanation = string.IsNullOrWhiteSpace(rest) ? sac : $"{sac}, {rest}";
                     }
                     else if (string.IsNullOrWhiteSpace(cleanedExplanation))
@@ -310,10 +321,6 @@ namespace ChessDroid.Services
                         string lead = sac ?? LineMaterialOutcome.DescribeGivenUp(firstMove, completeFen, pvs) ?? "";
                         if (lead == "sacrifices pawn" || lead.StartsWith("gives up pawn", StringComparison.Ordinal))
                         {
-                            // Claims about the pawn that's just been taken no longer hold.
-                            string file = firstMove.Length >= 4 ? firstMove[2].ToString() : "";
-                            bool AboutLostPawn(string p) => BareAdvance(p) || p == "advances passed pawn" ||
-                                System.Text.RegularExpressions.Regex.IsMatch(p, $@"^(creates (dangerous )?passed {file}-pawn|{file}-pawn threatens promotion)$");
                             string rest = DropParts(cleanedExplanation, AboutLostPawn);
                             threatsText = DropParts(threatsText, AboutLostPawn);
                             cleanedExplanation = string.IsNullOrWhiteSpace(rest) ? lead : $"{lead}, {rest}";
@@ -354,8 +361,14 @@ namespace ChessDroid.Services
                     LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) is <= 0)
                 {
                     string captured = CapturedPieceName(firstMove, completeFen);
-                    cleanedExplanation = string.Join(", ", cleanedExplanation.Split(ThreatListSeparator, StringSplitOptions.None)
-                        .Select(p => p.Trim() == $"wins {captured}" ? $"captures {captured}" : p));
+                    if (captured != "")
+                        cleanedExplanation = string.Join(", ", cleanedExplanation.Split(ThreatListSeparator, StringSplitOptions.None)
+                            .Select(p => p.Trim() == $"wins {captured}" ? $"captures {captured}" : p));
+                    else
+                        // A quiet move's "wins rook" that the line takes back: 50.Be7+ (discovered
+                        // check) Ke6 Bxg5 Kxf7 is a rook for a rook.
+                        cleanedExplanation = DropParts(cleanedExplanation, p =>
+                            System.Text.RegularExpressions.Regex.IsMatch(p, @"^wins (pawn|knight|bishop|rook|queen)$"));
                 }
 
                 // "hangs X" is a static guess; if the line's own continuation loses nothing, the

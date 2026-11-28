@@ -228,6 +228,42 @@ public class ExplanationAuditRegressionTests
         => Assert.StartsWith("sacrifices pawn",
             Explain("Whitaker-Capablanca (New York National 1913)", "15.Qe2", "c2c3"));
 
+    // ---- fourth corpus (games4.pgn): club-level games (1300-2000), names anonymised.
+
+    // A sacrificed passed pawn is gone: no "creates dangerous passed b-pawn | b-pawn threatens
+    // promotion" after …b2 Bxb2.
+    [Fact]
+    public void SacrificedPassedPawnMakesNoPassedPawnClaims()
+    {
+        var (exp, threats, _) = ComposeWithThreats("Club10 1677-1704 (German Amateur Ch 2026/27 Group E r4.22)", "52...h5", "b3b2");
+        Assert.Equal("sacrifices pawn", exp);
+        Assert.DoesNotContain("promotion", threats);
+    }
+
+    // The h-pawn was passed before …h5 (White has no g- or h-pawns): pushing it doesn't create one.
+    [Fact]
+    public void PushingAnAlreadyPassedPawnDoesNotCreateOne()
+    {
+        var (exp, _, _) = ComposeWithThreats("Club10 1677-1704 (German Amateur Ch 2026/27 Group E r4.22)", "52...h5", "h6h5");
+        Assert.DoesNotContain("creates passed", exp);
+        Assert.Contains("advances passed h-pawn", exp);
+    }
+
+    // 50.Be7+ is a real discovered check and Bxg5 takes a rook, but …Kxf7 takes one back:
+    // a quiet move's "wins rook" needs the line to keep it.
+    [Fact]
+    public void QuietMoveDoesNotWinWhatTheLineGivesBack()
+        => Assert.Equal("discovered check, clears f-file for rook",
+            Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", "f6e7"));
+
+    private static (string exp, string threats, string defenses) ComposeWithThreats(string game, string label, string move)
+    {
+        var pos = Corpus.Value.Single(p => p.Game == game && p.Label == label);
+        var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == move);
+        return ConsoleOutputFormatter.ComposeMoveLine(
+            move, pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
+    }
+
     // A quiet pawn step that supports a neighbour's push into contested ground, which then hits
     // something: …h6 for …g5 against h4 (Djurhuus–Carlsen), 1…c6 for …d5 (Caro-Kann), c3 for d4
     // (Evans Gambit), …b6 for …c5 next to the fianchetto.
