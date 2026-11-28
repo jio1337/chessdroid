@@ -222,6 +222,11 @@ public class ExplanationAuditRegressionTests
     public void CapturesAndAttackingPushesAreNotProphylactic(string game, string label, string move)
         => Assert.DoesNotContain("prophylactic", Explain(game, label, move));
 
+    // 8.Bg5 hits the d8 queen: "creates threat on queen" already says it, no ", attacks queen" repeat.
+    [Fact]
+    public void ThreatIsNotRepeatedAsAPlainAttack()
+        => Assert.Equal("creates threat on queen", Explain("Mackenzie-Paulsen", "8.cxd4", "c1g5"));
+
     // 51.Rc7 slides along the 7th rank from h7: the rook was already there, nothing "penetrates".
     [Fact]
     public void RookAlreadyOnSeventhDoesNotPenetrate()

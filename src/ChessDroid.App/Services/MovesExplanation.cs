@@ -485,6 +485,11 @@ namespace ChessDroid.Services
                         return "improves position";
                 }
 
+                // "creates threat on rook" already says "attacks rook": drop the plain repeat so the
+                // second slot can hold something new.
+                reasons.RemoveAll(r => r.StartsWith("attacks ", StringComparison.Ordinal)
+                    && reasons.Contains("creates threat on " + r["attacks ".Length..]));
+
                 return string.Join(", ", reasons.Take(2)); // Limit to 2 reasons for brevity
             }
             catch
