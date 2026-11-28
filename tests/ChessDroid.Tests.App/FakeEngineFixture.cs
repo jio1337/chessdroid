@@ -15,6 +15,7 @@ public static class FakeEngineFixture
     public static string HangPath => GetPath("fakeuciengine-hang");
     public static string CrashPath => GetPath("fakeuciengine-crash");
     public static string NullMovePath => GetPath("fakeuciengine-nullmove");
+    public static string DieIdlePath => GetPath("fakeuciengine-dieidle");
 
     private static string GetPath(string baseName)
     {
@@ -37,7 +38,7 @@ public static class FakeEngineFixture
                     "FakeUciEngine.csproj should copy it here automatically.", sourceExe);
 
             string[] extensions = { ".exe", ".dll", ".runtimeconfig.json", ".deps.json" };
-            foreach (var variant in new[] { "fakeuciengine-hang", "fakeuciengine-crash", "fakeuciengine-nullmove" })
+            foreach (var variant in new[] { "fakeuciengine-hang", "fakeuciengine-crash", "fakeuciengine-nullmove", "fakeuciengine-dieidle" })
             {
                 foreach (var ext in extensions)
                 {

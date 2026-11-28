@@ -7,11 +7,13 @@
 //   fakeuciengine-hang.exe    - never responds to "go" (simulates a hung engine)
 //   fakeuciengine-crash.exe   - exits the process shortly after starting (simulates a crash)
 //   fakeuciengine-nullmove.exe - always answers "go" with bestmove 0000 (no legal move)
+//   fakeuciengine-dieidle.exe - completes the handshake normally, then exits while idle
 
 string exeName = Path.GetFileNameWithoutExtension(Environment.ProcessPath ?? "").ToLowerInvariant();
 bool hang = exeName.Contains("hang");
 bool crash = exeName.Contains("crash");
 bool nullMove = exeName.Contains("nullmove");
+bool dieIdle = exeName.Contains("dieidle");
 
 // Optional: when set, every line received on stdin is appended here. Lets tests (e.g. the
 // §3.3 setoption-caching regression test) assert on exactly what ChessEngineService sent
@@ -104,6 +106,8 @@ while ((line = Console.In.ReadLine()) != null)
     else if (line == "isready")
     {
         Send("readyok");
+        if (dieIdle)
+            _ = Task.Run(async () => { await Task.Delay(1000); Environment.Exit(1); });
     }
     else if (line.StartsWith("setoption name MultiPV value"))
     {

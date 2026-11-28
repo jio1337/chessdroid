@@ -364,33 +364,15 @@ namespace ChessDroid
 
         // Continuous mode's main engine is busy with "go infinite", so the game-move search
         // runs on a second, single-threaded instance of the same engine, started on first use.
-        private ChessEngineService? _sideEngine;
-        private string? _sideEnginePath;
-        private readonly SemaphoreSlim _sideEngineGate = new(1, 1);
+        private SideEngineHost? _sideEngine;
+        private bool _sideEngineClosed; // set on form close: no host gets created after that
 
-        private async Task<ChessEngineService?> GetSideEngineAsync()
+        private Task<ChessEngineService?> GetSideEngineAsync()
         {
-            if (config == null || string.IsNullOrEmpty(config.SelectedEngine)) return null;
-            string path = Path.Combine(config.GetEnginesPath(), config.SelectedEngine);
-            await _sideEngineGate.WaitAsync();
-            try
-            {
-                if (_sideEngine != null && _sideEnginePath == path && _sideEngine.State != EngineState.Error)
-                    return _sideEngine;
-                _sideEngine?.Dispose(); // first use, a different engine selected, or crashed
-                _sideEngine = null;
-                var engine = new ChessEngineService(config);
-                await engine.InitializeAsync(path);
-                _sideEngine = engine;
-                _sideEnginePath = path;
-                return engine;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[Analysis] side engine failed to start: {ex.Message}");
-                return null;
-            }
-            finally { _sideEngineGate.Release(); }
+            if (_sideEngineClosed || config == null || string.IsNullOrEmpty(config.SelectedEngine))
+                return Task.FromResult<ChessEngineService?>(null);
+            _sideEngine ??= new SideEngineHost(config);
+            return _sideEngine.GetAsync(Path.Combine(config.GetEnginesPath(), config.SelectedEngine));
         }
 
         /// <summary>
