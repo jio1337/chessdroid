@@ -228,6 +228,23 @@ public class ExplanationAuditRegressionTests
         => Assert.StartsWith("sacrifices pawn",
             Explain("Whitaker-Capablanca (New York National 1913)", "15.Qe2", "c2c3"));
 
+    // A quiet pawn step that supports a neighbour's push into contested ground, which then hits
+    // something: …h6 for …g5 against h4 (Djurhuus–Carlsen), 1…c6 for …d5 (Caro-Kann), c3 for d4
+    // (Evans Gambit), …b6 for …c5 next to the fianchetto.
+    [Theory]
+    [InlineData("Djurhuus-Carlsen (ch-NOR 2006)", "41...Kc4", "h7h6", "prepares g5")]
+    [InlineData("Chigorin-Mackenzie", "1...e5", "c7c6", "prepares d5, creates connected pawns")]
+    [InlineData("Mackenzie-Paulsen", "5.c3", "c2c3", "creates threat on bishop, prepares d4")]
+    [InlineData("Elder-Mackenzie (USA-02.Congress 1871 r3)", "3...Nf6", "b7b6", "prepares c5 and fianchetto Bb7")]
+    public void PawnStepPreparesANeighboursPush(string game, string label, string move, string expected)
+        => Assert.Equal(expected, Explain(game, label, move));
+
+    // h3 supports g4, but a pawn on g4 would hit nothing: no plan to name (and h3's real job,
+    // stopping …Bg4, keeps its place).
+    [Fact]
+    public void SupportedPushThatHitsNothingPreparesNothing()
+        => Assert.DoesNotContain("prepares g4", Explain("Mackenzie-Paulsen", "9.Nc3", "h2h3"));
+
     // A pawn push the opponent takes and keeps: "sacrifices pawn" when the engine rates the line
     // sound (b4 Bxb4, +0.01), "gives up pawn (…)" when not — and claims about that pawn being
     // passed or promoting go with it (…a5 Rxa5, 45.e7 Nxe7).

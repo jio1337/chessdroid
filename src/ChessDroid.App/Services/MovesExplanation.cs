@@ -306,6 +306,16 @@ namespace ChessDroid.Services
                         if (!string.IsNullOrEmpty(prophylactic))
                             reasons.Add(prophylactic);
 
+                        // Prepares a neighbour's push: …c6 for …d5, …h6 for …g5. Not when the step is
+                        // luft for a castled king — that's what it's for.
+                        if (reasons.Count < 2 && targetPiece == '.' &&
+                            string.IsNullOrEmpty(DetectLuft(board, srcRank, srcFile, destRank, destFile, isWhite)))
+                        {
+                            string? prepares = PositionalEvaluation.DetectPreparesPawnPush(board, srcRank, srcFile, destRank, destFile, isWhite);
+                            if (!string.IsNullOrEmpty(prepares))
+                                reasons.Add(prepares);
+                        }
+
                         // Fianchetto preparation: g3/b3 or g6/b6 with bishop still home
                         if (reasons.Count < 2)
                         {
@@ -489,6 +499,15 @@ namespace ChessDroid.Services
                 // second slot can hold something new.
                 reasons.RemoveAll(r => r.StartsWith("attacks ", StringComparison.Ordinal)
                     && reasons.Contains("creates threat on " + r["attacks ".Length..]));
+
+                // "prepares c5, prepares fianchetto Bb7" → "prepares c5 and fianchetto Bb7"
+                int push = reasons.FindIndex(r => System.Text.RegularExpressions.Regex.IsMatch(r, "^prepares [a-h][1-8]$"));
+                int fian = reasons.FindIndex(r => r.StartsWith("prepares fianchetto ", StringComparison.Ordinal));
+                if (push >= 0 && fian >= 0)
+                {
+                    reasons[push] = $"{reasons[push]} and {reasons[fian]["prepares ".Length..]}";
+                    reasons.RemoveAt(fian);
+                }
 
                 return string.Join(", ", reasons.Take(2)); // Limit to 2 reasons for brevity
             }

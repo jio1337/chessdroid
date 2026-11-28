@@ -323,6 +323,63 @@ namespace ChessDroid.Services
             catch { return null; }
         }
 
+        /// <summary>
+        /// "prepares d5": a quiet pawn step that newly supports a neighbouring pawn's advance
+        /// square, one the opponent contests — …c6 for …d5, c3 for d4, …h6 for …g5 against a
+        /// pawn on h4. The square must be empty, the push not already supported by a pawn, and
+        /// the pushed pawn must then hit something (a pawn break or a piece kick).
+        /// </summary>
+        public static string? DetectPreparesPawnPush(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite)
+        {
+            try
+            {
+                if (srcFile != destFile || Math.Abs(destRank - srcRank) != 1) return null; // quiet single step
+
+                int fwd = isWhite ? -1 : 1;
+                char ownPawn = isWhite ? 'P' : 'p';
+                int supportedRank = destRank + fwd; // the squares the moved pawn now defends
+                if (supportedRank < 0 || supportedRank >= 8) return null;
+
+                var after = new ChessBoard(board.GetArray());
+                after.SetPiece(srcRank, srcFile, '.');
+                after.SetPiece(destRank, destFile, ownPawn);
+
+                foreach (int file in new[] { destFile - 1, destFile + 1 })
+                {
+                    if (file < 0 || file >= 8 || !after.IsEmpty(supportedRank, file)) continue;
+
+                    // A pawn of ours on that file that can reach the square: one step, or two from home
+                    int oneBack = supportedRank - fwd, twoBack = supportedRank - 2 * fwd;
+                    int homeRank = isWhite ? 6 : 1;
+                    bool oneStep = oneBack >= 0 && oneBack < 8 && after.GetPiece(oneBack, file) == ownPawn;
+                    bool twoStep = !oneStep && twoBack == homeRank && after.IsEmpty(oneBack, file) &&
+                                   after.GetPiece(twoBack, file) == ownPawn;
+                    if (!oneStep && !twoStep) continue;
+
+                    if (CoveredByPawn(board, supportedRank, file, isWhite)) continue;     // already supported
+                    if (!ChessUtilities.IsSquareAttackedBy(after, supportedRank, file, !isWhite)) continue; // nothing to prepare against
+
+                    // The push must do something once there: hit a pawn (a break, …g5 against h4)
+                    // or a piece (a kick, …b5 against Bc4). Otherwise it's no plan (h3 "prepares g4"
+                    // with nothing on f5/h5).
+                    int hitRank = supportedRank + fwd;
+                    bool hits = false;
+                    if (hitRank >= 0 && hitRank < 8)
+                        foreach (int hf in new[] { file - 1, file + 1 })
+                        {
+                            if (hf < 0 || hf >= 8) continue;
+                            char target = after.GetPiece(hitRank, hf);
+                            if (target != '.' && char.IsUpper(target) != isWhite && char.ToUpperInvariant(target) != 'K') hits = true;
+                        }
+                    if (!hits) continue;
+
+                    return $"prepares {(char)('a' + file)}{8 - supportedRank}";
+                }
+                return null;
+            }
+            catch { return null; }
+        }
+
         /// <summary>Is (row, col) already attacked by one of our (the mover's) pawns?</summary>
         private static bool CoveredByPawn(ChessBoard board, int row, int col, bool isWhite)
         {
