@@ -277,10 +277,33 @@ namespace ChessDroid.Services
                     string? sac = LineMaterialOutcome.DescribeSacrifice(firstMove, completeFen, evaluation);
                     bool attackDropped = cleanedExplanation != beforeDrop;
                     bool pieceNotPawn = sac != null && (attackDropped || !sac.EndsWith(" pawn", StringComparison.Ordinal));
-                    if (pieceNotPawn && !cleanedExplanation.Contains("sacrific", StringComparison.Ordinal))
-                        cleanedExplanation = string.IsNullOrWhiteSpace(cleanedExplanation) ? sac! : $"{sac}, {cleanedExplanation}";
+                    bool alreadySaid = System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"sacrific|gives up|loses ");
+                    static bool BareAdvance(string p) => p.StartsWith("advances ", StringComparison.Ordinal) && p.EndsWith("-pawn", StringComparison.Ordinal);
+                    if (pieceNotPawn && !alreadySaid)
+                    {
+                        string rest = sac!.EndsWith(" pawn", StringComparison.Ordinal) ? DropParts(cleanedExplanation, BareAdvance) : cleanedExplanation;
+                        cleanedExplanation = string.IsNullOrWhiteSpace(rest) ? sac : $"{sac}, {rest}";
+                    }
                     else if (string.IsNullOrWhiteSpace(cleanedExplanation))
                         cleanedExplanation = sac ?? LineMaterialOutcome.DescribeGivenUp(firstMove, completeFen, pvs) ?? "";
+                    else if (!alreadySaid && !forcedMateLine && LineMaterialOutcome.MovedPieceIsLost(firstMove, completeFen, pvs))
+                    {
+                        // A pawn the opponent takes and keeps: a gambit if the engine rates it sound,
+                        // otherwise just given up — 2.f4 exf4 (King's Gambit, −0.6) "gives up pawn
+                        // (exf4)", not "advances f-pawn". Pieces are left to the "loses X" reading;
+                        // in a forced mate the mate is the story.
+                        string lead = sac ?? LineMaterialOutcome.DescribeGivenUp(firstMove, completeFen, pvs) ?? "";
+                        if (lead == "sacrifices pawn" || lead.StartsWith("gives up pawn", StringComparison.Ordinal))
+                        {
+                            // Claims about the pawn that's just been taken no longer hold.
+                            string file = firstMove.Length >= 4 ? firstMove[2].ToString() : "";
+                            bool AboutLostPawn(string p) => BareAdvance(p) || p == "advances passed pawn" ||
+                                System.Text.RegularExpressions.Regex.IsMatch(p, $@"^(creates (dangerous )?passed {file}-pawn|{file}-pawn threatens promotion)$");
+                            string rest = DropParts(cleanedExplanation, AboutLostPawn);
+                            threatsText = DropParts(threatsText, AboutLostPawn);
+                            cleanedExplanation = string.IsNullOrWhiteSpace(rest) ? lead : $"{lead}, {rest}";
+                        }
+                    }
                 }
 
                 // A discovered attack whose target just takes the uncovered piece, or a file cleared

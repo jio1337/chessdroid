@@ -203,20 +203,48 @@ namespace ChessDroid.Services
                     // that square (next move or the one after — Nc4 Bxc4 Nf5+ Kd8 Qxc4 is a trade)
                     // nor wins something else straight away (…Ndb4 Nxb4 Kxg7): 15.c3 is covered by
                     // Qe1, yet …Nxc3 wins it since Qxc3 drops the queen (Whitaker–Capablanca 1913).
-                    if (!replyTakes || plies!.Length < 3) return false;
-                    bool retaken = plies[2].Substring(2, 2) == dest || (plies.Length > 4 && plies[4].Substring(2, 2) == dest);
-                    if (retaken) return false;
-                    var b = ChessBoard.FromFEN(fen);
-                    string c2 = parts.Length > 2 ? parts[2] : "-", e2 = parts.Length > 3 ? parts[3] : "-";
-                    int start = Balance(b, moverWhite);
-                    for (int i = 0; i < 3; i++) ChessRulesService.ApplyUciMove(b, plies[i], ref c2, ref e2);
-                    return Balance(b, moverWhite) < start;
+                    return replyTakes && KeptByOpponent(plies!, fen, moverWhite);
                 }
 
                 if (plies == null || plies.Length < 2) return true; // no PV: trust the static check
                 return replyTakes;
             }
             catch { return false; }
+        }
+
+        /// <summary>
+        /// The PV's reply takes the moved piece and the opponent keeps it: no retake on that
+        /// square within the mover's next two moves and the mover still down material after the
+        /// next one. 2.f4 exf4 Bc4 (King's Gambit) — the pawn is gone; e4 dxe4 Nxe4 is a trade.
+        /// </summary>
+        public static bool MovedPieceIsLost(string move, string fen, List<string>? pvs)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(move) || move.Length < 4) return false;
+                var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 2 || plies[1].Length < 4 || plies[1].Substring(2, 2) != move.Substring(2, 2))
+                    return false;
+                string[] parts = fen.Split(' ');
+                return KeptByOpponent(plies, fen, parts.Length > 1 && parts[1] == "w");
+            }
+            catch { return false; }
+        }
+
+        // plies[1] has taken the piece plies[0] moved: not retaken (Nc4 Bxc4 Nf5+ Kd8 Qxc4 is a
+        // trade) and not made up for straight away (…Ndb4 Nxb4 Kxg7).
+        private static bool KeptByOpponent(string[] plies, string fen, bool moverWhite)
+        {
+            if (plies.Length < 3) return false;
+            string dest = plies[0].Substring(2, 2);
+            bool retaken = plies[2].Substring(2, 2) == dest || (plies.Length > 4 && plies[4].Substring(2, 2) == dest);
+            if (retaken) return false;
+            string[] parts = fen.Split(' ');
+            var b = ChessBoard.FromFEN(fen);
+            string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+            int start = Balance(b, moverWhite);
+            for (int i = 0; i < 3; i++) ChessRulesService.ApplyUciMove(b, plies[i], ref castling, ref ep);
+            return Balance(b, moverWhite) < start;
         }
 
         /// <summary>"sacrifices knight" for the piece <paramref name="move"/> moves, when the engine

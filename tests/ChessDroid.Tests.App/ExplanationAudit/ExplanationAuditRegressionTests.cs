@@ -52,7 +52,7 @@ public class ExplanationAuditRegressionTests
 
     [Theory]
     // A: 13...b5 "creates threat on bishop" — Bxb5 just takes the pawn.
-    [InlineData("Haughton-Mackenzie (USA-02.Congress 1871 r2)", "13...d6", "b7b5", "advances b-pawn")]
+    [InlineData("Haughton-Mackenzie (USA-02.Congress 1871 r2)", "13...d6", "b7b5", "gives up pawn (Bxb5)")]
     // A: 19.Nc7+ "traps rook | wins rook on a8" — Qxc7; White is still winning, so it's a sacrifice.
     [InlineData("Mackenzie-Haughton (USA-02.Congress 1871 r1)", "19.Nc3", "d5c7", "sacrifices knight")]
     // C: 28.Rxc1? bxc1=Q — the rook swaps cancel out; the promotion is the loss.
@@ -227,6 +227,28 @@ public class ExplanationAuditRegressionTests
     public void DefendedPawnThatTheLineWinsIsASacrifice()
         => Assert.StartsWith("sacrifices pawn",
             Explain("Whitaker-Capablanca (New York National 1913)", "15.Qe2", "c2c3"));
+
+    // A pawn push the opponent takes and keeps: "sacrifices pawn" when the engine rates the line
+    // sound (b4 Bxb4, +0.01), "gives up pawn (…)" when not — and claims about that pawn being
+    // passed or promoting go with it (…a5 Rxa5, 45.e7 Nxe7).
+    [Theory]
+    [InlineData("Mackenzie-Bird (DSB-04.Kongress 1885 r5)", "8.Ba4", "b2b4", "sacrifices pawn")]
+    [InlineData("Rubinstein-Reti (Berlin Tageblatt 1928)", "30...Ke6", "a7a5", "gives up pawn (Rxa5)")]
+    [InlineData("Ljubojevic-Karpov (Linares 1981)", "45.Bg5", "e6e7", "gives up pawn (Nxe7)")]
+    public void PawnTakenAndKeptIsGivenUp(string game, string label, string move, string expected)
+        => Assert.Equal(expected, Explain(game, label, move));
+
+    // 2.f4 exf4 (King's Gambit, Stockfish 18 depth 15: −0.64 vs Nf3 +0.32): an unsound gambit
+    // reads "gives up pawn (exf4)", not "advances f-pawn". Not in the corpus — the game-move line.
+    [Fact]
+    public void KingsGambitGivesUpThePawn()
+    {
+        const string fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2";
+        var pvs = new List<string> { "g1f3 b8c6 f1b5 a7a6", "b1c3 b8c6 g1f3 g8f6", "d2d4 e5d4 g1f3 f8b4",
+                                     "f2f4 e5f4 f1c4 d8h4 e1f1 g8f6 g1f3 h4h6" };
+        var (exp, _, _) = ConsoleOutputFormatter.ComposeMoveLine("f2f4", fen, pvs, "-0.64", "+0.32", includeThreats: true);
+        Assert.Equal("gives up pawn (exf4), f-pawn break", exp);
+    }
 
     // Taken but won back: after a check in between (Nc4 Bxc4 Nf5+ Kd8 Qxc4), straight away
     // (Qb6+ Qxb6 axb6), or by winning something else (…Ndb4 Nxb4 Kxg7). Trades, not sacrifices.
