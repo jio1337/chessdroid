@@ -2401,7 +2401,7 @@ namespace ChessDroid.Services
         private sealed record AnalysisReportData(
             bool IsOnlyWinningMove, bool IsPreciseSaving,
             MoveLineReportData? Best, MoveLineReportData? Second, MoveLineReportData? Third,
-            RecommendedSectionData? Recommended);
+            RecommendedSectionData? Recommended, MoveLineReportData? GameMove = null);
 
         /// <summary>
         /// Computes everything DisplayAnalysisResults needs to render — SAN conversion,
@@ -2413,7 +2413,8 @@ namespace ChessDroid.Services
         /// </summary>
         private AnalysisReportData BuildAnalysisReport(
             string bestMove, string evaluation, List<string> pvs, List<string> evaluations, string fen,
-            bool showBestLine, bool showSecondLine, bool showThirdLine)
+            bool showBestLine, bool showSecondLine, bool showThirdLine,
+            (string pv, string eval)? gameMove = null)
         {
             // Detect "only winning move" scenario:
             // Best move is winning but second-best loses the advantage
@@ -2620,7 +2621,33 @@ namespace ChessDroid.Services
                 }
             }
 
-            return new AnalysisReportData(isOnlyWinningMove, isPreciseSaving, best, second, third, recommended);
+            // The game's own move when it isn't among the top lines (searched on its own with
+            // UCI searchmoves): same explanation pipeline, always graded against the best line.
+            MoveLineReportData? gameMoveLine = null;
+            if (gameMove is { } gm && !string.IsNullOrWhiteSpace(gm.pv))
+            {
+                var gameSan = ChessNotationService.ConvertFullPvToSan(gm.pv, fen,
+                    ChessRulesService.ApplyUciMove, ChessRulesService.CanReachSquare, ChessRulesService.FindAllPiecesOfSameType);
+                string gameFirst = gm.pv.Split(' ')[0];
+                string formattedGameEval = FormatEvaluation(gm.eval);
+
+                (string label, string symbol, Color color)? gameClassification = null;
+                double? bestParsed = MovesExplanation.ParseEvaluation(bestLineEval);
+                double? gameParsed = MovesExplanation.ParseEvaluation(gm.eval);
+                if (config?.ShowMoveQuality == true && bestParsed.HasValue && gameParsed.HasValue)
+                {
+                    string[] fp = fen.Split(' ');
+                    gameClassification = GetMoveClassification(bestParsed.Value, gameParsed.Value, fp.Length > 1 && fp[1] == "w");
+                }
+
+                var pvsWithGame = new List<string>(pvs) { gm.pv };
+                var (exp, threats, defenses) = ComputeMoveLineContent(gameFirst, fen, pvsWithGame, formattedGameEval,
+                    showThreats: true, showExplanation: true, null, bestLineEval);
+                gameMoveLine = new MoveLineReportData(gameSan, formattedGameEval, exp, threats, defenses,
+                    gameClassification, gm.pv);
+            }
+
+            return new AnalysisReportData(isOnlyWinningMove, isPreciseSaving, best, second, third, recommended, gameMoveLine);
         }
 
         /// <summary>
@@ -2667,6 +2694,15 @@ namespace ChessDroid.Services
                     DisplayMoveLine("Third best", third.San, third.Eval, fen, third.Explanation, third.ThreatsText, third.DefensesText,
                         isDarkMode ? Color.FromArgb(176, 172, 160) : Color.FromArgb(68, 64, 76), pvExplanationColor,
                         isOnlyWinningMove: false, classification: third.Classification, pvUciLine: third.PvUciLine);
+                }
+
+                if (report.GameMove is { } game)
+                {
+                    Color gameHeader = isDarkMode ? Color.FromArgb(150, 170, 196) : Color.FromArgb(52, 74, 104);
+                    AppendTextWithFormat($"▶ Game move:{Environment.NewLine}", richTextBox.BackColor, gameHeader, FontStyle.Bold);
+                    DisplayMoveLine("Game move", game.San, game.Eval, fen, game.Explanation, game.ThreatsText, game.DefensesText,
+                        gameHeader, pvExplanationColor, isOnlyWinningMove: false,
+                        classification: game.Classification, pvUciLine: game.PvUciLine);
                 }
 
                 if (report.Recommended is { } rec)
@@ -2728,12 +2764,13 @@ namespace ChessDroid.Services
             bool showThirdLine,
             WDLInfo? wdl = null,
             List<BookMove>? bookMoves = null,
+            (string pv, string eval)? gameMove = null,
             CancellationToken ct = default)
         {
             string fen = completeFen ?? throw new ArgumentNullException(nameof(completeFen));
 
             var report = await Task.Run(
-                () => BuildAnalysisReport(bestMove, evaluation, pvs, evaluations, fen, showBestLine, showSecondLine, showThirdLine),
+                () => BuildAnalysisReport(bestMove, evaluation, pvs, evaluations, fen, showBestLine, showSecondLine, showThirdLine, gameMove),
                 ct);
 
             if (ct.IsCancellationRequested) return;

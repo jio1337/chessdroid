@@ -41,7 +41,7 @@ void Send(string s) { stdout.WriteLine(s); stdout.Flush(); }
 int multiPvSetting = 1;
 bool stopRequested = false;
 
-async Task RunGoDepth(int depth)
+async Task RunGoDepth(int depth, string? searchMove = null)
 {
     stopRequested = false;
     if (hang)
@@ -61,13 +61,13 @@ async Task RunGoDepth(int depth)
         for (int mpv = 1; mpv <= multiPvSetting; mpv++)
         {
             int cp = 25 + d * 3 - mpv; // PV1 always best for white
-            string pv = mpv == 1 ? "e2e4 e7e5" : "d2d4 d7d5";
+            string pv = searchMove != null ? $"{searchMove} e7e5" : mpv == 1 ? "e2e4 e7e5" : "d2d4 d7d5";
             Send($"info depth {d} seldepth {d + 2} multipv {mpv} score cp {cp} wdl {500 + d} {300 - d} {200} pv {pv}");
         }
         await Task.Delay(1);
         if (stopRequested) break;
     }
-    Send("bestmove e2e4 ponder e7e5");
+    Send(searchMove != null ? $"bestmove {searchMove}" : "bestmove e2e4 ponder e7e5");
 }
 
 async Task RunGoInfinite()
@@ -115,9 +115,12 @@ while ((line = Console.In.ReadLine()) != null)
     else if (line.StartsWith("ucinewgame")) { /* ignore */ }
     else if (line.StartsWith("go depth"))
     {
+        // "go depth N [searchmoves m1 ...]": answer with the first searched move when given
         var parts = line.Split(' ');
-        int depth = int.TryParse(parts[^1], out int dd) ? dd : 5;
-        _ = Task.Run(() => RunGoDepth(depth));
+        int depth = parts.Length > 2 && int.TryParse(parts[2], out int dd) ? dd : 5;
+        int sm = Array.IndexOf(parts, "searchmoves");
+        string? searchMove = sm >= 0 && sm + 1 < parts.Length ? parts[sm + 1] : null;
+        _ = Task.Run(() => RunGoDepth(depth, searchMove));
     }
     else if (line.StartsWith("go infinite"))
     {

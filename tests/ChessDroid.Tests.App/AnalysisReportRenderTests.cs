@@ -89,4 +89,47 @@ public class AnalysisReportRenderTests
         Assert.Contains("Style:", text); // Aggressiveness=75, non-balanced -> Recommended section
         Assert.True(resumedOnUiThread, "rendering must happen back on the UI thread, not a thread-pool thread");
     }
+    // The game's own move outside the top lines (searched with UCI searchmoves) renders as a
+    // fourth line, graded against the best line: …a6 at +1.50 vs best +0.45 is an inaccuracy.
+    [Fact]
+    public void DisplayAnalysisResultsAsync_WithGameMove_RendersGradedGameMoveLine()
+    {
+        Exception? failure = null;
+        string? text = null;
+
+        var thread = new Thread(() =>
+        {
+            var richTextBox = new RichTextBox();
+            using var hostForm = new Form { WindowState = FormWindowState.Minimized, ShowInTaskbar = false };
+            hostForm.Controls.Add(richTextBox);
+
+            hostForm.Load += async (_, _) =>
+            {
+                try
+                {
+                    var config = new AppConfig { ShowMoveQuality = true, ShowExplanations = true };
+                    var formatter = new ConsoleOutputFormatter(richTextBox, config, MovesExplanation.GenerateMoveExplanation);
+                    var pvs = new List<string> { "d7d6 d2d4 c5d4 f3d4", "g8f6 e4e5 f6d5", "e7e6 d2d4 d7d5" };
+                    var evals = new List<string> { "+0.45", "+0.50", "+0.55" };
+
+                    await formatter.DisplayAnalysisResultsAsync("d7d6", "+0.45", pvs, evals, Fen,
+                        showBestLine: true, showSecondLine: true, showThirdLine: true,
+                        gameMove: ("a7a6 d2d4 c5d4", "+1.50"));
+                    text = richTextBox.Text;
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { Application.Exit(); }
+            };
+
+            Application.Run(hostForm);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "render test thread did not complete in time");
+
+        Assert.Null(failure);
+        Assert.Contains("▶ Game move:", text);
+        Assert.Contains("+1.50 a6", text);
+        Assert.Contains("?!", text);
+    }
 }

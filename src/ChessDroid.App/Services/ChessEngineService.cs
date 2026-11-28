@@ -460,7 +460,8 @@ namespace ChessDroid.Services
         }
 
         public async Task<(string bestMove, string evaluation, List<string> pvs, List<string> evaluations, WDLInfo? wdl)> GetBestMoveAsync(
-            string fen, int depth, int multiPV, bool preserveHashTables = true, CancellationToken ct = default)
+            string fen, int depth, int multiPV, bool preserveHashTables = true, string? searchMoves = null,
+            CancellationToken ct = default)
         {
             string bestMove = "";
             string evaluation = "";
@@ -536,6 +537,9 @@ namespace ChessDroid.Services
 
                     // Always depth-based: deterministic, reproducible results at exact depth.
                     string goCommand = $"{UCI_CMD_GO_DEPTH} {depth}";
+                    // UCI "searchmoves": search only these root moves (a game move outside the top lines)
+                    if (!string.IsNullOrWhiteSpace(searchMoves))
+                        goCommand += $" searchmoves {searchMoves}";
                     int effectiveTimeout = config.EngineResponseTimeoutMs;
 
                     if (!await SafeWriteLineAsync(goCommand).ConfigureAwait(false))

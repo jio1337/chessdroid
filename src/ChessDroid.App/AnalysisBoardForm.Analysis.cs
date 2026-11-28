@@ -294,7 +294,19 @@ namespace ChessDroid
             {
                 await consoleFormatter.DisplayAnalysisResultsAsync(
                     recommendedMove, evaluation, pvs, evals, fen,
-                    showBest, showSecond, showThird, wdl, bookMoves, ct);
+                    showBest, showSecond, showThird, wdl, bookMoves, ct: ct);
+
+                // The game's next move isn't among the top lines (2.f4 in a King's Gambit):
+                // search it on its own and show it as a fourth, graded line. Rendered after
+                // the top lines so they never wait on this second search.
+                var gameMove = await GetGameMoveLineAsync(fen, pvs, depth, ct);
+                if (gameMove != null && !ct.IsCancellationRequested &&
+                    GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
+                {
+                    await consoleFormatter.DisplayAnalysisResultsAsync(
+                        recommendedMove, evaluation, pvs, evals, fen,
+                        showBest, showSecond, showThird, wdl, bookMoves, gameMove, ct);
+                }
             }
 
             // Update engine arrows (book arrows already set upfront in UpdateBookArrowsForPosition)
@@ -330,6 +342,45 @@ namespace ChessDroid
 
             string cacheIndicator = fromCache ? " (cached)" : "";
             lblStatus.Text = $"Analysis complete (depth {depth}){cacheIndicator}";
+        }
+
+        // Game-move lines already searched, keyed by position + move + depth.
+        private readonly Dictionary<string, (string pv, string eval)> _gameMoveLineCache = new();
+
+        /// <summary>
+        /// The game's next main-line move from the current node, searched alone with UCI
+        /// "searchmoves" at the analysis depth — or null when there is no next move, it's
+        /// already one of the top lines, or the search was cancelled. Only reached from
+        /// auto-analysis, which is suspended while a Game Review holds the engine.
+        /// </summary>
+        private async Task<(string pv, string eval)?> GetGameMoveLineAsync(string fen, List<string> pvs, int depth, CancellationToken ct)
+        {
+            if (engineService == null || ct.IsCancellationRequested) return null;
+            var node = moveTree.CurrentNode;
+            if (GetPositionKey(node.FEN) != GetPositionKey(fen)) return null;
+            string? uci = node.GetMainLine()?.UciMove;
+            if (string.IsNullOrEmpty(uci) || uci.Length < 4) return null;
+            if (pvs.Any(p => p.Split(' ')[0] == uci)) return null;
+
+            string key = $"{GetPositionKey(fen)}|{uci}|{depth}";
+            if (_gameMoveLineCache.TryGetValue(key, out var cachedLine)) return cachedLine;
+
+            try
+            {
+                var result = await engineService.GetBestMoveAsync(fen, depth, 1, preserveHashTables: true, ct: ct, searchMoves: uci);
+                if (ct.IsCancellationRequested || result.pvs == null || result.evaluations == null ||
+                    result.pvs.Count == 0 || result.evaluations.Count == 0 ||
+                    result.pvs[0].Split(' ')[0] != uci)
+                    return null;
+                var line = (result.pvs[0], result.evaluations[0]);
+                _gameMoveLineCache[key] = line;
+                return line;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Analysis] game-move search failed: {ex.Message}");
+                return null;
+            }
         }
 
         private static (int fromRow, int fromCol, int toRow, int toCol) UciToSquares(string uci)
