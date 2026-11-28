@@ -178,4 +178,45 @@ public class AnalysisReportRenderTests
         Assert.Contains("?!  (game move)", shown);
         Assert.DoesNotContain("(game move)", hidden);
     }
+    // Explanations off (raw fixed-depth view): the game-move line still shows, graded.
+    [Fact]
+    public void RawResults_WithGameMove_RenderGradedGameMoveLine()
+    {
+        Exception? failure = null;
+        string? text = null;
+
+        var thread = new Thread(() =>
+        {
+            var richTextBox = new RichTextBox();
+            using var hostForm = new Form { WindowState = FormWindowState.Minimized, ShowInTaskbar = false };
+            hostForm.Controls.Add(richTextBox);
+
+            hostForm.Load += (_, _) =>
+            {
+                try
+                {
+                    var formatter = new ConsoleOutputFormatter(richTextBox, new AppConfig { ShowMoveQuality = true },
+                        MovesExplanation.GenerateMoveExplanation);
+                    formatter.DisplayAnalysisResultsRaw("d7d6", "+0.45",
+                        new List<string> { "d7d6 d2d4", "g8f6 e4e5", "e7e6 d2d4" },
+                        new List<string> { "+0.45", "+0.50", "+0.55" }, Fen,
+                        showBestLine: true, showSecondLine: true, showThirdLine: true, depth: 15,
+                        gameMove: ("a7a6 d2d4 c5d4", "+1.50"));
+                    text = richTextBox.Text;
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { Application.Exit(); }
+            };
+
+            Application.Run(hostForm);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "render test thread did not complete in time");
+
+        Assert.Null(failure);
+        Assert.Contains("▶ Game move:", text);
+        Assert.Contains("+1.50 a6", text);
+        Assert.Contains("?!", text);
+    }
 }

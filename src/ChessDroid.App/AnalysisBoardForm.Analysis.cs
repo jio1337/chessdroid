@@ -294,6 +294,16 @@ namespace ChessDroid
                 consoleFormatter?.DisplayAnalysisResultsRaw(
                     recommendedMove, evaluation, pvs, evals, fen,
                     showBest, showSecond, showThird, depth, wdl, bookMoves);
+
+                // Same game-move line as with explanations (see below), raw style.
+                var rawGameMove = await GetGameMoveLineAsync(fen, pvs, depth, ct);
+                if (rawGameMove != null && !ct.IsCancellationRequested &&
+                    GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
+                {
+                    consoleFormatter?.DisplayAnalysisResultsRaw(
+                        recommendedMove, evaluation, pvs, evals, fen,
+                        showBest, showSecond, showThird, depth, wdl, bookMoves, rawGameMove);
+                }
             }
             else if (consoleFormatter != null)
             {

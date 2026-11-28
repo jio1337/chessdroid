@@ -2669,14 +2669,7 @@ namespace ChessDroid.Services
                 string gameFirst = gm.pv.Split(' ')[0];
                 string formattedGameEval = FormatEvaluation(gm.eval);
 
-                (string label, string symbol, Color color)? gameClassification = null;
-                double? bestParsed = MovesExplanation.ParseEvaluation(bestLineEval);
-                double? gameParsed = MovesExplanation.ParseEvaluation(gm.eval);
-                if (config?.ShowMoveQuality == true && bestParsed.HasValue && gameParsed.HasValue)
-                {
-                    string[] fp = fen.Split(' ');
-                    gameClassification = GetMoveClassification(bestParsed.Value, gameParsed.Value, fp.Length > 1 && fp[1] == "w");
-                }
+                var gameClassification = GameMoveClassification(fen, bestLineEval, gm.eval);
 
                 var pvsWithGame = new List<string>(pvs) { gm.pv };
                 var (exp, threats, defenses) = ComputeMoveLineContent(gameFirst, fen, pvsWithGame, formattedGameEval,
@@ -2872,7 +2865,8 @@ namespace ChessDroid.Services
             bool showThirdLine,
             int depth,
             WDLInfo? wdl = null,
-            List<BookMove>? bookMoves = null)
+            List<BookMove>? bookMoves = null,
+            (string pv, string eval)? gameMove = null)
         {
             string fen = completeFen ?? throw new ArgumentNullException(nameof(completeFen));
             SuspendDrawing();
@@ -2929,10 +2923,33 @@ namespace ChessDroid.Services
                         lineColors[2], expColor, pvUciLine: pvs[2]);
                 }
 
+                // The game's move outside the top lines: eval, line and quality tag, as above.
+                if (gameMove is { } gm && !string.IsNullOrWhiteSpace(gm.pv))
+                {
+                    string gameSan = ChessNotationService.ConvertFullPvToSan(gm.pv, fen,
+                        ChessRulesService.ApplyUciMove, ChessRulesService.CanReachSquare, ChessRulesService.FindAllPiecesOfSameType);
+                    string bestEval = evaluations.Count > 0 ? evaluations[0] : evaluation;
+                    Color gameHeader = isDark ? Color.FromArgb(150, 170, 196) : Color.FromArgb(52, 74, 104);
+                    AppendTextWithFormat($"▶ Game move:{Environment.NewLine}", richTextBox.BackColor, gameHeader, FontStyle.Bold);
+                    DisplayMoveLine("", gameSan, FormatEvaluation(gm.eval), fen, "", "", "",
+                        gameHeader, expColor, classification: GameMoveClassification(fen, bestEval, gm.eval), pvUciLine: gm.pv);
+                }
+
                 if (config?.ShowThreats == true)
                     DisplayOpponentThreats(fen);
             }
             finally { ResumeDrawing(); }
+        }
+
+        /// <summary>The game move's quality against the best line (?!, ?, ??), or null when off/unparsable.</summary>
+        private (string label, string symbol, Color color)? GameMoveClassification(string fen, string bestEval, string gameEval)
+        {
+            if (config?.ShowMoveQuality != true) return null;
+            double? best = MovesExplanation.ParseEvaluation(bestEval);
+            double? game = MovesExplanation.ParseEvaluation(gameEval);
+            if (!best.HasValue || !game.HasValue) return null;
+            string[] fp = fen.Split(' ');
+            return GetMoveClassification(best.Value, game.Value, fp.Length > 1 && fp[1] == "w");
         }
 
         /// <summary>
