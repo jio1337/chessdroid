@@ -207,6 +207,21 @@ public class ExplanationAuditRegressionTests
     public void LineFarBelowBestThatDropsMaterialSaysSo(string game, string label, string move)
         => Assert.Equal("loses bishop (Rxc6)", Explain(game, label, move));
 
+    // Prophylaxis is a quiet push that takes away a square the opponent wanted: h3 vs …Bg4 hitting Nf3.
+    [Fact]
+    public void QuietPushAgainstAnActivePieceIsProphylactic()
+        => Assert.Contains("prophylactic — prevents Bg4", Explain("Mackenzie-Paulsen", "9.Nc3", "h2h3"));
+
+    // Not prophylaxis: a capture (…dxc4 only stops Bd3 as a by-product), a push that attacks a piece
+    // (…h6 hits the g5 bishop), and a square the piece already stands next to (15.c3 "prevents Nb4"
+    // with Black's queen already on b4 — the push attacks it).
+    [Theory]
+    [InlineData("Djurhuus-Carlsen (ch-NOR 2006)", "5...dxc4", "d5c4")]
+    [InlineData("MacDonnell-Mackenzie (London m3 1862 r7)", "8...Nbd7", "h7h6")]
+    [InlineData("Whitaker-Capablanca (New York National 1913)", "15.Qe2", "c2c3")]
+    public void CapturesAndAttackingPushesAreNotProphylactic(string game, string label, string move)
+        => Assert.DoesNotContain("prophylactic", Explain(game, label, move));
+
     // 51.Rc7 slides along the 7th rank from h7: the rook was already there, nothing "penetrates".
     [Fact]
     public void RookAlreadyOnSeventhDoesNotPenetrate()

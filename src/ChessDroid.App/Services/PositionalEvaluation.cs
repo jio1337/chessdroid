@@ -251,9 +251,12 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Detect prophylactic pawn moves: the advance denies a key square to an opponent piece.
-        /// A move is prophylactic when an opponent bishop, knight, or queen could have reached
-        /// the newly controlled square — but the pawn now prevents that.
+        /// Detect prophylactic pawn moves: a quiet pawn step that takes away a square an opponent
+        /// bishop or knight wanted. "Wanted" means the piece could go there now, the square wasn't
+        /// already covered by one of our pawns, and from there it would do something: give check,
+        /// hit one of our pieces (minor or bigger), or hit a square next to our king (h3 vs …Bg4
+        /// pinning Nf3, …h6 vs Ng5 eyeing f7/h7). A capture or a push that itself attacks a piece
+        /// has a more direct purpose, so it is never called prophylactic.
         /// </summary>
         public static string? DetectProphylacticMove(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite)
         {
@@ -262,16 +265,36 @@ namespace ChessDroid.Services
                 // Only single-step advances are prophylactic; double pushes (d4, e4) are center occupation
                 if (Math.Abs(destRank - srcRank) != 1) return null;
 
+                // A capture (…dxc4 "prevents Bd3") denies squares only as a by-product of winning material
+                if (srcFile != destFile) return null;
+
                 // d and e pawns advance for center control/development, never primarily for prevention
                 if (destFile == 3 || destFile == 4) return null;
 
                 int attackDir = isWhite ? -1 : 1;
+                char ownPawn = isWhite ? 'P' : 'p';
+
+                var after = new ChessBoard(board.GetArray());
+                after.SetPiece(destRank, destFile, ownPawn);
+                after.SetPiece(srcRank, srcFile, '.');
+
+                // The push attacks a piece: that's a threat, not prophylaxis
+                for (int fileOffset = -1; fileOffset <= 1; fileOffset += 2)
+                {
+                    int r = destRank + attackDir, c = destFile + fileOffset;
+                    if (r < 0 || r >= 8 || c < 0 || c >= 8) continue;
+                    char target = after.GetPiece(r, c);
+                    if (target != '.' && char.IsUpper(target) != isWhite && char.ToUpperInvariant(target) != 'P')
+                        return null;
+                }
 
                 for (int fileOffset = -1; fileOffset <= 1; fileOffset += 2)
                 {
                     int controlledRank = destRank + attackDir;
                     int controlledFile = destFile + fileOffset;
                     if (controlledRank < 0 || controlledRank >= 8 || controlledFile < 0 || controlledFile >= 8) continue;
+                    if (!after.IsEmpty(controlledRank, controlledFile)) continue;
+                    if (CoveredByPawn(board, controlledRank, controlledFile, isWhite)) continue;
 
                     // Only bishops and knights — queens are too flexible; preventing one square is not prophylaxis
                     for (int r = 0; r < 8; r++)
@@ -284,7 +307,8 @@ namespace ChessDroid.Services
                                 : (p == 'B' || p == 'N');
                             if (!isTarget) continue;
 
-                            if (ChessUtilities.CanAttackSquare(board, r, c, p, controlledRank, controlledFile))
+                            if (ChessUtilities.CanAttackSquare(board, r, c, p, controlledRank, controlledFile)
+                                && WouldBeActive(after, r, c, p, controlledRank, controlledFile, isWhite))
                             {
                                 string pieceAbbr = char.ToUpperInvariant(p) == 'B' ? "B" : "N";
                                 char sqFile = (char)('a' + controlledFile);
@@ -297,6 +321,52 @@ namespace ChessDroid.Services
                 return null;
             }
             catch { return null; }
+        }
+
+        /// <summary>Is (row, col) already attacked by one of our (the mover's) pawns?</summary>
+        private static bool CoveredByPawn(ChessBoard board, int row, int col, bool isWhite)
+        {
+            int pawnRow = isWhite ? row + 1 : row - 1;
+            char ownPawn = isWhite ? 'P' : 'p';
+            if (pawnRow < 0 || pawnRow >= 8) return false;
+            return (col > 0 && board.GetPiece(pawnRow, col - 1) == ownPawn)
+                || (col < 7 && board.GetPiece(pawnRow, col + 1) == ownPawn);
+        }
+
+        /// <summary>
+        /// Placed on (toRow, toCol), would the opponent's piece give check, hit one of our pieces
+        /// worth a minor or more, or hit a square next to our king? Judged on the board after our push.
+        /// </summary>
+        private static bool WouldBeActive(ChessBoard after, int fromRow, int fromCol, char piece, int toRow, int toCol, bool isWhite)
+        {
+            var probe = new ChessBoard(after.GetArray());
+            probe.SetPiece(fromRow, fromCol, '.');
+            probe.SetPiece(toRow, toCol, piece);
+
+            char ownKing = isWhite ? 'K' : 'k';
+            int kingRow = -1, kingCol = -1;
+            for (int r = 0; r < 8; r++)
+                for (int c = 0; c < 8; c++)
+                {
+                    char q = probe.GetPiece(r, c);
+                    if (q == '.' || char.IsUpper(q) != isWhite) continue;
+                    if (q == ownKing) { kingRow = r; kingCol = c; }
+                    // Minor or bigger; the king's exchange value is large, so a check counts too
+                    if (ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(q)) >= 3 &&ChessUtilities.CanAttackSquare(probe, toRow, toCol, piece, r, c))
+                        return true;
+                }
+
+            if (kingRow < 0) return false;
+            for (int dr = -1; dr <= 1; dr++)
+                for (int dc = -1; dc <= 1; dc++)
+                {
+                    if (dr == 0 && dc == 0) continue;
+                    int r = kingRow + dr, c = kingCol + dc;
+                    if (r < 0 || r >= 8 || c < 0 || c >= 8) continue;
+                    if (ChessUtilities.CanAttackSquare(probe, toRow, toCol, piece, r, c))
+                        return true;
+                }
+            return false;
         }
 
         /// <summary>
