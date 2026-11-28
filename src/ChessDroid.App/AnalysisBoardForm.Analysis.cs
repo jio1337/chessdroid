@@ -71,8 +71,13 @@ namespace ChessDroid
             {
                 lblStatus.Text = "Analyzing...";
                 consoleFormatter?.ResetLiveExpand();
+                consoleFormatter?.SetLiveGameMove(null);
                 ShowBookInfoImmediate(fen);
                 _lastLiveUpdate = DateTime.MinValue; // always show first depth update immediately
+
+                // The game's next move, searched on a side engine so the live search runs on
+                // undisturbed; it joins the live lines when ready (if they don't include it).
+                _ = ShowLiveGameMoveAsync(fen, depth, ct);
 
                 string lastBestMove = "";
                 int lastDepth = 0;
@@ -347,13 +352,63 @@ namespace ChessDroid
         // Game-move lines already searched, keyed by position + move + depth.
         private readonly Dictionary<string, (string pv, string eval)> _gameMoveLineCache = new();
 
+        // Continuous mode's main engine is busy with "go infinite", so the game-move search
+        // runs on a second, single-threaded instance of the same engine, started on first use.
+        private ChessEngineService? _sideEngine;
+        private string? _sideEnginePath;
+        private readonly SemaphoreSlim _sideEngineGate = new(1, 1);
+
+        private async Task<ChessEngineService?> GetSideEngineAsync()
+        {
+            if (config == null || string.IsNullOrEmpty(config.SelectedEngine)) return null;
+            string path = Path.Combine(config.GetEnginesPath(), config.SelectedEngine);
+            await _sideEngineGate.WaitAsync();
+            try
+            {
+                if (_sideEngine != null && _sideEnginePath == path && _sideEngine.State != EngineState.Error)
+                    return _sideEngine;
+                _sideEngine?.Dispose(); // first use, a different engine selected, or crashed
+                _sideEngine = null;
+                var engine = new ChessEngineService(config);
+                await engine.InitializeAsync(path);
+                _sideEngine = engine;
+                _sideEnginePath = path;
+                return engine;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Analysis] side engine failed to start: {ex.Message}");
+                return null;
+            }
+            finally { _sideEngineGate.Release(); }
+        }
+
+        /// <summary>
+        /// Continuous mode: search the game's next move on the side engine and hand it to the
+        /// live display. The live lines decide whether to show it (only while it isn't one of them).
+        /// </summary>
+        private async Task ShowLiveGameMoveAsync(string fen, int depth, CancellationToken ct)
+        {
+            try
+            {
+                var line = await GetGameMoveLineAsync(fen, new List<string>(), depth, ct, useSideEngine: true);
+                if (line is { } l && !ct.IsCancellationRequested && GetPositionKey(boardControl.GetFEN()) == GetPositionKey(fen))
+                    consoleFormatter?.SetLiveGameMove(fen, l.pv, l.eval);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Analysis] live game-move line failed: {ex.Message}");
+            }
+        }
+
         /// <summary>
         /// The game's next main-line move from the current node, searched alone with UCI
         /// "searchmoves" at the analysis depth — or null when there is no next move, it's
         /// already one of the top lines, or the search was cancelled. Only reached from
         /// auto-analysis, which is suspended while a Game Review holds the engine.
         /// </summary>
-        private async Task<(string pv, string eval)?> GetGameMoveLineAsync(string fen, List<string> pvs, int depth, CancellationToken ct)
+        private async Task<(string pv, string eval)?> GetGameMoveLineAsync(string fen, List<string> pvs, int depth, CancellationToken ct,
+            bool useSideEngine = false)
         {
             if (engineService == null || ct.IsCancellationRequested) return null;
             var node = moveTree.CurrentNode;
@@ -367,7 +422,9 @@ namespace ChessDroid
 
             try
             {
-                var result = await engineService.GetBestMoveAsync(fen, depth, 1, preserveHashTables: true, ct: ct, searchMoves: uci);
+                var engine = useSideEngine ? await GetSideEngineAsync() : engineService;
+                if (engine == null || ct.IsCancellationRequested) return null;
+                var result = await engine.GetBestMoveAsync(fen, depth, 1, preserveHashTables: true, searchMoves: uci, ct: ct);
                 if (ct.IsCancellationRequested || result.pvs == null || result.evaluations == null ||
                     result.pvs.Count == 0 || result.evaluations.Count == 0 ||
                     result.pvs[0].Split(' ')[0] != uci)

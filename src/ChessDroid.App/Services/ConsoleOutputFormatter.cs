@@ -47,6 +47,21 @@ namespace ChessDroid.Services
         private (string fen, string evaluation, List<string> pvs, List<string> evals, WDLInfo? wdl, int depth) _lastLiveData
             = ("", "", new List<string>(), new List<string>(), null, 0);
 
+        // Continuous mode: the game's own move, searched separately (UCI searchmoves), shown
+        // under the live lines while it isn't one of them.
+        private (string fen, string pv, string eval)? _liveGameMove;
+
+        /// <summary>
+        /// Sets (or clears, with null) the game-move line for continuous mode and re-renders the
+        /// live lines if they're showing that position. UI thread only.
+        /// </summary>
+        public void SetLiveGameMove(string? fen, string? pv = null, string? eval = null)
+        {
+            _liveGameMove = fen != null && pv != null && eval != null ? (fen, pv, eval) : null;
+            if (fen != null && _liveGameMove != null && _lastLiveData.fen == fen && _lastLiveData.pvs.Count > 0)
+                DisplayLiveLines(_lastLiveData.fen, _lastLiveData.evaluation, _lastLiveData.pvs, _lastLiveData.evals, _lastLiveData.wdl, _lastLiveData.depth);
+        }
+
         // Continuous analysis re-renders every ~150ms while the search deepens, but the
         // position itself doesn't change between ticks — only the eval/PVs do. Caching
         // these two per FEN avoids redoing an ECO lookup and a full opponent-threat scan
@@ -2985,6 +3000,32 @@ namespace ChessDroid.Services
                     richTextBox.AppendText(san);
                 }
                 richTextBox.AppendText(Environment.NewLine);
+                ResetFormatting();
+            }
+
+            // The game's move, when the live lines don't include it: eval, line and quality tag
+            // against the current best line.
+            if (_liveGameMove is { } gm && gm.fen == fen && gm.pv.Length >= 4 &&
+                !pvs.Take(count).Any(p => p.Split(' ')[0] == gm.pv.Split(' ')[0]))
+            {
+                string gameSan = ChessNotationService.ConvertFullPvToSan(gm.pv, fen,
+                    ChessRulesService.ApplyUciMove, ChessRulesService.CanReachSquare, ChessRulesService.FindAllPiecesOfSameType);
+                var gameTokens = gameSan.Split(' ');
+                string tag = "";
+                double? bestParsed = MovesExplanation.ParseEvaluation(evaluation);
+                double? gameParsed = MovesExplanation.ParseEvaluation(gm.eval);
+                if (config?.ShowMoveQuality == true && bestParsed.HasValue && gameParsed.HasValue)
+                {
+                    var cls = GetMoveClassification(bestParsed.Value, gameParsed.Value, whiteToMove);
+                    if (!string.IsNullOrEmpty(cls.symbol)) tag = $" {cls.symbol}";
+                }
+                Color gameColor = GetThemeColor(Color.FromArgb(150, 170, 196), Color.FromArgb(52, 74, 104));
+                richTextBox.SelectionColor = gameColor;
+                richTextBox.AppendText($" ▶ {FormatEvaluation(gm.eval)}  ");
+                richTextBox.SelectionColor = GetThemeColor(Color.LightGray, Color.Black);
+                richTextBox.AppendText(string.Join(" ", gameTokens.Take(MaxLivePly)) + (gameTokens.Length > MaxLivePly ? " …" : ""));
+                richTextBox.SelectionColor = gameColor;
+                richTextBox.AppendText($"{tag}  (game move){Environment.NewLine}");
                 ResetFormatting();
             }
 

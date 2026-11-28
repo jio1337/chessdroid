@@ -132,4 +132,50 @@ public class AnalysisReportRenderTests
         Assert.Contains("+1.50 a6", text);
         Assert.Contains("?!", text);
     }
+    // Continuous mode: the side-engine game-move line joins the live lines (with its quality
+    // tag) while it isn't one of them, and disappears once the live search lists it.
+    [Fact]
+    public void LiveLines_ShowGameMoveOnlyWhileItIsNotAmongThem()
+    {
+        Exception? failure = null;
+        string? shown = null, hidden = null;
+
+        var thread = new Thread(() =>
+        {
+            var richTextBox = new RichTextBox();
+            using var hostForm = new Form { WindowState = FormWindowState.Minimized, ShowInTaskbar = false };
+            hostForm.Controls.Add(richTextBox);
+
+            hostForm.Load += (_, _) =>
+            {
+                try
+                {
+                    var formatter = new ConsoleOutputFormatter(richTextBox, new AppConfig { ShowMoveQuality = true },
+                        MovesExplanation.GenerateMoveExplanation);
+                    var evals = new List<string> { "+0.45", "+0.50", "+0.55" };
+
+                    formatter.DisplayLiveLines(Fen, "+0.45",
+                        new List<string> { "d7d6 d2d4", "g8f6 e4e5", "e7e6 d2d4" }, evals, null, 20);
+                    formatter.SetLiveGameMove(Fen, "a7a6 d2d4 c5d4", "+1.50");
+                    shown = richTextBox.Text;
+
+                    formatter.DisplayLiveLines(Fen, "+0.45",
+                        new List<string> { "d7d6 d2d4", "a7a6 d2d4", "e7e6 d2d4" }, evals, null, 21);
+                    hidden = richTextBox.Text;
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { Application.Exit(); }
+            };
+
+            Application.Run(hostForm);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "render test thread did not complete in time");
+
+        Assert.Null(failure);
+        Assert.Contains("▶ +1.50", shown);
+        Assert.Contains("?!  (game move)", shown);
+        Assert.DoesNotContain("(game move)", hidden);
+    }
 }

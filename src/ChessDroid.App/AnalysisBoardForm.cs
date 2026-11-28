@@ -345,6 +345,7 @@ namespace ChessDroid
             openingBookService?.Dispose();
             engineService?.Dispose();
             _botEngine?.Dispose();
+            _sideEngine?.Dispose();
             matchService?.Dispose();
         }
 
