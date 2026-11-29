@@ -335,6 +335,16 @@ namespace ChessDroid.Services
                         }
                     }
                 }
+                else if (ReplyTakesMovedPiece(firstMove, pvs))
+                {
+                    // Taken and won back is a trade, not a loss, but the moved piece's own threats
+                    // are still gone: 7.e5 "creates threat on knight" — …dxe5 (Mackenzie–Haughton
+                    // 1871); …Nc3 "attacks knight on e4" — …Nxc3.
+                    // Threats naming a square the moved piece doesn't hit come from another piece
+                    // and still stand (…Neg5 Bxg5 Nxg5 keeps "wins pawn on f4").
+                    cleanedExplanation = DropParts(cleanedExplanation, IsAttackClaim);
+                    threatsText = DropParts(threatsText, p => IsAttackClaim(p) && MovedPieceMakesThreat(p, firstMove, completeFen));
+                }
 
                 // A discovered attack whose target just takes the uncovered piece, or a file cleared
                 // for a piece that's then captured, is no tactic: 30.Qf3 "discovered attack on rook,
@@ -408,6 +418,35 @@ namespace ChessDroid.Services
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static bool IsAttackClaim(string part) => AttackClaim.IsMatch(part);
+
+        /// <summary>
+        /// A threat part ("attacks bishop on g7") names a square the piece <paramref name="move"/>
+        /// moved now hits; a part without a square is taken to be about the moved piece.
+        /// </summary>
+        private static bool MovedPieceMakesThreat(string part, string move, string fen)
+        {
+            var sq = System.Text.RegularExpressions.Regex.Match(part, @" on ([a-h][1-8])");
+            if (!sq.Success) return true;
+            try
+            {
+                string[] parts = fen.Split(' ');
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                ChessRulesService.ApplyUciMove(board, move, ref castling, ref ep);
+                int row = '8' - move[3], col = move[2] - 'a';
+                string t = sq.Groups[1].Value;
+                return ChessUtilities.CanAttackSquare(board, row, col, board.GetPiece(row, col), '8' - t[1], t[0] - 'a');
+            }
+            catch { return true; }
+        }
+
+        /// <summary>The line's reply captures on the square <paramref name="move"/> moved to.</summary>
+        private static bool ReplyTakesMovedPiece(string move, List<string>? pvs)
+        {
+            if (move.Length < 4) return false;
+            var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return plies != null && plies.Length >= 2 && plies[1].Length >= 4 && plies[1].Substring(2, 2) == move.Substring(2, 2);
+        }
 
         /// <summary>Name of the piece <paramref name="uciMove"/> captures ("pawn"…), or "" for a quiet move.</summary>
         private static string CapturedPieceName(string uciMove, string fen)

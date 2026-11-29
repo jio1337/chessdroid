@@ -265,6 +265,24 @@ public class ExplanationAuditRegressionTests
     public void RookForAMinorPieceWinsTheExchange(string move, string expected)
         => Assert.Equal(expected, Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", move));
 
+    // A moved piece the reply takes threatens nothing, even when it is taken back:
+    // 7.e5 "creates threat on knight" — …dxe5 (then dxe5).
+    [Fact]
+    public void ThreatsOfAPieceThatIsTakenAreDropped()
+        => Assert.Equal("e-pawn break", Explain("Mackenzie-Haughton (USA-02.Congress 1871 r1)", "7.e5", "e4e5"));
+
+    // …but threats from other pieces stand: 22.Neg5 Bxg5 Nxg5 keeps "wins pawn on f4".
+    [Fact]
+    public void ThreatsOfOtherPiecesSurviveTheCapture()
+    {
+        const string game = "Elder-Mackenzie (USA-02.Congress 1871 r3)";
+        var pos = Corpus.Value.Single(p => p.Game == game && p.Label == "22.Nc3");
+        var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == "e4g5");
+        var (_, threats, _) = ConsoleOutputFormatter.ComposeMoveLine(
+            "e4g5", pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
+        Assert.Contains("wins pawn on f4", threats);
+    }
+
     // 17...Be7 Nxe4 Qc7 Nc5 Bxc5 dxc5 (and Bf8 likewise): one bishop is lost, the other is
     // traded for the knight. Not "loses two bishops for knight".
     [Theory]
