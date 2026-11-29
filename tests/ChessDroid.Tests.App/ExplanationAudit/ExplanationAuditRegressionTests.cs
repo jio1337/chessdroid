@@ -256,6 +256,32 @@ public class ExplanationAuditRegressionTests
         => Assert.Equal("discovered check, clears f-file for rook",
             Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", "f6e7"));
 
+    // 9.Qxd4 takes back the knight from 8...Nxd4, and the e4 knight it hits isn't trapped:
+    // …Nc5 is attacked only by the queen and defended by Be7 (the line plays it).
+    [Fact]
+    public void RecaptureIsNotAWin_AndAKnightWithADefendedEscapeIsNotTrapped()
+    {
+        var (exp, threats, _) = ComposeWithThreats("Mackenzie-Hosmer", "9.Qxd4", "d1d4");
+        Assert.Equal("recaptures knight, controls center", exp);
+        Assert.Equal("attacks knight on e4", threats);
+    }
+
+    // 11.axb3 after 10...Nxb3 only levels the material.
+    [Fact]
+    public void TakingBackTheBishopsCapturerRecapturesIt()
+        => Assert.Equal("recaptures knight, prepares fianchetto Bb2", Explain("Mackenzie-Hosmer", "11.axb3", "a2b3"));
+
+    // Club24 36.Rf2 hits the e2 knight, but …Ng3 is covered by the g6 rook and only the
+    // king attacks it: not trapped, so no "traps knight" / "wins knight on e2".
+    [Fact]
+    public void KnightThatOnlyTheKingCanReachIsNotTrapped()
+    {
+        var (exp, threats, _) = ComposeWithThreats("Club24 1854-1999 (FIDE World Amateur Ch 2026 U2000 r5.12)", "36.Rf2", "f3f2");
+        Assert.DoesNotContain("traps", exp);
+        Assert.DoesNotContain("trapped", threats);
+        Assert.DoesNotContain("wins knight", threats);
+    }
+
     private static (string exp, string threats, string defenses) ComposeWithThreats(string game, string label, string move)
     {
         var pos = Corpus.Value.Single(p => p.Game == game && p.Label == label);
@@ -356,8 +382,8 @@ public class ExplanationAuditRegressionTests
     // 13...Kxg7 recapturing in a trade (Rubinstein–Réti 1928, Petrosian–Smejkal 1973).
     [InlineData("Rubinstein-Reti (Berlin Tageblatt 1928)", "4...Nbd7", "d5c4", "captures pawn")]
     [InlineData("Petrosian-Smejkal (IBM 1973)", "13...Kxg7", "g8g7", "captures bishop")]
-    // …while a pawn the line keeps is still won.
-    [InlineData("Rubinstein-Reti (Berlin Tageblatt 1928)", "8...fxe6", "f7e6", "wins pawn")]
+    // Taking back a pawn just taken only levels the material: 8.dxe6 fxe6.
+    [InlineData("Rubinstein-Reti (Berlin Tageblatt 1928)", "8...fxe6", "f7e6", "recaptures pawn")]
     public void WinsOnlyWhatTheLineKeeps(string game, string label, string move, string expected)
         => Assert.Equal(expected, Explain(game, label, move));
 

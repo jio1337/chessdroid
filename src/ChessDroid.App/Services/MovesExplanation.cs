@@ -261,6 +261,11 @@ namespace ChessDroid.Services
 
                     if (!string.IsNullOrEmpty(seeInfo))
                     {
+                        // Taking back what the opponent just took isn't winning it: 9.Qxd4 after
+                        // 8...Nxd4, 11.axb3 after 10...Nxb3 (Mackenzie–Hosmer) only level the material.
+                        string capturedName = ChessUtilities.GetPieceName(PieceHelper.GetPieceType(targetPiece));
+                        if (seeInfo == $"wins {capturedName}" && IsRecapture(board, targetPiece, isWhite))
+                            seeInfo = $"recaptures {capturedName}";
                         reasons.Add(seeInfo);
                     }
                     else
@@ -1882,7 +1887,12 @@ namespace ChessDroid.Services
                                                 safeSquares++;
                                             }
                                         }
-                                        // If empty square but defended, it's not safe - don't count it
+                                        // An empty square the attackers can only take at a loss is
+                                        // still a way out: …Nc5, hit by the queen but defended by Be7.
+                                        else if (ChessUtilities.IsSafeEscapeSquare(board, r, c, newR, newC, targetPiece, !isWhite))
+                                        {
+                                            safeSquares++;
+                                        }
                                     }
                                 }
                             }
@@ -2677,6 +2687,30 @@ namespace ChessDroid.Services
         // Better to rely on general tactical detection and let sacrifice logic handle edge cases
 
         // EXCHANGE SACRIFICE - Rook for Bishop/Knight
+        /// <summary>
+        /// A capture that only wins back what the mover was short: before it the mover is down by
+        /// about the captured piece's value, and after it material is level (within a pawn). The
+        /// position alone can't say the material went a move ago, so a gambit pawn regained later
+        /// (…Bxc4 after …dxc4) counts too — it's still winning it back, not winning it.
+        /// </summary>
+        private static bool IsRecapture(ChessBoard board, char capturedPiece, bool moverIsWhite)
+        {
+            int balance = 0; // mover minus opponent, kings excluded
+            for (int r = 0; r < 8; r++)
+                for (int c = 0; c < 8; c++)
+                {
+                    char p = board.GetPiece(r, c);
+                    if (p == '.') continue;
+                    PieceType t = PieceHelper.GetPieceType(p);
+                    if (t == PieceType.King) continue;
+                    int v = ChessUtilities.GetPieceValue(t);
+                    balance += char.IsUpper(p) == moverIsWhite ? v : -v;
+                }
+            int captured = ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(capturedPiece));
+            int after = balance + captured;
+            return balance < 0 && after >= -1 && after <= 1;
+        }
+
         private static string? DetectExchangeSacrifice(ChessBoard board, int destRow, int destCol, char piece, char targetPiece, string evaluation)
         {
             try
@@ -2924,8 +2958,9 @@ namespace ChessDroid.Services
                             if (destPiece != '.' && char.IsUpper(destPiece) == isWhite)
                                 continue;
 
-                            // Check if this square would be safe (not attacked by enemy)
-                            bool isSafe = !ChessUtilities.IsSquareDefended(board, r, c, !isWhite);
+                            // Safe if nothing can take there without losing material (judged with
+                            // the piece moved, so it doesn't cover its own escape square)
+                            bool isSafe = ChessUtilities.IsSafeEscapeSquare(board, pieceRow, pieceCol, r, c, piece, isWhite);
 
                             if (isSafe)
                             {

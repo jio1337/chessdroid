@@ -899,14 +899,30 @@ namespace ChessDroid.Services
             var possibleMoves = GetPossibleMovesForPiece(board, pieceRow, pieceCol, piece, pieceIsWhite);
             foreach (var (newRow, newCol) in possibleMoves)
             {
-                using var pooled = BoardPool.Rent(board);
-                ChessBoard tempBoard = pooled.Board;
-                tempBoard.SetPiece(pieceRow, pieceCol, '.');
-                tempBoard.SetPiece(newRow, newCol, piece);
-                if (!IsSquareAttackedBy(tempBoard, newRow, newCol, !pieceIsWhite))
+                if (IsSafeEscapeSquare(board, pieceRow, pieceCol, newRow, newCol, piece, pieceIsWhite))
                     return true;
             }
             return false;
+        }
+
+        /// <summary>
+        /// Whether moving <paramref name="piece"/> to (toRow, toCol) gets it out of trouble: nothing
+        /// attacks the square, or it's defended and every attacker is worth at least as much as the
+        /// piece, so taking there doesn't win anything. Judged with the piece already moved — on its
+        /// old square it can "cover" its own escape (…Ne4 covers c5). Before 9.Qxd4 in
+        /// Mackenzie–Hosmer, …Nc5 (hit only by the queen, defended by Be7) was ignored and the knight
+        /// called trapped.
+        /// </summary>
+        public static bool IsSafeEscapeSquare(ChessBoard board, int fromRow, int fromCol, int toRow, int toCol, char piece, bool pieceIsWhite)
+        {
+            using var pooled = BoardPool.Rent(board);
+            ChessBoard tempBoard = pooled.Board;
+            tempBoard.SetPiece(fromRow, fromCol, '.');
+            tempBoard.SetPiece(toRow, toCol, piece);
+            if (!IsSquareAttackedBy(tempBoard, toRow, toCol, !pieceIsWhite))
+                return true;
+            return IsSquareAttackedBy(tempBoard, toRow, toCol, pieceIsWhite) &&
+                   GetLowestAttackerValue(tempBoard, toRow, toCol, !pieceIsWhite) >= GetPieceValue(PieceHelper.GetPieceType(piece));
         }
 
         /// <summary>
