@@ -416,7 +416,7 @@ namespace ChessDroid.Services
                     if ((LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) ?? 0) <= 0)
                     {
                         cleanedExplanation = DropParts(cleanedExplanation, IsClaimedGain);
-                        threatsText = DropParts(threatsText, IsClaimedGain);
+                        threatsText = DropParts(threatsText, p => IsClaimedGain(p) && !LineTakesOnNamedSquare(p, firstMove, pvs));
                     }
                 }
 
@@ -436,10 +436,23 @@ namespace ChessDroid.Services
         private static bool IsAttackClaim(string part) => AttackClaim.IsMatch(part);
 
         private static readonly System.Text.RegularExpressions.Regex ClaimedGain = new(
-            @"^(winning |traps |overloads |removes defender|\w+ on [a-h][1-8] is trapped)",
+            @"^(winning |wins \w+ on [a-h][1-8]|traps |overloads |removes defender|\w+ on [a-h][1-8] is trapped)",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static bool IsClaimedGain(string part) => ClaimedGain.IsMatch(part);
+
+        /// <summary>
+        /// "wins pawn on e4" and the mover's side of the line does capture on e4 within its first
+        /// three moves (…Qd4 Bc3 Qxe4): the threat came true.
+        /// </summary>
+        private static bool LineTakesOnNamedSquare(string part, string move, List<string>? pvs)
+        {
+            var sq = System.Text.RegularExpressions.Regex.Match(part, @"^wins \w+ on ([a-h][1-8])");
+            if (!sq.Success) return false;
+            var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return plies != null && plies.Where((_, i) => i % 2 == 0).Take(3)
+                .Any(m => m.Length >= 4 && m.Substring(2, 2) == sq.Groups[1].Value);
+        }
 
         /// <summary>
         /// A threat part ("attacks bishop on g7") names a square the piece <paramref name="move"/>

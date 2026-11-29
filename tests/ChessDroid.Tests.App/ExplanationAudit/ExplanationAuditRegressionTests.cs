@@ -301,6 +301,19 @@ public class ExplanationAuditRegressionTests
     public void ClaimedGainOnAMistakeLineThatWinsNothingIsDropped()
         => Assert.Equal("rook on half-open e-file", Explain("Club10 1677-1704 (German Amateur Ch 2026/27 Group E r4.22)", "14.Qxd2", "f1e1"));
 
+    // CCRL Blitz: 23.Bd2 (+0.98 vs 23.Ra3 +3.73) "traps queen | ⚔ wins queen on c3" — the
+    // queen walks out with …Nd4 Nxd4 Qxd4+. The line wins nothing, so neither claim stands.
+    [Fact]
+    public void ThreatToWinAPieceTheLineNeverTakesIsDroppedOnAMistake()
+    {
+        var pos = Corpus.Value.Single(p => p.Game.StartsWith("CCRL22 ", StringComparison.Ordinal) && p.Label == "23.Ra3");
+        var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == "e3d2");
+        var (exp, threats, _) = ConsoleOutputFormatter.ComposeMoveLine(
+            "e3d2", pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
+        Assert.Equal("creates threat on queen", exp);
+        Assert.DoesNotContain("wins queen", threats);
+    }
+
     // A moved piece the reply takes threatens nothing, even when it is taken back:
     // 7.e5 "creates threat on knight" — …dxe5 (then dxe5).
     [Fact]
