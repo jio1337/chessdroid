@@ -291,6 +291,12 @@ public class ExplanationAuditRegressionTests
     public void CheckThatDoesWorseThanRecapturingIsNoZwischenzug()
         => Assert.DoesNotContain("zwischenzug", Explain("Smith-Mackenzie (USA-02.Congress 1871 r2)", "18...hxg6", "f5h6"));
 
+    // Same position, 18...Be2+ Nxe2 hxg6 (-4.73): a bishop thrown away, but in a won position
+    // only an Inaccuracy, so the material comparison with 18...hxg6 has to catch it.
+    [Fact]
+    public void CheckThatEndsMaterialBehindTheBestLineIsNoZwischenzug()
+        => Assert.Equal("sacrifices bishop", Explain("Smith-Mackenzie (USA-02.Congress 1871 r2)", "18...hxg6", "a6e2"));
+
     [Fact]
     public void BestMoveCheckBeforeRecapturingIsAZwischenzug()
         => Assert.StartsWith("zwischenzug (check before recapturing rook)", Explain("Mackenzie-Hosmer", "14.Re1+", "f1e1"));

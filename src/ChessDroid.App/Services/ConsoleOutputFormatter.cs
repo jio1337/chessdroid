@@ -419,6 +419,15 @@ namespace ChessDroid.Services
                         threatsText = DropParts(threatsText, p => IsClaimedGain(p) && !LineTakesOnNamedSquare(p, firstMove, pvs));
                     }
                 }
+                // In a won position a thrown-away piece may only grade as an Inaccuracy, so also
+                // compare material: 18...Be2+ Nxe2 hxg6 ends a bishop short of 18...hxg6.
+                else if (cleanedExplanation.Contains("zwischenzug", StringComparison.Ordinal) && pvs.Count > 0 &&
+                         pvs[0].Split(' ')[0] != firstMove &&
+                         LineMaterialOutcome.LineNet(pvs[0].Split(' ')[0], completeFen, pvs) is int bestNet &&
+                         LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) is int lineNet && bestNet - lineNet >= 2)
+                {
+                    cleanedExplanation = DropParts(cleanedExplanation, p => p.StartsWith("zwischenzug", StringComparison.Ordinal));
+                }
 
                 // Every claim refuted: fall back to the usual evaluation wording rather than nothing.
                 if (string.IsNullOrWhiteSpace(cleanedExplanation) && !string.IsNullOrWhiteSpace(explanation))
