@@ -90,7 +90,10 @@ namespace ChessDroid.Services
         /// </summary>
         private static string? DescribeCompensated(string move, string pv, string fen, double lineForMover, bool moverWhite)
         {
-            if (Simulate(pv, fen, moverWhite) is not { } o || o.net > -MinLoss || o.worst.piece == '.') return null;
+            // Judged right after the mover's answer too: 19...Rad8 Nxe8 Rxe8 e5 dxe5 wins a pawn back
+            // later, but the exchange is still gone.
+            if (Simulate(pv, fen, moverWhite) is not { } o || o.worst.piece == '.' ||
+                o.net >= 0 || Math.Min(o.net, NetAfterPlies(pv, fen, moverWhite, 3)) > -MinLoss) return null;
 
             // Material given for a forced draw: 36.Qg5 Rxd3 Qd8+ Kf7 Qc7+ Kf8 Qd8+ (0.00,
             // MacDonnell–Mackenzie 1862) gives up the rook to check forever — say that.
@@ -391,6 +394,18 @@ namespace ChessDroid.Services
                 return MovesExplanation.DescribeEvaluation(board, evaluation, parts.Length > 1 && parts[1] == "w");
             }
             catch { return null; }
+        }
+
+        /// <summary>The mover's material change after the first <paramref name="count"/> plies of the line.</summary>
+        private static int NetAfterPlies(string pv, string fen, bool moverWhite, int count)
+        {
+            var plies = pv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = fen.Split(' ');
+            var board = ChessBoard.FromFEN(fen);
+            string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+            int start = Balance(board, moverWhite);
+            foreach (var m in plies.Take(count)) ChessRulesService.ApplyUciMove(board, m, ref castling, ref ep);
+            return Balance(board, moverWhite) - start;
         }
 
         private static bool SameKind(char a, char b) => char.ToLowerInvariant(a) == char.ToLowerInvariant(b);
