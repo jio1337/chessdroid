@@ -166,7 +166,7 @@ public class ExplanationAuditHarness
         bool admitted = Admissions.Any(a => all.Contains(a));
 
         if (claims.Count > 0 && !admitted && stable <= -2)
-            yield return $"MATERIAL_LOSS: PV nets {stable:+0;-0} for the mover within {Math.Min(5, nets.Count)} plies, but claims [{string.Join(", ", claims)}] and admits nothing";
+            yield return $"MATERIAL_LOSS: PV nets {stable:+0;-0} for the mover within {Math.Min(5, nets.Count)} plies (by ply {string.Join(" ", nets.Take(5).Select(n => n.ToString("+0;-0", CultureInfo.InvariantCulture)))}), but claims [{string.Join(", ", claims)}] and admits nothing";
 
         // "attacks/fork/pin X" while the reply just captures the moved piece and the mover ends behind
         if (moves.Length >= 2 && moves[1].Substring(2, 2) == moves[0].Substring(2, 2) && nets.Count >= 3 && nets[2] < 0 &&

@@ -457,6 +457,21 @@ public class ExplanationAuditRegressionTests
         Assert.DoesNotContain("clears c-file", exp);
     }
 
+    // In a line the engine still likes, a piece given to the opponent's very next move is named
+    // neutrally. CCRL Blitz 19...Rad8 "saves rook": the c7 knight forked both rooks, Nxe8 Rxe8.
+    // Petrosian–Smejkal 30.Qf3 "saves queen": Rxc1, then checks forever.
+    [Theory]
+    [InlineData("CCRL01", "19...hxg4", "a8d8", "gives up the exchange (Nxe8)")]
+    [InlineData("Petrosian-Smejkal (IBM 1973)", "30.Qg2", "c6f3", "gives up rook for perpetual check")]
+    public void MaterialGivenInASoundLineIsNamed(string gamePrefix, string label, string move, string expected)
+    {
+        var pos = Corpus.Value.Single(p => p.Game.StartsWith(gamePrefix, StringComparison.Ordinal) && p.Label == label);
+        var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == move);
+        var (exp, _, _) = ConsoleOutputFormatter.ComposeMoveLine(
+            move, pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
+        Assert.Equal(expected, exp);
+    }
+
     // 23.Qb4 "wins undefended knight … knight on c4 is trapped": the knight takes the b6 rook and
     // the queen recaptures — rook for knight, not a won knight (Karpov–Kamsky, FIDE-Wch 1996).
     [Fact]
@@ -465,7 +480,8 @@ public class ExplanationAuditRegressionTests
         string exp = Explain("Karpov-Kamsky (FIDE-Wch 1996)", "23.Qb4", "d2b4");
         Assert.DoesNotContain("wins undefended knight", exp);
         Assert.DoesNotContain("trapped", exp);
-        Assert.Equal("attacks pawn on e7", exp); // the true part stays
+        // Karpov gives the exchange on purpose (+0.97): say so rather than list side claims.
+        Assert.Equal("gives up the exchange (Nxb6)", exp);
     }
 
     [Theory]

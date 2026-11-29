@@ -37,7 +37,8 @@ namespace ChessDroid.Services
                 double? line = MovesExplanation.ParseEvaluation(lineEval ?? "");
                 if (!line.HasValue) return null;
                 double lineForMover = moverWhite ? line.Value : -line.Value;
-                if (lineForMover >= CompensatedAbove && !FarBelowBest(lineForMover, bestEval, moverWhite)) return null;
+                if (lineForMover >= CompensatedAbove && !FarBelowBest(lineForMover, bestEval, moverWhite))
+                    return DescribeCompensated(move, pv, fen, lineForMover, moverWhite);
 
                 var outcome = Simulate(pv, fen, moverWhite);
                 if (outcome == null) return null;
@@ -78,6 +79,41 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// A line the engine still rates fine for the mover can give material on purpose: say what
+        /// goes, neutrally. Only when the opponent's very next move takes a piece other than the
+        /// one just moved (taking the moved piece is a sacrifice, worded elsewhere). 19...Rad8
+        /// "saves rook" — Nxe8 Rxe8, the knight forked both rooks (CCRL Blitz): "gives up the
+        /// exchange (Nxe8)". A forced draw by checks reads "gives up rook for perpetual check".
+        /// </summary>
+        private static string? DescribeCompensated(string move, string pv, string fen, double lineForMover, bool moverWhite)
+        {
+            if (Simulate(pv, fen, moverWhite) is not { } o || o.net > -MinLoss || o.worst.piece == '.') return null;
+
+            // Material given for a forced draw: 36.Qg5 Rxd3 Qd8+ Kf7 Qc7+ Kf8 Qd8+ (0.00,
+            // MacDonnell–Mackenzie 1862) gives up the rook to check forever — say that.
+            if (Math.Abs(lineForMover) <= 0.10 && ChecksToTheEnd(pv, fen, moverWhite))
+                return $"gives up {Name(o.worst.piece)} for perpetual check";
+
+            var plies = pv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (o.worst.ply != 1 || plies.Length < 2 || plies[1].Substring(2, 2) == move.Substring(2, 2)) return null;
+            if (Value(o.worst.piece) < 3) return null; // a pawn or two in a good position: not worth a line
+
+            string san = SanAt(pv, fen, 1);
+            string desc;
+            if (char.ToLowerInvariant(o.worst.piece) == 'r' && o.lost.Count(l => Value(l.piece) >= 3) == 1 &&
+                o.gained.Count(g => Value(g) >= 3) == 1 && o.gained.Any(g => Value(g) == 3))
+                desc = "gives up the exchange";
+            else
+            {
+                desc = $"gives up {Name(o.worst.piece)}";
+                var forWhat = o.gained.OrderByDescending(Value).Take(2).Select(Name).ToList();
+                if (forWhat.Count == 2 && forWhat[0] == forWhat[1]) desc += $" for two {forWhat[0]}s";
+                else if (forWhat.Count > 0) desc += " for " + string.Join(" and ", forWhat);
+            }
+            return san != "" ? $"{desc} ({san})" : desc;
         }
 
         /// <summary>
