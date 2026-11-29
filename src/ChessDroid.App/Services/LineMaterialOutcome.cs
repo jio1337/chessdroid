@@ -396,6 +396,20 @@ namespace ChessDroid.Services
             catch { return null; }
         }
 
+        /// <summary>The mover's material change once the mover has answered the reply (three plies
+        /// of <paramref name="move"/>'s line). Null without a usable PV.</summary>
+        public static int? NetAfterMoversNextMove(string move, string fen, List<string>? pvs)
+        {
+            try
+            {
+                string? pv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move);
+                if (pv == null || pv.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < 3) return null;
+                string[] parts = fen.Split(' ');
+                return NetAfterPlies(pv, fen, parts.Length > 1 && parts[1] == "w", 3);
+            }
+            catch { return null; }
+        }
+
         /// <summary>The mover's material change after the first <paramref name="count"/> plies of the line.</summary>
         private static int NetAfterPlies(string pv, string fen, bool moverWhite, int count)
         {

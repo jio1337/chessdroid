@@ -375,8 +375,11 @@ namespace ChessDroid.Services
 
                 // "wins pawn" for a capture the line gives straight back is just a capture:
                 // 4...dxc4 in the Queen's Gambit (Bxc4), 34...Rxh4 Rxg6+ (Rubinstein–Réti 1928).
+                // Also when it's an even trade right away: 28.Rxe4 Rxc7 (Club05), even if a pawn
+                // drops later in the line (a real gain later on, like a fork, still wins).
                 if (System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"(^|, )wins (pawn|knight|bishop|rook|queen)(, |$)") &&
-                    LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) is <= 0)
+                    LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) is int lineGain &&
+                    (lineGain <= 0 || (lineGain < 2 && LineMaterialOutcome.NetAfterMoversNextMove(firstMove, completeFen, pvs) is <= 0)))
                 {
                     string captured = CapturedPieceName(firstMove, completeFen);
                     if (captured != "")

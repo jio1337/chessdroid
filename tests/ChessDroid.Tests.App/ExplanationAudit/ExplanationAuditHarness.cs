@@ -165,7 +165,11 @@ public class ExplanationAuditHarness
         var claims = PositiveClaims.Where(c => all.Contains(c)).ToList();
         bool admitted = Admissions.Any(a => all.Contains(a));
 
-        if (claims.Count > 0 && !admitted && stable <= -2)
+        // Only losses this move causes: the opponent's reply wins it and the mover's next move
+        // doesn't win it back. Later losses hang on the mover's own later choices, which the app
+        // deliberately doesn't pin on this move (LineMaterialOutcome.Simulate, pass 2).
+        bool lostToReply = nets.Count >= 3 && nets[1] <= -2 && nets[2] <= -2;
+        if (claims.Count > 0 && !admitted && stable <= -2 && lostToReply)
             yield return $"MATERIAL_LOSS: PV nets {stable:+0;-0} for the mover within {Math.Min(5, nets.Count)} plies (by ply {string.Join(" ", nets.Take(5).Select(n => n.ToString("+0;-0", CultureInfo.InvariantCulture)))}), but claims [{string.Join(", ", claims)}] and admits nothing";
 
         // "attacks/fork/pin X" while the reply just captures the moved piece and the mover ends behind
@@ -174,8 +178,10 @@ public class ExplanationAuditHarness
             yield return $"ATTACKER_TAKEN: reply {moves[1]} captures the moved piece (net {nets[2]:+0;-0} after 3 plies) but it claims [{string.Join(", ", claims)}]";
 
         // Explanation only: "⚔ wins X" in the threat list means "threatens to win X".
-        if (Regex.IsMatch(exp.ToLowerInvariant(), @"\bwins (pawn|knight|bishop|rook|queen|material|exchange)") && stable < 1)
-            yield return $"NO_WIN: claims to win material but PV nets {stable:+0;-0}";
+        // Judged after the mover's next move: a pawn won and given back later was still won.
+        int afterOwnReply = nets.Count >= 3 ? nets[2] : stable;
+        if (Regex.IsMatch(exp.ToLowerInvariant(), @"\bwins (pawn|knight|bishop|rook|queen|material|exchange)") && afterOwnReply < 1)
+            yield return $"NO_WIN: claims to win material but PV nets {afterOwnReply:+0;-0} after the mover's next move";
 
         // A line a Mistake or worse below the best one that still sells a tactic: 12...Nd3+
         // "zwischenzug" at +5.00 next to 12...Qxa8 at +1.06 (it just loses the knight).
@@ -186,7 +192,8 @@ public class ExplanationAuditHarness
             double drop = MoveQualityAnalyzer.WinProbability(sign * bestEv) - MoveQualityAnalyzer.WinProbability(sign * lineEv);
             string e = exp.ToLowerInvariant();
             var tactics = TacticClaims.Where(t => e.Contains(t)).Select(t => t.Trim()).ToList();
-            if (drop >= MoveQualityAnalyzer.MistakeDrop && tactics.Count > 0 && !Admissions.Any(a => e.Contains(a)))
+            // A claimed gain the line does bank (stable >= 1) is true, just not best.
+            if (drop >= MoveQualityAnalyzer.MistakeDrop && tactics.Count > 0 && !Admissions.Any(a => e.Contains(a)) && stable < 1)
                 yield return $"BELOW_BEST_TACTIC: {drop:P0} win chance below best, yet claims [{string.Join(", ", tactics)}]";
         }
     }
