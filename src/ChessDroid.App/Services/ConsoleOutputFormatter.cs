@@ -2619,7 +2619,10 @@ namespace ChessDroid.Services
                 string formattedSecondEval = FormatEvaluation(secondEval);
 
                 (string label, string symbol, Color color)? secondClassification = null;
-                if (isOnlyWinningMove)
+                // Graded whenever it drops enough, not only next to an only-winning move:
+                // 12...Nd3+ (+5.00) next to 12...Qxa8 (+1.06) is a blunder even though Black
+                // is worse either way.
+                if (config?.ShowMoveQuality == true)
                 {
                     double? bestEvalParsed = MovesExplanation.ParseEvaluation(evaluation);
                     double? secondEvalParsed = MovesExplanation.ParseEvaluation(secondEval);
@@ -2647,7 +2650,7 @@ namespace ChessDroid.Services
                 string formattedThirdEval = FormatEvaluation(thirdEval);
 
                 (string label, string symbol, Color color)? thirdClassification = null;
-                if (isOnlyWinningMove)
+                if (config?.ShowMoveQuality == true)
                 {
                     double? bestEvalParsed = MovesExplanation.ParseEvaluation(evaluation);
                     double? thirdEvalParsed = MovesExplanation.ParseEvaluation(thirdEval);

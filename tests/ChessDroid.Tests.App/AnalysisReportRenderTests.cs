@@ -132,6 +132,54 @@ public class AnalysisReportRenderTests
         Assert.Contains("+1.50 a6", text);
         Assert.Contains("?!", text);
     }
+    // Second and third lines are graded whenever they drop enough, not only next to an
+    // "only winning move": 12...Nd3+ (+5.00) and 12...Nc2+ (+5.14) next to 12...Qxa8 (+1.06)
+    // are blunders though Black is worse either way (Berserk 13 vs Ethereal 14.40, 2026).
+    [Fact]
+    public void AlternativesThatThrowTheGameAwayAreLabelled()
+    {
+        Exception? failure = null;
+        string? text = null;
+
+        var thread = new Thread(() =>
+        {
+            var richTextBox = new RichTextBox();
+            using var hostForm = new Form { WindowState = FormWindowState.Minimized, ShowInTaskbar = false };
+            hostForm.Controls.Add(richTextBox);
+
+            hostForm.Load += async (_, _) =>
+            {
+                try
+                {
+                    var config = new AppConfig { ShowMoveQuality = true, ShowExplanations = true };
+                    var formatter = new ConsoleOutputFormatter(richTextBox, config, MovesExplanation.GenerateMoveExplanation);
+                    const string fen = "R2qkbnr/3b1ppp/1p2p3/1P6/1n6/4PN2/1B1P2PP/1N1QKB1R b Kk - 0 12";
+                    var pvs = new List<string>
+                    {
+                        "d8a8 f1c4 a8e4 c4e2 g8f6 e1g1 f8e7 f3e5 e4b7 d1a4",
+                        "b4d3 f1d3 d8a8 e1g1 g8f6 d1c2 f8d6 b2e5 a8b8 e5d6",
+                        "b4c2 d1c2 d8a8 f1e2 g8f6 e1g1 f8d6 g1h1 e8g8 c2d3",
+                    };
+                    var evals = new List<string> { "+1.06", "+5.00", "+5.14" };
+
+                    await formatter.DisplayAnalysisResultsAsync("d8a8", "+1.06", pvs, evals, fen,
+                        showBestLine: true, showSecondLine: true, showThirdLine: true);
+                    text = richTextBox.Text;
+                }
+                catch (Exception ex) { failure = ex; }
+                finally { Application.Exit(); }
+            };
+
+            Application.Run(hostForm);
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        Assert.True(thread.Join(TimeSpan.FromSeconds(15)), "render test thread did not complete in time");
+
+        Assert.Null(failure);
+        Assert.Contains("BLUNDER loses knight (Bxd3)", text);
+        Assert.Contains("BLUNDER loses knight (Qxc2)", text);
+    }
     // Continuous mode: the side-engine game-move line joins the live lines (with its quality
     // tag) while it isn't one of them, and disappears once the live search lists it.
     [Fact]

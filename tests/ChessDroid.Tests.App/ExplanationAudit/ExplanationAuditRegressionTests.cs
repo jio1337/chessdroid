@@ -265,6 +265,26 @@ public class ExplanationAuditRegressionTests
     public void RookForAMinorPieceWinsTheExchange(string move, string expected)
         => Assert.Equal(expected, Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", move));
 
+    // 12...Nd3+ Bxd3 Qxa8 wins back the rook like 12...Qxa8, but gives the knight first: not a
+    // "zwischenzug" (Berserk 13 vs Ethereal 14.40, chessdroid engine match 2026).
+    [Theory]
+    [InlineData("b4d3", "loses knight (Bxd3)")]
+    [InlineData("b4c2", "loses knight (Qxc2)")]
+    public void CheckThatGivesAPieceBeforeRecapturingLosesIt(string move, string expected)
+    {
+        const string fen = "R2qkbnr/3b1ppp/1p2p3/1P6/1n6/4PN2/1B1P2PP/1N1QKB1R b Kk - 0 12";
+        var pvs = new List<string>
+        {
+            "d8a8 f1c4 a8e4 c4e2 g8f6 e1g1 f8e7 f3e5 e4b7 d1a4",
+            "b4d3 f1d3 d8a8 e1g1 g8f6 d1c2 f8d6 b2e5 a8b8 e5d6",
+            "b4c2 d1c2 d8a8 f1e2 g8f6 e1g1 f8d6 g1h1 e8g8 c2d3",
+        };
+        var evals = new[] { "+1.06", "+5.00", "+5.14" };
+        int i = pvs.FindIndex(p => p.StartsWith(move, StringComparison.Ordinal));
+        var (exp, _, _) = ConsoleOutputFormatter.ComposeMoveLine(move, fen, pvs, evals[i], evals[0], includeThreats: true);
+        Assert.Equal(expected, exp);
+    }
+
     // A moved piece the reply takes threatens nothing, even when it is taken back:
     // 7.e5 "creates threat on knight" — …dxe5 (then dxe5).
     [Fact]

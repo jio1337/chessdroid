@@ -40,7 +40,8 @@ namespace ChessDroid.Services
                 if (lineForMover >= CompensatedAbove && !FarBelowBest(lineForMover, bestEval, moverWhite)) return null;
 
                 var outcome = Simulate(pv, fen, moverWhite);
-                if (outcome == null || outcome.Value.net > -MinLoss) return null;
+                if (outcome == null) return null;
+                if (outcome.Value.net > -MinLoss) return lineForMover < CompensatedAbove ? DescribeAgainstBest(move, pv, fen, pvs, outcome.Value, moverWhite) : null;
                 var (net, lost, gained, worst, promoPly) = outcome.Value;
                 if (worst.piece == '.')
                 {
@@ -77,6 +78,48 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// A line that comes out level or ahead can still throw material away next to the best
+        /// line: 12...Nd3+ Bxd3 Qxa8 wins back the rook like 12...Qxa8 does, but gives the knight
+        /// on the way (Berserk–Ethereal, chessdroid match 2026). Pieces both lines win or lose
+        /// cancel; what's left is the cost of this move. Only for lines the engine rates bad for
+        /// the mover — a sacrifice that keeps a winning attack isn't a loss.
+        /// </summary>
+        private static string? DescribeAgainstBest(string move, string pv, string fen, List<string> pvs,
+            (int net, List<(char piece, int ply)> lost, List<char> gained, (char piece, int ply) worst, int promoPly) line,
+            bool moverWhite)
+        {
+            string bestPv = pvs[0];
+            if (bestPv.Split(' ')[0] == move) return null;
+            if (Simulate(bestPv, fen, moverWhite) is not { } best || best.net - line.net < MinLoss) return null;
+
+            var lost = line.lost.ToList();
+            var gained = line.gained.ToList();
+            foreach (var (piece, _) in best.lost)
+            {
+                int i = lost.FindIndex(l => SameKind(l.piece, piece));
+                if (i >= 0) lost.RemoveAt(i);
+            }
+            foreach (char g in best.gained)
+            {
+                int i = gained.FindIndex(x => SameKind(x, g));
+                if (i >= 0) gained.RemoveAt(i);
+            }
+            if (lost.Count == 0) return null;
+
+            var worst = lost.OrderByDescending(l => Value(l.piece)).ThenBy(l => l.ply).First();
+            if (Value(worst.piece) < MinLoss) return null; // pawns: leave to the evaluation wording
+            // "loses rook for queen" reads as nonsense: what's left must be a real loss.
+            if (lost.Sum(l => Value(l.piece)) - gained.Sum(Value) < MinLoss) return null;
+            int sameKind = lost.Count(l => SameKind(l.piece, worst.piece));
+            string desc = sameKind >= 2 ? $"loses two {Name(worst.piece)}s" : $"loses {Name(worst.piece)}";
+            var forWhat = gained.OrderByDescending(Value).Take(2).Select(Name).ToList();
+            if (forWhat.Count == 2 && forWhat[0] == forWhat[1]) desc += $" for two {forWhat[0]}s";
+            else if (forWhat.Count > 0) desc += " for " + string.Join(" and ", forWhat);
+            string san = SanAt(pv, fen, worst.ply);
+            return san != "" ? $"{desc} ({san})" : desc;
         }
 
         /// <summary>
