@@ -100,7 +100,7 @@ public class ExplanationAuditHarness
                 block.AppendLine(CultureInfo.InvariantCulture, $"{line.Eval} {san}");
                 block.AppendLine(CultureInfo.InvariantCulture, $"  → {exp}{(def != "" ? " | 🛡 " + def : "")}{(thr != "" ? " | ⚔ " + thr : "")}");
 
-                foreach (var f in Oracle(pos.Fen, line.Pv, exp, def, thr))
+                foreach (var f in Oracle(pos.Fen, line.Pv, exp, def, thr, line.Eval, pos.Lines[0].Eval))
                 {
                     block.AppendLine(CultureInfo.InvariantCulture, $"  !! {f}");
                     string key = f.Split(':')[0];
@@ -137,7 +137,15 @@ public class ExplanationAuditHarness
     };
     private static readonly string[] Admissions = { "hangs", "loses ","sacrific", "gambit", "desperado", "exchange sac", "gives up" };
 
-    private static IEnumerable<string> Oracle(string fen, string pv, string exp, string def, string thr)
+    // Claims that only make sense if the move gains something, so a line far below best shouldn't
+    // make them. Plain facts ("wins pawn", "pins knight", "discovered attack") can be true of a
+    // bad move; the Mistake/Blunder label covers those.
+    private static readonly string[] TacticClaims =
+    {
+        "zwischenzug", "removes defender", "overload", "traps ", "decoy", "deflect", ", winning ",
+    };
+
+    private static IEnumerable<string> Oracle(string fen, string pv, string exp, string def, string thr, string eval, string bestEval)
     {
         string all = $"{exp} | {def} | {thr}".ToLowerInvariant();
         var moves = pv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -168,6 +176,19 @@ public class ExplanationAuditHarness
         // Explanation only: "⚔ wins X" in the threat list means "threatens to win X".
         if (Regex.IsMatch(exp.ToLowerInvariant(), @"\bwins (pawn|knight|bishop|rook|queen|material|exchange)") && stable < 1)
             yield return $"NO_WIN: claims to win material but PV nets {stable:+0;-0}";
+
+        // A line a Mistake or worse below the best one that still sells a tactic: 12...Nd3+
+        // "zwischenzug" at +5.00 next to 12...Qxa8 at +1.06 (it just loses the knight).
+        if (!eval.StartsWith("Mate", StringComparison.Ordinal) && !bestEval.StartsWith("Mate", StringComparison.Ordinal) &&
+            MovesExplanation.ParseEvaluation(eval) is double lineEv && MovesExplanation.ParseEvaluation(bestEval) is double bestEv)
+        {
+            double sign = moverWhite ? 1 : -1;
+            double drop = MoveQualityAnalyzer.WinProbability(sign * bestEv) - MoveQualityAnalyzer.WinProbability(sign * lineEv);
+            string e = exp.ToLowerInvariant();
+            var tactics = TacticClaims.Where(t => e.Contains(t)).Select(t => t.Trim()).ToList();
+            if (drop >= MoveQualityAnalyzer.MistakeDrop && tactics.Count > 0 && !Admissions.Any(a => e.Contains(a)))
+                yield return $"BELOW_BEST_TACTIC: {drop:P0} win chance below best, yet claims [{string.Join(", ", tactics)}]";
+        }
     }
 
     private static int Balance(string fen, bool forWhite)

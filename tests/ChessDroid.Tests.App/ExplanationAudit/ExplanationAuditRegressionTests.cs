@@ -285,6 +285,22 @@ public class ExplanationAuditRegressionTests
         Assert.Equal(expected, exp);
     }
 
+    // A zwischenzug improves on taking back at once. 18...Nh6+ Qxh6 gxh6 just gives the knight
+    // that 18...hxg6 keeps (-2.85 vs -7.45); 14.Re1+ before Qxf6 is the real thing (best line).
+    [Fact]
+    public void CheckThatDoesWorseThanRecapturingIsNoZwischenzug()
+        => Assert.DoesNotContain("zwischenzug", Explain("Smith-Mackenzie (USA-02.Congress 1871 r2)", "18...hxg6", "f5h6"));
+
+    [Fact]
+    public void BestMoveCheckBeforeRecapturingIsAZwischenzug()
+        => Assert.StartsWith("zwischenzug (check before recapturing rook)", Explain("Mackenzie-Hosmer", "14.Re1+", "f1e1"));
+
+    // A gain promised by a line a Mistake below best, whose continuation wins nothing, isn't
+    // real: 14.Re1 (-4.17 vs 14.Qxd2 -0.83) "traps knight" — the d2 knight is never taken.
+    [Fact]
+    public void ClaimedGainOnAMistakeLineThatWinsNothingIsDropped()
+        => Assert.Equal("rook on half-open e-file", Explain("Club10 1677-1704 (German Amateur Ch 2026/27 Group E r4.22)", "14.Qxd2", "f1e1"));
+
     // A moved piece the reply takes threatens nothing, even when it is taken back:
     // 7.e5 "creates threat on knight" — …dxe5 (then dxe5).
     [Fact]

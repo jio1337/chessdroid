@@ -404,6 +404,22 @@ namespace ChessDroid.Services
                     LineMaterialOutcome.PvLosesMaterial(firstMove, completeFen, pvs) == false)
                     cleanedExplanation = DropParts(cleanedExplanation, p => p.StartsWith("hangs ", StringComparison.Ordinal));
 
+                // A zwischenzug is a check that does better than taking back at once. One that's a
+                // Mistake or worse next to the best line just throws something away: 18...Nh6+ Qxh6
+                // gxh6 gives a knight the plain 18...hxg6 keeps (Smith–Mackenzie 1871).
+                // Claims of a gain ("winning knight", "traps knight", "overloads queen…") likewise
+                // don't hold on such a line when its own continuation wins nothing: 17.Qe2
+                // "skewers rook, winning knight" — Rxf2 (Mackenzie–Blackburne).
+                if (LineMaterialOutcome.IsMistakeNextToBest(evaluation, bestEvaluation, completeFen))
+                {
+                    cleanedExplanation = DropParts(cleanedExplanation, p => p.StartsWith("zwischenzug", StringComparison.Ordinal));
+                    if ((LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) ?? 0) <= 0)
+                    {
+                        cleanedExplanation = DropParts(cleanedExplanation, IsClaimedGain);
+                        threatsText = DropParts(threatsText, IsClaimedGain);
+                    }
+                }
+
                 // Every claim refuted: fall back to the usual evaluation wording rather than nothing.
                 if (string.IsNullOrWhiteSpace(cleanedExplanation) && !string.IsNullOrWhiteSpace(explanation))
                     cleanedExplanation = LineMaterialOutcome.DescribeEvaluationAfter(firstMove, completeFen, evaluation) ?? "";
@@ -418,6 +434,12 @@ namespace ChessDroid.Services
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static bool IsAttackClaim(string part) => AttackClaim.IsMatch(part);
+
+        private static readonly System.Text.RegularExpressions.Regex ClaimedGain = new(
+            @"^(winning |traps |overloads |removes defender|\w+ on [a-h][1-8] is trapped)",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static bool IsClaimedGain(string part) => ClaimedGain.IsMatch(part);
 
         /// <summary>
         /// A threat part ("attacks bishop on g7") names a square the piece <paramref name="move"/>

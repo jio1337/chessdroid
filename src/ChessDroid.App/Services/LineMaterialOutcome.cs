@@ -172,6 +172,20 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
+        /// The line is a Game Review Mistake or worse next to the best line (win-probability drop
+        /// of at least <see cref="MoveQualityAnalyzer.MistakeDrop"/>); false for mate scores or
+        /// unreadable evals.
+        /// </summary>
+        public static bool IsMistakeNextToBest(string? lineEval, string? bestEval, string fen)
+        {
+            if (IsMate(lineEval) || IsMate(bestEval)) return false;
+            double? line = MovesExplanation.ParseEvaluation(lineEval ?? "");
+            if (!line.HasValue) return false;
+            bool moverWhite = fen.Split(' ').ElementAtOrDefault(1) == "w";
+            return FarBelowBest(moverWhite ? line.Value : -line.Value, bestEval, moverWhite);
+        }
+
+        /// <summary>
         /// A line still "equal or better" can throw a lot away: 51.Ra7?? hangs the c6 bishop and
         /// goes from +5.41 to 0.00 (Carlsen–Vachier-Lagrave, Shamkir 2015), yet read "saves rook".
         /// Material it loses isn't compensated when the line is a Game Review "mistake" next to
