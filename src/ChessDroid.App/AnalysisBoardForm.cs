@@ -197,11 +197,11 @@ namespace ChessDroid
         private bool _chess960Active;
         private bool _drillBotActive; // true while a drill Practice vs Bot session is running
         internal bool _drillWatchActive; // true while a drill Watch Engines session is running
-        private Dictionary<string, int> _watchPositionCounts = new();
+        private readonly RepetitionTracker _watchRepetitions = new();
         private bool _matchPanelActive;
         private BotSettings? _botSettings;
         private ChessEngineService? _botEngine;
-        private Dictionary<string, int> _botPositionCounts = new();
+        private readonly RepetitionTracker _botRepetitions = new();
         private CancellationTokenSource? _botMoveCts;
         private Task? _botMoveTask; // in-flight MakeBotMoveAsync, awaited before disposing _botEngine
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active

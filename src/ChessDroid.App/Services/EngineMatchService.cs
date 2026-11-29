@@ -28,7 +28,7 @@ namespace ChessDroid.Services
 
         // Game state
         private GameState gameState = new GameState();
-        private readonly Dictionary<string, int> positionCounts = new();
+        private readonly RepetitionTracker repetitions = new();
         private int moveCount;
         private bool isRunning;
         private CancellationTokenSource? matchCts;
@@ -156,7 +156,7 @@ namespace ChessDroid.Services
                 // Initialize game state
                 string fen = startingFen ?? "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
                 gameState = GameState.FromFEN(fen);
-                positionCounts.Clear();
+                repetitions.Reset(fen);
                 _adjEvalHistory.Clear();
                 moveCount = 0;
 
@@ -178,9 +178,6 @@ namespace ChessDroid.Services
                     whitePeriodMovesLeft = timeControl.MovesPerPeriod;
                     blackPeriodMovesLeft = timeControl.MovesPerPeriod;
                 }
-
-                // Record initial position
-                RecordPosition();
 
                 isRunning = true;
                 OnStatusChanged?.Invoke($"Match started: {whiteEngine} vs {blackEngine}");
@@ -498,15 +495,13 @@ namespace ChessDroid.Services
                     return;
                 }
 
-                RecordPosition();
-                string posKey = GetPositionKey();
-                if (positionCounts.TryGetValue(posKey, out int count) && count >= 3)
+                if (repetitions.Record(newFen) >= 3)
                 {
                     EndMatch(MatchTermination.ThreefoldRepetition, MatchOutcome.Draw);
                     return;
                 }
 
-                if (IsInsufficientMaterial())
+                if (ChessRulesService.IsInsufficientMaterial(gameState.Board.ToFEN()))
                 {
                     EndMatch(MatchTermination.InsufficientMaterial, MatchOutcome.Draw);
                     return;
@@ -651,24 +646,6 @@ namespace ChessDroid.Services
             OnMatchEnded?.Invoke(result);
         }
 
-        private string GetPositionKey()
-        {
-            // Position key for threefold repetition: board + turn + castling + ep
-            string boardFen = gameState.Board.ToFEN();
-            string turn = gameState.WhiteToMove ? "w" : "b";
-            string castling = string.IsNullOrEmpty(gameState.CastlingRights) ? "-" : gameState.CastlingRights;
-            return $"{boardFen} {turn} {castling} {gameState.EnPassantTarget}";
-        }
-
-        private void RecordPosition()
-        {
-            string key = GetPositionKey();
-            if (positionCounts.TryGetValue(key, out int count))
-                positionCounts[key] = count + 1;
-            else
-                positionCounts[key] = 1;
-        }
-
         // CHESSDROID_AUDIT.md §6.3: was an independent copy; redirected onto MoveGenerator's
         // (Phase 4 slice 1, perft-verified) after characterization tests (IsKingInCheckConsistencyTests,
         // in ChessDroid.Tests) confirmed the other 3 independent copies already agreed everywhere.
@@ -700,45 +677,6 @@ namespace ChessDroid.Services
                 : null;
 
             return MoveGenerator.GetAllLegalMovesUci(gameState.Board, gameState.WhiteToMove, castling, enPassant).Count > 0;
-        }
-
-        private bool IsInsufficientMaterial()
-        {
-            var pieces = new List<(char piece, int row, int col)>();
-            for (int r = 0; r < 8; r++)
-            {
-                for (int c = 0; c < 8; c++)
-                {
-                    char p = gameState.Board.GetPiece(r, c);
-                    if (p != '.')
-                        pieces.Add((p, r, c));
-                }
-            }
-
-            // K vs K
-            if (pieces.Count == 2) return true;
-
-            // K+minor vs K
-            if (pieces.Count == 3)
-            {
-                var nonKing = pieces.First(p => char.ToLowerInvariant(p.piece) != 'k');
-                char type = char.ToLowerInvariant(nonKing.piece);
-                if (type == 'n' || type == 'b') return true;
-            }
-
-            // K+B vs K+B same color bishops
-            if (pieces.Count == 4)
-            {
-                var bishops = pieces.Where(p => char.ToLowerInvariant(p.piece) == 'b').ToList();
-                if (bishops.Count == 2)
-                {
-                    bool sameColor = ((bishops[0].row + bishops[0].col) % 2) ==
-                                     ((bishops[1].row + bishops[1].col) % 2);
-                    if (sameColor) return true;
-                }
-            }
-
-            return false;
         }
 
         public void Dispose()

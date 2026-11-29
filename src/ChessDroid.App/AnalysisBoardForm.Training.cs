@@ -1196,8 +1196,7 @@ namespace ChessDroid
             _bookArrowsActive = false;
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
-            _botPositionCounts.Clear();
-            _botPositionCounts[GetPositionKey(chapter.Fen)] = 1;
+            _botRepetitions.Reset(chapter.Fen);
             moveListBox.Items.Clear();
             _movePairs.Clear();
             _analysisCache.Clear();
@@ -1350,8 +1349,7 @@ namespace ChessDroid
             lblSeriesScore.Text     = "";
 
             // Seed position counts for threefold detection
-            _watchPositionCounts.Clear();
-            _watchPositionCounts[GetPositionKey(chapter.Fen)] = 1;
+            _watchRepetitions.Reset(chapter.Fen);
 
             // Output header
             analysisOutput.AppendText($"Engine Watch — {chapter.ChapterName}\n");

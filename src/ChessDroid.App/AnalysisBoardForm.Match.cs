@@ -455,10 +455,7 @@ namespace ChessDroid
                 bool threefold = false;
                 if (_drillWatchActive)
                 {
-                    string posKey = GetPositionKey(newFen);
-                    _watchPositionCounts.TryGetValue(posKey, out int posCount);
-                    _watchPositionCounts[posKey] = posCount + 1;
-                    if (_watchPositionCounts[posKey] >= 3)
+                    if (_watchRepetitions.Record(newFen) >= 3)
                     {
                         threefold = true;
                         matchService?.StopMatch();

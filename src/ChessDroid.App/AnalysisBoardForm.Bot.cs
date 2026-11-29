@@ -53,8 +53,7 @@ namespace ChessDroid
                 consoleFormatter?.SetActiveClassification(null);
             }
 
-            _botPositionCounts.Clear();
-            _botPositionCounts[GetPositionKey(boardControl.GetFEN())] = 1;
+            _botRepetitions.Reset(boardControl.GetFEN());
 
             bool userPlaysBlack = settings.BotPlaysWhite;
             if (userPlaysBlack && !boardControl.IsFlipped)
@@ -221,10 +220,7 @@ namespace ChessDroid
                 return "Draw — insufficient material";
             if (parts.Length >= 5 && int.TryParse(parts[4], out int halfMoves) && halfMoves >= 100)
                 return "Draw — 50-move rule";
-            string posKey = GetPositionKey(fen);
-            _botPositionCounts.TryGetValue(posKey, out int count);
-            _botPositionCounts[posKey] = count + 1;
-            if (_botPositionCounts[posKey] >= 3)
+            if (_botRepetitions.Record(fen) >= 3)
                 return "Draw — threefold repetition";
             return null;
         }
