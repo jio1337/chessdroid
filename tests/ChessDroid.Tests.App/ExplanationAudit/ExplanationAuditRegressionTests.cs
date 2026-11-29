@@ -44,6 +44,8 @@ public class ExplanationAuditRegressionTests
     [InlineData("Chigorin-Mackenzie", "30...e5", "d8d7", "loses rook (Qxe8)")]
     // Like-for-like swaps cancelled: not "bishop for bishop" — the real loss is axb4.
     [InlineData("MacDonnell-Mackenzie", "25...Bb6", "c5b4", "loses bishop for pawn (axb4)")]
+    // Two of the same piece in return: "two pawns", not "pawn and pawn".
+    [InlineData("Mackenzie-Judd (USA-03.Congress 1874 r1)", "23...Bg5", "b4c3", "loses rook for two pawns (fxe7)")]
     public void LineThatLosesMaterialSaysSo(string game, string label, string move, string expected)
         => Assert.Equal(expected, Explain(game, label, move));
 
@@ -262,6 +264,15 @@ public class ExplanationAuditRegressionTests
     [InlineData("f6d8", "discovered check, wins the exchange, clears f-file for rook")]
     public void RookForAMinorPieceWinsTheExchange(string move, string expected)
         => Assert.Equal(expected, Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", move));
+
+    // 17...Be7 Nxe4 Qc7 Nc5 Bxc5 dxc5 (and Bf8 likewise): one bishop is lost, the other is
+    // traded for the knight. Not "loses two bishops for knight".
+    [Theory]
+    [InlineData("b4e7")]
+    [InlineData("b4f8")]
+    public void BishopTradedForKnightIsNotCountedAsLost(string move)
+        => Assert.Equal("loses bishop (Nxe4)",
+            Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "17...Bxc3", move));
 
     // 9.Qxd4 takes back the knight from 8...Nxd4, and the e4 knight it hits isn't trapped:
     // …Nc5 is attacked only by the queen and defended by Be7 (the line plays it).

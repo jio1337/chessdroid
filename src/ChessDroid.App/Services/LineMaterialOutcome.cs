@@ -59,7 +59,8 @@ namespace ChessDroid.Services
                 int sameKind = lost.Count(l => SameKind(l.piece, worst.piece));
                 string desc = sameKind >= 2 ? $"loses two {Name(worst.piece)}s" : $"loses {Name(worst.piece)}";
                 var forWhat = gained.OrderByDescending(Value).Take(2).Select(Name).ToList();
-                if (forWhat.Count > 0) desc += " for " + string.Join(" and ", forWhat);
+                if (forWhat.Count == 2 && forWhat[0] == forWhat[1]) desc += $" for two {forWhat[0]}s";
+                else if (forWhat.Count > 0) desc += " for " + string.Join(" and ", forWhat);
 
                 // Unavoidable? If the top line loses as much (or the same piece), this move isn't
                 // what drops it — say "still loses" rather than pin the loss on it.
@@ -380,6 +381,14 @@ namespace ChessDroid.Services
             foreach (char g in gained.ToList())
             {
                 int i = lost.FindLastIndex(l => SameKind(l.Item1, g));
+                if (i >= 0) { lost.RemoveAt(i); gained.Remove(g); }
+            }
+            // Then knight-for-bishop swaps: 17...Be7 Nxe4 Qc7 Nc5+ Bxc5 dxc5 (Club12) gives one
+            // bishop away and trades the other for the knight, so it loses a bishop, not "two
+            // bishops for knight".
+            foreach (char g in gained.ToList())
+            {
+                int i = lost.FindLastIndex(l => Value(l.Item1) == 3 && Value(g) == 3);
                 if (i >= 0) { lost.RemoveAt(i); gained.Remove(g); }
             }
             var worst = lost.Count == 0 ? ('.', -1)
