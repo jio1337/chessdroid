@@ -256,6 +256,13 @@ public class ExplanationAuditRegressionTests
         => Assert.Equal("discovered check, clears f-file for rook",
             Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", "f6e7"));
 
+    // A rook for a bishop is the exchange: 50.Bxg5+ Kxg5, and 50.Bd8+ Ke4 Bxg5 Rxg5.
+    [Theory]
+    [InlineData("f6g5", "discovered check, wins the exchange")]
+    [InlineData("f6d8", "discovered check, wins the exchange, clears f-file for rook")]
+    public void RookForAMinorPieceWinsTheExchange(string move, string expected)
+        => Assert.Equal(expected, Explain("Club12 1546-1533 (German Amateur Ch 2026/27 Group F r3.8)", "50.Bxg5+", move));
+
     // 9.Qxd4 takes back the knight from 8...Nxd4, and the e4 knight it hits isn't trapped:
     // …Nc5 is attacked only by the queen and defended by Be7 (the line plays it).
     [Fact]

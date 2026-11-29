@@ -379,6 +379,15 @@ namespace ChessDroid.Services
                             System.Text.RegularExpressions.Regex.IsMatch(p, @"^wins (pawn|knight|bishop|rook|queen)$"));
                 }
 
+                // A rook won for a minor piece is the exchange, not a rook: 50.Bxg5+ Kxg5 and
+                // 50.Bd8+ Ke4 Bxg5 Rxg5 (Club12) each net +2.
+                if (System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"(^|, )wins rook(, |$)") &&
+                    LineMaterialOutcome.LineNet(firstMove, completeFen, pvs) is 1 or 2)
+                {
+                    cleanedExplanation = string.Join(", ", cleanedExplanation.Split(ThreatListSeparator, StringSplitOptions.None)
+                        .Select(p => p.Trim() == "wins rook" ? "wins the exchange" : p));
+                }
+
                 // "hangs X" is a static guess; if the line's own continuation loses nothing, the
                 // engine has refuted it (23.c5! opens a diagonal onto the queen but wins).
                 if (cleanedExplanation.Contains("hangs ", StringComparison.Ordinal) &&
