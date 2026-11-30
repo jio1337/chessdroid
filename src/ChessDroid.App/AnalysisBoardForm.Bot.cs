@@ -39,7 +39,7 @@ namespace ChessDroid
 
             _botModeActive = true;
             if (CurrentModeController is not BotModeController) CurrentModeController = new BotModeController(this);
-            SetBotControlsEnabled(true);
+            ApplyModeGating();
             boardControl.ClearEngineArrows();
             boardControl.ClearBookArrows();
             _bookArrowsActive = false;
@@ -77,7 +77,7 @@ namespace ChessDroid
                 {
                     lblStatus.Text = "Failed to start bot engine";
                     _botEngine.Dispose(); _botEngine = null;
-                    _botModeActive = false; SetBotControlsEnabled(false);
+                    _botModeActive = false; ApplyModeGating();
                     return;
                 }
 
@@ -97,7 +97,7 @@ namespace ChessDroid
             {
                 lblStatus.Text = $"Bot engine error: {ex.Message}";
                 _botEngine?.Dispose(); _botEngine = null;
-                _botModeActive = false; SetBotControlsEnabled(false);
+                _botModeActive = false; ApplyModeGating();
                 return;
             }
 
@@ -263,7 +263,7 @@ namespace ChessDroid
             boardControl.InteractionEnabled = false;
             btnPlayBot.Text = "♞";
             toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
-            SetBotControlsEnabled(false);
+            ApplyModeGating();
 
             _botEngine?.Dispose();
             _botEngine = null;
@@ -365,7 +365,7 @@ namespace ChessDroid
 
             btnPlayBot.Text = "♞";
             toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
-            SetBotControlsEnabled(false);
+            ApplyModeGating();
             boardControl.InteractionEnabled = true;
 
             if (_drillBotActive)

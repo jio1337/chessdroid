@@ -939,43 +939,6 @@ namespace ChessDroid
             return $"{minutes}:{seconds:D2}.{tenths}";
         }
 
-        private void SetClassifyControlsEnabled(bool classifying)
-        {
-            btnNewGame.Enabled        = !classifying;
-            btnLoadFen.Enabled        = !classifying;
-            btnEditPosition.Enabled   = !classifying;
-            btnImportPgn.Enabled      = !classifying;
-            btnExportPgn.Enabled      = !classifying;
-            btnSaveToLibrary.Enabled  = !classifying;
-            btnOpenLibrary.Enabled    = !classifying;
-            btnOpenings.Enabled       = !classifying;
-            btnSettings.Enabled       = !classifying;
-            btnTraining.Enabled       = !classifying;
-            btnTournament.Enabled     = !classifying;
-            btnPlayBot.Enabled        = !classifying;
-            btnStartMatch.Enabled     = !classifying;
-        }
-
-        private void SetBotControlsEnabled(bool active)
-        {
-            btnNewGame.Enabled        = !active;
-            btnLoadFen.Enabled        = !active;
-            btnEditPosition.Enabled   = !active;
-            btnImportPgn.Enabled      = !active;
-            btnExportPgn.Enabled      = !active;
-            btnSaveToLibrary.Enabled  = !active;
-            btnOpenLibrary.Enabled    = !active;
-            btnOpenings.Enabled       = !active;
-            btnClassifyMoves.Enabled  = !active;
-            btnSettings.Enabled       = !active;
-            btnTraining.Enabled       = !active;
-            btnTournament.Enabled     = !active;
-            btnStartMatch.Enabled     = !active;
-            btnChess960.Enabled       = !active;
-            // Takebacks disabled during challenge mode; always re-enabled when bot stops.
-            btnTakeBack.Enabled       = !active || _botSettings?.ChallengeMode != true;
-        }
-
         /// <summary>Thin IModeController wrapper around StopMatch — see Modes/IModeController.cs.</summary>
         private sealed class MatchModeController : Modes.IModeController
         {
@@ -991,21 +954,7 @@ namespace ChessDroid
             else if (CurrentModeController is MatchModeController) CurrentModeController = null;
 
             // Disable/enable game controls
-            btnNewGame.Enabled        = !running;
-            btnTakeBack.Enabled       = true; // match: variation moves only (BtnTakeBack_Click)
-            btnLoadFen.Enabled        = !running;
-            btnEditPosition.Enabled   = !running;
-            btnPlayBot.Enabled        = !running;
-            btnImportPgn.Enabled      = !running;
-            btnExportPgn.Enabled      = !running;
-            btnSaveToLibrary.Enabled  = !running;
-            btnOpenLibrary.Enabled    = !running;
-            btnOpenings.Enabled       = !running;
-            btnClassifyMoves.Enabled  = !running;
-            btnSettings.Enabled       = !running;
-            btnTraining.Enabled       = !running;
-            btnTournament.Enabled     = !running;
-            btnChess960.Enabled       = !running;
+            ApplyModeGating();   // toolbar buttons (Modes/ModeGate.cs)
             // The board stays playable during a match: moves made while viewing the live
             // game or an earlier move become variations (the live game keeps the main line —
             // see MoveTree.AddMoveAt), like analysing a live game on Lichess or Chess.com.

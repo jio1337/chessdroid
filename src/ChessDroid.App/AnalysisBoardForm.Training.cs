@@ -224,7 +224,7 @@ namespace ChessDroid
 
             btnTraining.Text = "⏹";
             toolTip.SetToolTip(btnTraining, "Stop Training");
-            SetTrainingButtonsEnabled(false);
+            ApplyModeGating();
         }
 
         /// <param name="backToAnalysisPosition">False when the caller loads a different
@@ -299,7 +299,7 @@ namespace ChessDroid
             boardControl.InteractionEnabled = true;
             btnTraining.Text = "♟";
             toolTip.SetToolTip(btnTraining, "Training");
-            SetTrainingButtonsEnabled(true);
+            ApplyModeGating();
             SetModeSwitchersEnabled(true);
 
             _ = TriggerAutoAnalysis();
@@ -331,24 +331,6 @@ namespace ChessDroid
             _trainingPreFen     = null;
             _trainingGameActive = false;
             if (CurrentModeController is TrainingModeController) CurrentModeController = null;
-        }
-
-        private void SetTrainingButtonsEnabled(bool enabled)
-        {
-            // btnSettings was missing here — changing the engine mid-training (e.g. during
-            // Drill Watch Engines) disposes the old ChessEngineService while other code still
-            // holds a stale reference to it (see Chess960 browser's engine-sync fix for the
-            // same class of bug), and TriggerAutoAnalysis isn't guarded against matchRunning
-            // (set directly by Watch Engines) so a Settings-triggered analysis could contend
-            // with the live drill match's own engine use.
-            // Load FEN / Import PGN / Library / Openings / Analyze replace or review the analysis
-            // game, so they wait until Training closes too (Bot and Match already disable them).
-            // Left enabled, they loaded a game under the panel that closing Training then
-            // overwrote with the pre-Training position.
-            foreach (var btn in new[] { btnNewGame, btnFlipBoard, btnTakeBack, btnPrevMove,
-                                        btnNextMove, btnAutoPlay, btnPlayBot, btnEditPosition, btnSettings,
-                                        btnLoadFen, btnImportPgn, btnOpenLibrary, btnOpenings, btnClassifyMoves })
-                btn.Enabled = enabled;
         }
 
         private void SetModeSwitchersEnabled(bool enabled)
@@ -1290,7 +1272,7 @@ namespace ChessDroid
             btnPlayBot.Text = "⏹";
             toolTip.SetToolTip(btnPlayBot, "Stop Bot");
             boardControl.InteractionEnabled = true;
-            btnStartMatch.Enabled = false;
+            ApplyModeGating();
 
             // Always challenge mode for drills — no eval bar, no engine lines, no hints
             ApplyChallengeMode();
@@ -1409,7 +1391,7 @@ namespace ChessDroid
 
             clockTimer.Start();
             matchRunning = true;
-            btnStartMatch.Enabled = false;
+            ApplyModeGating();
             _matchLiveAnchor = moveTree.CurrentNode;
             _matchLiveEval = null;
 

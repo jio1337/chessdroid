@@ -180,6 +180,56 @@ namespace ChessDroid
         /// all go through now; a caller still writes `if (!RequireAnalysisMode("...")) return;`
         /// so the early-return shape at each call site is unchanged.
         /// </summary>
+        // A game review (move classification) is running.
+        private bool _reviewRunning;
+
+        /// <summary>Every mode active right now (they can overlap, e.g. a drill's bot game
+        /// inside the Training panel).</summary>
+        private Modes.ActiveModes CurrentActiveModes()
+        {
+            var m = Modes.ActiveModes.None;
+            if (_botModeActive) m |= Modes.ActiveModes.BotGame;
+            if (_botModeActive && _botSettings?.ChallengeMode == true) m |= Modes.ActiveModes.BotChallenge;
+            if (matchRunning) m |= Modes.ActiveModes.MatchRunning;
+            if (_trainingUiVisible) m |= Modes.ActiveModes.TrainingPanel;
+            if (_reviewRunning) m |= Modes.ActiveModes.Reviewing;
+            return m;
+        }
+
+        /// <summary>
+        /// Sets every mode-dependent toolbar button from <see cref="Modes.ModeGate"/> and the
+        /// modes active now. Call it after changing any mode flag. Replaces the per-mode
+        /// button lists (bot, match, training, review), which overwrote each other.
+        /// </summary>
+        private void ApplyModeGating()
+        {
+            var active = CurrentActiveModes();
+            foreach (var (button, action) in new (Button, Modes.ToolbarAction)[]
+            {
+                (btnNewGame,       Modes.ToolbarAction.NewGame),
+                (btnFlipBoard,     Modes.ToolbarAction.FlipBoard),
+                (btnTakeBack,      Modes.ToolbarAction.TakeBack),
+                (btnPrevMove,      Modes.ToolbarAction.Navigate),
+                (btnNextMove,      Modes.ToolbarAction.Navigate),
+                (btnAutoPlay,      Modes.ToolbarAction.AutoPlay),
+                (btnPlayBot,       Modes.ToolbarAction.PlayBot),
+                (btnEditPosition,  Modes.ToolbarAction.EditPosition),
+                (btnLoadFen,       Modes.ToolbarAction.LoadFen),
+                (btnImportPgn,     Modes.ToolbarAction.ImportPgn),
+                (btnExportPgn,     Modes.ToolbarAction.ExportPgn),
+                (btnSaveToLibrary, Modes.ToolbarAction.SaveToLibrary),
+                (btnOpenLibrary,   Modes.ToolbarAction.OpenLibrary),
+                (btnOpenings,      Modes.ToolbarAction.Openings),
+                (btnClassifyMoves, Modes.ToolbarAction.Analyze),
+                (btnSettings,      Modes.ToolbarAction.Settings),
+                (btnTraining,      Modes.ToolbarAction.Training),
+                (btnTournament,    Modes.ToolbarAction.Tournament),
+                (btnChess960,      Modes.ToolbarAction.Chess960),
+                (btnStartMatch,    Modes.ToolbarAction.StartMatch),
+            })
+                button.Enabled = Modes.ModeGate.IsEnabled(action, active);
+        }
+
         private bool RequireAnalysisMode(string blockedMessage)
         {
             if (CurrentAppMode == AppMode.Analysis) return true;

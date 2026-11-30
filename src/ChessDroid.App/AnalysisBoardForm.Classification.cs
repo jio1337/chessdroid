@@ -132,22 +132,29 @@ namespace ChessDroid
             _classifyCts = new CancellationTokenSource();
             var ct = _classifyCts.Token;
 
-            btnClassifyMoves.Enabled = false;
-            SetClassifyControlsEnabled(true);
+            _reviewRunning = true;
+            ApplyModeGating();
             _analysisCache.Clear();
             _cachedDepth = depth;
 
-            var svc = new MoveClassificationService(engineService!);
-            var classification = await svc.ClassifyAsync(
-                mainLine,
-                depth,
-                _analysisCache,
-                status => lblStatus.Text = status,
-                () => RefreshEvalGraph(),
-                ct);
-
-            btnClassifyMoves.Enabled = true;
-            SetClassifyControlsEnabled(false);
+            MoveClassificationResult? classification;
+            try
+            {
+                var svc = new MoveClassificationService(engineService!);
+                classification = await svc.ClassifyAsync(
+                    mainLine,
+                    depth,
+                    _analysisCache,
+                    status => lblStatus.Text = status,
+                    () => RefreshEvalGraph(),
+                    ct);
+            }
+            finally
+            {
+                // Even if the review throws, so the toolbar can't stay locked.
+                _reviewRunning = false;
+                ApplyModeGating();
+            }
             _classifyCts?.Dispose();
             _classifyCts = null;
             if (CurrentModeController is ClassificationModeController) CurrentModeController = null;
