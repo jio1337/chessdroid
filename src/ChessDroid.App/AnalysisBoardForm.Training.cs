@@ -341,8 +341,13 @@ namespace ChessDroid
             // same class of bug), and TriggerAutoAnalysis isn't guarded against matchRunning
             // (set directly by Watch Engines) so a Settings-triggered analysis could contend
             // with the live drill match's own engine use.
+            // Load FEN / Import PGN / Library / Openings / Analyze replace or review the analysis
+            // game, so they wait until Training closes too (Bot and Match already disable them).
+            // Left enabled, they loaded a game under the panel that closing Training then
+            // overwrote with the pre-Training position.
             foreach (var btn in new[] { btnNewGame, btnFlipBoard, btnTakeBack, btnPrevMove,
-                                        btnNextMove, btnAutoPlay, btnPlayBot, btnEditPosition, btnSettings })
+                                        btnNextMove, btnAutoPlay, btnPlayBot, btnEditPosition, btnSettings,
+                                        btnLoadFen, btnImportPgn, btnOpenLibrary, btnOpenings, btnClassifyMoves })
                 btn.Enabled = enabled;
         }
 

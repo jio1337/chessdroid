@@ -2033,34 +2033,37 @@ namespace ChessDroid
             // tree (safe: live moves always extend the match's own anchor, not wherever
             // the viewer navigated, see _matchLiveAnchor) — but Ctrl+N would start a brand
             // new game out from under a running match, so that one still needs the guard.
+            // Each shortcut works only while its button does: the modes grey buttons out
+            // (Bot, Match, the Training panel), and the keys used to bypass that, e.g. Ctrl+N
+            // ended a bot game or started a new game under the Training panel.
+            bool canNavigate = btnPrevMove.Enabled && btnNextMove.Enabled;
             switch (keyData)
             {
-                case Keys.Left:
+                case Keys.Left when canNavigate:
                     BtnPrevMove_Click(this, EventArgs.Empty);
                     return true;
-                case Keys.Right:
+                case Keys.Right when canNavigate:
                     if (_autoPlaying) StopAutoPlay();
                     BtnNextMove_Click(this, EventArgs.Empty);
                     return true;
-                case Keys.Up:
+                case Keys.Up when canNavigate:
                     // Navigate to previous variation at same level
                     NavigateVariation(-1);
                     return true;
-                case Keys.Down:
+                case Keys.Down when canNavigate:
                     // Navigate to next variation at same level
                     NavigateVariation(1);
                     return true;
-                case Keys.Home:
+                case Keys.Home when canNavigate:
                     NavigateToStart();
                     return true;
-                case Keys.End:
+                case Keys.End when canNavigate:
                     NavigateToEnd();
                     return true;
-                case Keys.N | Keys.Control:
-                    if (matchRunning) return base.ProcessCmdKey(ref msg, keyData);
+                case Keys.N | Keys.Control when btnNewGame.Enabled:
                     BtnNewGame_Click(this, EventArgs.Empty);
                     return true;
-                case Keys.F | Keys.Control:
+                case Keys.F | Keys.Control when btnFlipBoard.Enabled:
                     BtnFlipBoard_Click(this, EventArgs.Empty);
                     return true;
             }
