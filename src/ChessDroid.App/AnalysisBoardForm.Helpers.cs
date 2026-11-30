@@ -10,151 +10,9 @@ namespace ChessDroid
 
         internal void UpdateMoveList()
         {
-            moveListBox.BeginUpdate();
-            try
-            {
-                moveListBox.Items.Clear();
-                _movePairs.Clear();
-
-                BuildPairedMainLine(moveTree.Root, 0);
-            }
-            finally
-            {
-                moveListBox.EndUpdate();
-                moveListBox.Font = _consoleFont;
-                moveListBox.ItemHeight = Math.Max(14, (int)Math.Ceiling(_consoleFont.GetHeight()));
-            }
-
+            moveListBox.ShowTree(moveTree);
+            moveListBox.ApplyFont(_consoleFont);
             UpdateMoveListSelection();
-        }
-
-        // Builds the main-line move grid (paired white+black rows) plus variation rows.
-        // parentNode.Children[0] is the main line; Children[1..] are variations at this node.
-        private void BuildPairedMainLine(MoveNode parentNode, int indentLevel)
-        {
-            if (parentNode.Children.Count == 0) return;
-
-            var mainChild = parentNode.Children[0];
-
-            // If the first child is a PV-only line (no real move played from here yet),
-            // display all children as variations so they render with variation styling.
-            if (mainChild.IsFromPv)
-            {
-                for (int i = 0; i < parentNode.Children.Count; i++)
-                    AddVariationRows(parentNode.Children[i], indentLevel + 1);
-                return;
-            }
-
-            if (mainChild.IsWhiteMove)
-            {
-                // Try to pair white with its black response.
-                MoveNode? blackNode = (mainChild.Children.Count > 0 && !mainChild.Children[0].IsWhiteMove)
-                    ? mainChild.Children[0] : null;
-
-                if (blackNode != null)
-                {
-                    AddPairedRow(mainChild, blackNode);
-                    // Continue main line from the black node.
-                    // BuildPairedMainLine(blackNode) handles blackNode.Children[1..] at its own tail —
-                    // do NOT iterate them here or they are emitted twice.
-                    BuildPairedMainLine(blackNode, indentLevel);
-
-                    // Alternative black responses to mainChild (e.g. 3...Qd8 instead of 3...Qa5).
-                    for (int i = 1; i < mainChild.Children.Count; i++)
-                        AddVariationRows(mainChild.Children[i], indentLevel + 1);
-                }
-                else
-                {
-                    // White move with no black response (game ends on white's turn).
-                    AddSingleRow(mainChild, indentLevel, isVariation: false);
-                    BuildPairedMainLine(mainChild, indentLevel);
-                }
-            }
-            else
-            {
-                // Game started with black to move — single row for black.
-                AddSingleRow(mainChild, indentLevel, isVariation: false);
-                BuildPairedMainLine(mainChild, indentLevel);
-            }
-
-            // Alternative continuations at this node (siblings of the main child).
-            for (int i = 1; i < parentNode.Children.Count; i++)
-                AddVariationRows(parentNode.Children[i], indentLevel + 1);
-        }
-
-        private void AddPairedRow(MoveNode white, MoveNode black)
-        {
-            var pair = new MovePair { White = white, Black = black };
-            moveListBox.Items.Add($"{white.MoveNumber}. {white.SanMove} | {black.SanMove}");
-            _movePairs.Add(pair);
-        }
-
-        private void AddSingleRow(MoveNode node, int indentLevel, bool isVariation)
-        {
-            string indent = new string(' ', indentLevel * 2);
-            string text = node.IsWhiteMove
-                ? $"{indent}{node.MoveNumber}. {node.SanMove}"
-                : $"{indent}{node.MoveNumber}...{node.SanMove}";
-
-            var pair = new MovePair { White = node, IsVariation = isVariation };
-            moveListBox.Items.Add(text);
-            _movePairs.Add(pair);
-        }
-
-        // Emits a variation branch with white+black pairing, matching the main-line grid style.
-        private void AddVariationRows(MoveNode startNode, int indentLevel)
-        {
-            bool isStart = true;
-            MoveNode? node = startNode;
-
-            while (node != null)
-            {
-                MoveNode? next;
-
-                if (!node.IsWhiteMove)
-                {
-                    // Variation begins with a black move (alternative to main black response).
-                    moveListBox.Items.Add($"({node.MoveNumber}...{node.SanMove}");
-                    _movePairs.Add(new MovePair { White = node, IsVariation = true, IndentLevel = indentLevel, IsVariationStart = isStart });
-                    isStart = false;
-
-                    for (int i = 1; i < node.Children.Count; i++)
-                        AddVariationRows(node.Children[i], indentLevel + 1);
-
-                    next = node.Children.Count > 0 ? node.Children[0] : null;
-                }
-                else
-                {
-                    // White move — pair with black response if one follows.
-                    MoveNode? blackNode = (node.Children.Count > 0 && !node.Children[0].IsWhiteMove)
-                        ? node.Children[0] : null;
-
-                    moveListBox.Items.Add(blackNode != null
-                        ? $"{node.MoveNumber}. {node.SanMove} | {blackNode.SanMove}"
-                        : $"{node.MoveNumber}. {node.SanMove}");
-                    _movePairs.Add(new MovePair { White = node, Black = blackNode, IsVariation = true, IndentLevel = indentLevel, IsVariationStart = isStart });
-                    isStart = false;
-
-                    // Alternative black responses to this white move.
-                    for (int i = 1; i < node.Children.Count; i++)
-                        AddVariationRows(node.Children[i], indentLevel + 1);
-
-                    if (blackNode != null)
-                    {
-                        // Alternative white continuations after the black response.
-                        for (int i = 1; i < blackNode.Children.Count; i++)
-                            AddVariationRows(blackNode.Children[i], indentLevel + 1);
-
-                        next = blackNode.Children.Count > 0 ? blackNode.Children[0] : null;
-                    }
-                    else
-                    {
-                        next = null;
-                    }
-                }
-
-                node = next;
-            }
         }
 
         // Ensures a real played move is always the main-line child (Children[0]).
@@ -179,22 +37,7 @@ namespace ChessDroid
         internal void UpdateMoveListSelection()
         {
             var current = moveTree.CurrentNode;
-            if (current == moveTree.Root)
-            {
-                _activeNode = null;
-                moveListBox.ClearSelected();
-                RefreshEvalGraph();
-                return;
-            }
-
-            int idx = _movePairs.FindIndex(p => p.White == current || p.Black == current);
-            if (idx >= 0 && idx < moveListBox.Items.Count)
-            {
-                _activeNode = current;
-                moveListBox.SelectedIndex = idx;
-                moveListBox.Invalidate(moveListBox.GetItemRectangle(idx));
-            }
-
+            moveListBox.ShowCurrent(current == moveTree.Root ? null : current);
             RefreshEvalGraph();
         }
 

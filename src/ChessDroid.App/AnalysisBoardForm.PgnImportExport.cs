@@ -402,8 +402,7 @@ namespace ChessDroid
                 CancelClassification();
                 boardControl.LoadFEN(startFen);
                 moveTree.Clear(startFen);
-                moveListBox.Items.Clear();
-                _movePairs.Clear();
+                moveListBox.ClearMoves();
                 _analysisCache.Clear();
                 _currentClassification = null;
                 _classificationLookup = null;

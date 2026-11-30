@@ -64,7 +64,7 @@ namespace ChessDroid
             lblStatus = new Label();
             splitRightPanels = new SplitContainer();
             middlePanel = new Panel();
-            moveListBox = new ListBox();
+            moveListBox = new Views.MoveListView();
             pnlPgnButtons = new TableLayoutPanel();
             btnClassifyMoves = new Button();
             btnExportPgn = new Button();
@@ -456,9 +456,6 @@ namespace ChessDroid
             moveListBox.Name = "moveListBox";
             moveListBox.Size = new Size(114, 500);
             moveListBox.TabIndex = 1;
-            moveListBox.DrawItem += MoveListBox_DrawItem;
-            moveListBox.MouseDown += MoveListBox_MouseDown;
-            moveListBox.SelectedIndexChanged += MoveListBox_SelectedIndexChanged;
             // 
             // pnlPgnButtons
             //
@@ -1076,7 +1073,7 @@ namespace ChessDroid
 
         // Middle panel - Move list
         private Label lblMoves;
-        private ListBox moveListBox;
+        private Views.MoveListView moveListBox;
         private TableLayoutPanel pnlPgnButtons;
         private Button btnClassifyMoves;
         private Button btnExportPgn;

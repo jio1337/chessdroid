@@ -1205,8 +1205,7 @@ namespace ChessDroid
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
             _botRepetitions.Reset(chapter.Fen);
-            moveListBox.Items.Clear();
-            _movePairs.Clear();
+            moveListBox.ClearMoves();
             _analysisCache.Clear();
             _currentClassification = null;
             _classificationLookup = null;
@@ -1323,8 +1322,7 @@ namespace ChessDroid
             // Board setup
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
-            moveListBox.Items.Clear();
-            _movePairs.Clear();
+            moveListBox.ClearMoves();
             _analysisCache.Clear();
             analysisOutput.Clear();
             evalBar?.Reset();

@@ -46,6 +46,21 @@ internal sealed class FormDriver
         return (bool)typeof(AnalysisBoardForm).GetMethod("ProcessCmdKey", Flags)!.Invoke(_form, new object[] { msg, keys })!;
     }
 
+    /// <summary>Clicks the left (white) or right (black) half of a move-list row, as a user would.</summary>
+    public void ClickMoveListRow(int row, bool blackHalf)
+    {
+        var list = Get<ListBox>("moveListBox");
+        var r = list.GetItemRectangle(row);
+        int x = blackHalf ? r.Right - 10 : r.Left + 10, y = r.Top + r.Height / 2;
+        IntPtr lParam = (IntPtr)((y << 16) | (x & 0xFFFF));
+        SendMessage(list.Handle, 0x0201, (IntPtr)1, lParam);   // WM_LBUTTONDOWN (MK_LBUTTON)
+        SendMessage(list.Handle, 0x0202, IntPtr.Zero, lParam); // WM_LBUTTONUP
+        Application.DoEvents();
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
     // ── Internals ────────────────────────────────────────────────────────
     private ChessBoardControl Board => Get<ChessBoardControl>("boardControl");
     private MoveTree Tree => Get<MoveTree>("moveTree");

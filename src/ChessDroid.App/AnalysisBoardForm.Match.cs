@@ -204,8 +204,7 @@ namespace ChessDroid
             CancelClassification();
             if (!chooseMode)
                 moveTree.Clear(startFen);
-            moveListBox.Items.Clear();
-            _movePairs.Clear();
+            moveListBox.ClearMoves();
             _analysisCache.Clear(); // Clear analysis cache for new match
             boardControl.ClearBookArrows();
             _bookArrowsActive = false;
@@ -782,8 +781,7 @@ namespace ChessDroid
             CancelClassification();
             if (!chooseMode)
                 moveTree.Clear(startFen);
-            moveListBox.Items.Clear();
-            _movePairs.Clear();
+            moveListBox.ClearMoves();
             _analysisCache.Clear();
             boardControl.ClearBookArrows();
             _bookArrowsActive = false;

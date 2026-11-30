@@ -52,26 +52,12 @@ namespace ChessDroid
         internal MoveTree moveTree = null!;
         internal bool isNavigating;
 
-        // Move list grid — one MovePair per ListBox row
-        private sealed class MovePair
-        {
-            public MoveNode? White;
-            public MoveNode? Black;
-            public bool IsVariation;
-            public int  IndentLevel;       // pixels = IndentLevel * 14
-            public bool IsVariationStart;  // show "(" prefix on first row of a variation
-        }
-
-        // Review symbols ("!!", "?!", "??"…) are read from the review at draw time. They used to be
-        // copied onto the rows once, so any rebuild of the list (e.g. starting a variation) dropped
-        // them — "Kc3?!" turned plain white.
-        private string? SymbolFor(MoveNode? node) => ReviewSymbolFor(_classificationLookup, node);
-
+        // Review symbols ("!!", "?!", "??"…) are read from the review at draw time (MoveListView).
+        // They used to be copied onto the rows once, so any rebuild of the list (e.g. starting a
+        // variation) dropped them — "Kc3?!" turned plain white.
         internal static string? ReviewSymbolFor(IReadOnlyDictionary<MoveNode, MoveReviewResult>? lookup, MoveNode? node)
             => node != null && lookup != null && lookup.TryGetValue(node, out var r) && !string.IsNullOrEmpty(r.Symbol)
                 ? r.Symbol : null;
-        private List<MovePair> _movePairs = new();
-        private MoveNode? _activeNode;  // which half is highlighted in the current row
 
         // Engine match
         internal EngineMatchService? matchService;
@@ -578,8 +564,7 @@ namespace ChessDroid
             _consoleFont = new Font(family, size);
 
             analysisOutput.Font = _consoleFont;
-            moveListBox.Font = _consoleFont;
-            moveListBox.ItemHeight = Math.Max(14, (int)Math.Ceiling(_consoleFont.GetHeight()));
+            moveListBox.ApplyFont(_consoleFont);
 
             // Defer disposal so any in-flight WM_DRAWITEM messages finish before the font is freed.
             // If the handle doesn't exist yet (startup), dispose immediately — no draw messages possible.
@@ -617,8 +602,7 @@ namespace ChessDroid
             consoleFormatter.CurrentNodeProvider = () => moveTree.CurrentNode; // review step links
             consoleFormatter.OnNavigateToNode  += node =>
             {
-                int idx = _movePairs.FindIndex(p => p.White == node || p.Black == node);
-                if (idx >= 0) { _activeNode = node; moveListBox.SelectedIndex = idx; }
+                moveListBox.ActivateNode(node);
             };
             consoleFormatter.OnShowGameReview  += () =>
             {
@@ -949,6 +933,13 @@ namespace ChessDroid
             UpdateTimeControlParams();
 
             InitializeMatchVariantControls();
+
+            // Move list (Views/MoveListView): rows, drawing and clicks live there.
+            moveListBox.NodeSelected    += NavigateToNode;
+            moveListBox.ReviewProvider   = () => _classificationLookup;
+            moveListBox.IsNavigating     = () => isNavigating;
+            moveListBox.IsDarkTheme      = () => ThemeService.IsDarkTheme(config?.Theme);
+            moveListBox.FallbackFont     = () => (config?.ConsoleFontFamily ?? "Consolas", config?.ConsoleFontSize ?? 10f);
 
             pnlBoardControls.Controls.Add(lblChess960Badge);
             lblChess960Badge.BringToFront();
@@ -1341,8 +1332,7 @@ namespace ChessDroid
         private void ResetPositionState(string fen)
         {
             moveTree.Clear(fen);
-            moveListBox.Items.Clear();
-            _movePairs.Clear();
+            moveListBox.ClearMoves();
             analysisOutput.Clear();
             evalBar?.Reset();
             _analysisCache.Clear();
@@ -1801,257 +1791,6 @@ namespace ChessDroid
             lblStatus.Text = "FEN copied to clipboard";
         }
 
-
-        private void MoveListBox_DrawItem(object? sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0 || e.Index >= _movePairs.Count) return;
-            if (e.Bounds.Width <= 0 || e.Bounds.Height <= 0) return;
-
-            Font drawFont = moveListBox.Font;
-            bool isDark = ThemeService.IsDarkTheme(config?.Theme);
-            bool rowSelected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
-            var pair = _movePairs[e.Index];
-            int indentPx = pair.IndentLevel * 14;
-
-            if (pair.Black == null)
-            {
-                // Full-width row (unpaired or variation starting with a black move).
-                DrawMoveCell(e.Graphics, e.Bounds, pair.White!, SymbolFor(pair.White), rowSelected, drawFont, isDark,
-                             isFullWidth: true, pair.IsVariation, indentPx, pair.IsVariationStart);
-                e.DrawFocusRectangle();
-                return;
-            }
-
-            // --- Paired row (main line or paired variation): split into halves ---
-            int indentedLeft = e.Bounds.Left + indentPx;
-            int usableWidth  = e.Bounds.Width - indentPx;
-            int mid          = indentedLeft + usableWidth / 2;
-            var leftBounds   = new Rectangle(indentedLeft, e.Bounds.Top, usableWidth / 2, e.Bounds.Height);
-            var rightBounds  = new Rectangle(mid,          e.Bounds.Top, usableWidth / 2, e.Bounds.Height);
-
-            bool leftActive  = _activeNode == pair.White;
-            bool rightActive = _activeNode == pair.Black;
-
-            // Clear the indent gutter.
-            if (indentPx > 0)
-            {
-                using var gutter = new SolidBrush(moveListBox.BackColor);
-                e.Graphics.FillRectangle(gutter, new Rectangle(e.Bounds.Left, e.Bounds.Top, indentPx, e.Bounds.Height));
-            }
-
-            // Alternating row tint on unselected main-line rows for readability.
-            Color rowTint = !pair.IsVariation && e.Index % 2 == 1
-                ? (isDark ? Color.FromArgb(18, 255, 255, 255) : Color.FromArgb(12, 0, 0, 0))
-                : Color.Transparent;
-
-            // Left half background.
-            Color leftBg = (rowSelected && leftActive) || (rowSelected && !rightActive)
-                ? SystemColors.Highlight
-                : moveListBox.BackColor;
-            using (var lb = new SolidBrush(leftBg))
-                e.Graphics.FillRectangle(lb, leftBounds);
-            if (leftBg != SystemColors.Highlight && rowTint != Color.Transparent)
-                using (var tb = new SolidBrush(rowTint))
-                    e.Graphics.FillRectangle(tb, leftBounds);
-
-            // Right half background.
-            Color rightBg = rowSelected && rightActive ? SystemColors.Highlight : moveListBox.BackColor;
-            using (var rb = new SolidBrush(rightBg))
-                e.Graphics.FillRectangle(rb, rightBounds);
-            if (rightBg != SystemColors.Highlight && rowTint != Color.Transparent)
-                using (var tb = new SolidBrush(rowTint))
-                    e.Graphics.FillRectangle(tb, rightBounds);
-
-            // White/left half.
-            bool leftSel = (rowSelected && leftActive) || (rowSelected && !rightActive);
-            DrawMoveCell(e.Graphics, leftBounds, pair.White!, SymbolFor(pair.White), leftSel, drawFont, isDark,
-                         isFullWidth: false, pair.IsVariation, 0, pair.IsVariationStart);
-
-            // Black/right half.
-            bool rightSel = rowSelected && rightActive;
-            DrawMoveCellBlack(e.Graphics, rightBounds, pair.Black, SymbolFor(pair.Black), rightSel, drawFont, isDark, pair.IsVariation);
-
-            // Subtle column divider.
-            using var sepPen = new Pen(isDark ? Color.FromArgb(50, 255, 255, 255) : Color.FromArgb(50, 0, 0, 0));
-            e.Graphics.DrawLine(sepPen, mid, e.Bounds.Top + 2, mid, e.Bounds.Bottom - 2);
-
-            e.DrawFocusRectangle();
-        }
-
-        private void DrawMoveCell(Graphics g, Rectangle bounds, MoveNode node, string? symbol,
-                                  bool isSelected, Font drawFont, bool isDark, bool isFullWidth,
-                                  bool isVariation = false, int indentPx = 0, bool isVariationStart = false)
-        {
-            if (isFullWidth)
-            {
-                using var bg = new SolidBrush(isSelected ? SystemColors.Highlight : moveListBox.BackColor);
-                g.FillRectangle(bg, bounds);
-            }
-
-            string san = node.SanMove;
-            // Variation rows get "(" on the first line and " " (alignment spacer) on continuations.
-            string prefix = isVariation ? (isVariationStart ? "(" : " ") : "";
-            string moveText = node.IsWhiteMove
-                ? $"{prefix}{node.MoveNumber}. {san}"
-                : $"{prefix}{node.MoveNumber}...{san}";
-
-            string sym = symbol ?? "";
-            (string display, Color symColor) = ExtractSymbol(moveText, sym, isDark);
-            Color textColor = isVariation && !isSelected
-                ? (isDark ? Color.Silver : Color.DimGray)
-                : ResolveTextColor(node, isSelected, sym, symColor, isDark);
-
-            float textX = bounds.Left + 3 + indentPx;
-
-            try
-            {
-                using var brush = new SolidBrush(textColor);
-                g.DrawString(display, drawFont, brush, textX, bounds.Top + 1);
-
-                if (!string.IsNullOrEmpty(sym))
-                {
-                    var sz = g.MeasureString(display + " ", drawFont);
-                    using var symBrush = new SolidBrush(symColor);
-                    using var boldFont = new Font(drawFont.FontFamily, drawFont.Size, FontStyle.Bold);
-                    g.DrawString(sym, boldFont, symBrush, textX + sz.Width - 4, bounds.Top + 1);
-                }
-            }
-            catch (Exception ex) when (ex is ArgumentException or ExternalException or ObjectDisposedException)
-            {
-                // GDI resource in a bad state — recreate font from config to guarantee text is visible.
-                try
-                {
-                    using var safeFont = new Font(config?.ConsoleFontFamily ?? "Consolas", config?.ConsoleFontSize ?? 10f);
-                    using var safeBrush = new SolidBrush(isSelected ? (isDark ? Color.White : SystemColors.HighlightText) : (isDark ? Color.White : Color.Black));
-                    g.DrawString(display, safeFont, safeBrush, textX, bounds.Top + 1);
-                }
-                catch { }
-            }
-        }
-
-        private void DrawMoveCellBlack(Graphics g, Rectangle bounds, MoveNode? node, string? symbol,
-                                       bool isSelected, Font drawFont, bool isDark, bool isVariation = false)
-        {
-            if (node == null) return;
-
-            string sym = symbol ?? "";
-            string san = node.SanMove;
-            (string display, Color symColor) = ExtractSymbol(san, sym, isDark);
-            Color textColor = isVariation && !isSelected
-                ? (isDark ? Color.Silver : Color.DimGray)
-                : ResolveTextColor(node, isSelected, sym, symColor, isDark);
-
-            try
-            {
-                using var brush = new SolidBrush(textColor);
-                g.DrawString(display, drawFont, brush, bounds.Left + 6, bounds.Top + 1);
-
-                if (!string.IsNullOrEmpty(sym))
-                {
-                    var sz = g.MeasureString(display + " ", drawFont);
-                    using var symBrush = new SolidBrush(symColor);
-                    using var boldFont = new Font(drawFont.FontFamily, drawFont.Size, FontStyle.Bold);
-                    g.DrawString(sym, boldFont, symBrush, bounds.Left + 6 + sz.Width - 4, bounds.Top + 1);
-                }
-            }
-            catch (Exception ex) when (ex is ArgumentException or ExternalException or ObjectDisposedException)
-            {
-                try
-                {
-                    using var safeFont = new Font(config?.ConsoleFontFamily ?? "Consolas", config?.ConsoleFontSize ?? 10f);
-                    using var safeBrush = new SolidBrush(isSelected ? (isDark ? Color.White : SystemColors.HighlightText) : (isDark ? Color.White : Color.Black));
-                    g.DrawString(display, safeFont, safeBrush, bounds.Left + 6, bounds.Top + 1);
-                }
-                catch { }
-            }
-        }
-
-        private static (string text, Color symColor) ExtractSymbol(string moveText, string sym, bool isDark)
-        {
-            if (string.IsNullOrEmpty(sym)) return (moveText, Color.Empty);
-            Color c = sym switch
-            {
-                "!!"  => ColorScheme.BrilliantColor,
-                "??"  => ColorScheme.BlunderColor,
-                "?!"  => isDark ? ColorScheme.InaccuracyColor : Color.DarkGoldenrod,
-                "?"   => isDark ? ColorScheme.MistakeColor : Color.Chocolate,
-                "!"   => ColorScheme.OnlyMoveColor,
-                _     => Color.Empty
-            };
-            return (moveText, c);
-        }
-
-        private Color ResolveTextColor(MoveNode node, bool isSelected, string sym, Color symColor, bool isDark)
-        {
-            if (isSelected) return isDark ? Color.White : SystemColors.HighlightText;
-            if (!string.IsNullOrEmpty(sym) && symColor != Color.Empty) return symColor;
-
-            if (_classificationLookup != null && _classificationLookup.TryGetValue(node, out var cr))
-            {
-                return cr.Quality switch
-                {
-                    MoveQualityAnalyzer.MoveQuality.Precise   => isDark ? Color.FromArgb(89, 153, 191) : Color.SteelBlue,
-                    MoveQualityAnalyzer.MoveQuality.Best      => isDark ? ColorScheme.BestMoveColor : Color.ForestGreen,
-                    MoveQualityAnalyzer.MoveQuality.Excellent => isDark ? ColorScheme.ExcellentMoveColor : Color.SeaGreen,
-                    MoveQualityAnalyzer.MoveQuality.Good      => isDark ? ColorScheme.GoodMoveColor : Color.OliveDrab,
-                    _ => isDark ? Color.White : Color.Black
-                };
-            }
-            return isDark ? Color.White : Color.Black;
-        }
-
-        private Color GetQualityColor(int index, bool isDark)
-        {
-            if (index < 0 || index >= _movePairs.Count) return isDark ? Color.White : Color.Black;
-            var pair = _movePairs[index];
-            var node = _activeNode == pair.Black ? pair.Black : pair.White;
-            if (node == null) return isDark ? Color.White : Color.Black;
-            return ResolveTextColor(node, false, "", Color.Empty, isDark);
-        }
-
-        private void MoveListBox_MouseDown(object? sender, MouseEventArgs e)
-        {
-            int idx = moveListBox.IndexFromPoint(e.Location);
-            if (idx < 0 || idx >= _movePairs.Count) return;
-
-            var pair = _movePairs[idx];
-            if (pair.Black == null)
-            {
-                // Full-width row — just let SelectedIndexChanged handle it.
-                _activeNode = pair.White;
-                return;
-            }
-
-            // Determine which half was clicked, accounting for variation indent.
-            int indentPx = pair.IndentLevel * 14;
-            int mid = indentPx + (moveListBox.Width - indentPx) / 2;
-            bool clickedLeft = e.X < mid;
-            _activeNode = clickedLeft ? pair.White : pair.Black;
-
-            // If the row was already selected, SelectedIndexChanged won't re-fire — navigate directly.
-            if (moveListBox.SelectedIndex == idx)
-            {
-                NavigateToNode(_activeNode!);
-                moveListBox.Invalidate(moveListBox.GetItemRectangle(idx));
-            }
-        }
-
-        private void MoveListBox_SelectedIndexChanged(object? sender, EventArgs e)
-        {
-            if (isNavigating) return;
-
-            int selected = moveListBox.SelectedIndex;
-            if (selected < 0 || selected >= _movePairs.Count) return;
-
-            var pair = _movePairs[selected];
-
-            // Use _activeNode if it belongs to this row; otherwise default to white (left).
-            if (_activeNode != pair.White && _activeNode != pair.Black)
-                _activeNode = pair.White ?? pair.Black;
-
-            if (_activeNode == null) return;
-            NavigateToNode(_activeNode);
-        }
 
         private void NavigateToNode(MoveNode node)
         {

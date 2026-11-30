@@ -98,6 +98,20 @@ public class AnalysisBoardFormTests
     });
 
     [Fact]
+    public void ClickingAHalfOfAMoveListRowGoesToThatMove() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.ClickMoveListRow(1, blackHalf: true);
+        Assert.Equal(("exf4", 1), (d.CurrentSan, d.SelectedRow));
+        d.ClickMoveListRow(1, blackHalf: false);                // same row, other half
+        Assert.Equal(("f4", 1), (d.CurrentSan, d.SelectedRow));
+        d.ClickMoveListRow(4, blackHalf: false);                // the "(2...d5" variation row
+        Assert.Equal(("d5", 4), (d.CurrentSan, d.SelectedRow));
+        d.ClickMoveListRow(0, blackHalf: true);
+        Assert.Equal(("e5", 0), (d.CurrentSan, d.SelectedRow));
+    });
+
+    [Fact]
     public void LoadFenSetsTheBoardAndPicksTheVariant() => FormTestHost.Run(d =>
     {
         d.LoadFen(Fen960);
