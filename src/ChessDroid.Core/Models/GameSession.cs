@@ -99,6 +99,16 @@ namespace ChessDroid.Models
                 }
             }
 
+            // X-FEN (Lichess and most 960 FENs): K/Q name the outermost rook on that side of
+            // the king, which in Chess960 needn't be on the h/a file.
+            if (Chess960Mode)
+            {
+                if (WhiteKingsideCastle && castling.Contains('K') && OutermostRook(7, wKingFile, kingside: true, 'R') is int wk) WhiteKingsideRookFile = wk;
+                if (WhiteQueensideCastle && castling.Contains('Q') && OutermostRook(7, wKingFile, kingside: false, 'R') is int wq) WhiteQueensideRookFile = wq;
+                if (BlackKingsideCastle && castling.Contains('k') && OutermostRook(0, bKingFile, kingside: true, 'r') is int bk) BlackKingsideRookFile = bk;
+                if (BlackQueensideCastle && castling.Contains('q') && OutermostRook(0, bKingFile, kingside: false, 'r') is int bq) BlackQueensideRookFile = bq;
+            }
+
             // Parse en passant square
             string epSquare = parts.Length > 3 ? parts[3] : "-";
             if (epSquare != "-" && epSquare.Length == 2)
@@ -114,6 +124,14 @@ namespace ChessDroid.Models
 
             HalfmoveClock = parts.Length > 4 && int.TryParse(parts[4], out int hc) ? hc : 0;
             FullmoveNumber = parts.Length > 5 && int.TryParse(parts[5], out int fm) ? fm : 1;
+        }
+
+        private int? OutermostRook(int row, int kingFile, bool kingside, char rook)
+        {
+            if (kingFile < 0) return null;
+            if (kingside) { for (int f = 7; f > kingFile; f--) if (Board.GetPiece(row, f) == rook) return f; }
+            else { for (int f = 0; f < kingFile; f++) if (Board.GetPiece(row, f) == rook) return f; }
+            return null;
         }
 
         /// <summary>Serializes the current state back to a full FEN string (including move counters).</summary>
@@ -176,6 +194,11 @@ namespace ChessDroid.Models
             string enPassantStr = CurrentEnPassant() is { } ep ? $"{(char)('a' + ep.Col)}{8 - ep.Row}" : "-";
             ChessRulesService.ApplyUciMove(Board, uciMove, ref castlingRights, ref enPassantStr);
             ApplyCastlingRightsString(castlingRights);
+            // The KQkq round-trip above only drops a right for a rook leaving or captured on
+            // the a/h file. A Chess960 rook can start on b–g, so drop rights by the tracked
+            // rook files too (same squares as before for a standard game).
+            DropRightsForRookSquare(fromRow, fromCol);
+            DropRightsForRookSquare(toRow, toCol);
             (EnPassantRow, EnPassantCol) = ParseEnPassantString(enPassantStr);
 
             // FEN halfmove clock: resets on a pawn move or capture, otherwise increments.
@@ -204,6 +227,14 @@ namespace ChessDroid.Models
             WhiteQueensideCastle = rights.Contains('Q');
             BlackKingsideCastle = rights.Contains('k');
             BlackQueensideCastle = rights.Contains('q');
+        }
+
+        private void DropRightsForRookSquare(int row, int col)
+        {
+            if (row == 7 && col == WhiteKingsideRookFile) WhiteKingsideCastle = false;
+            if (row == 7 && col == WhiteQueensideRookFile) WhiteQueensideCastle = false;
+            if (row == 0 && col == BlackKingsideRookFile) BlackKingsideCastle = false;
+            if (row == 0 && col == BlackQueensideRookFile) BlackQueensideCastle = false;
         }
 
         private static (int Row, int Col) ParseEnPassantString(string enPassant)

@@ -90,7 +90,7 @@ namespace ChessDroid.Services
         }
 
         /// <summary>Delegates to the Core converter (this used to be a second, identical copy).</summary>
-        public static string? ConvertSanToUci(string san, string fen) => ChessNotationService.ConvertSanToUci(san, fen);
+        public static string? ConvertSanToUci(string san, string fen, bool chess960 = false) => ChessNotationService.ConvertSanToUci(san, fen, chess960);
 
         public static string StripMovesFromOpeningName(string name)
         {

@@ -161,32 +161,7 @@ namespace ChessDroid
         // When a PV was inserted first and the user later plays a move, that move lands
         // at Children[1+]. This promotes it to Children[0] so BuildPairedMainLine sees it
         // as the main continuation and the PV falls back to a variation.
-        private static void PromoteToMainLine(MoveNode node)
-        {
-            if (node.Parent == null) return;
-            node.IsFromPv = false;
-            node.VariationDepth = node.Parent.VariationDepth;
-            var siblings = node.Parent.Children;
-            int idx = siblings.IndexOf(node);
-            if (idx > 0)
-            {
-                siblings.RemoveAt(idx);
-                siblings.Insert(0, node);
-            }
-            // Propagate the corrected depth through all descendants so VariationDepth
-            // stays consistent after the promotion (Children[0] inherits, Children[1+] go deeper).
-            PropagateVariationDepth(node);
-        }
-
-        private static void PropagateVariationDepth(MoveNode parent)
-        {
-            for (int i = 0; i < parent.Children.Count; i++)
-            {
-                var child = parent.Children[i];
-                child.VariationDepth = i == 0 ? parent.VariationDepth : parent.VariationDepth + 1;
-                PropagateVariationDepth(child);
-            }
-        }
+        private static void PromoteToMainLine(MoveNode node) => MoveTree.PromoteToMainLine(node);
 
         internal void UpdateFenDisplay()
         {

@@ -50,6 +50,42 @@ namespace ChessDroid
             }
         }
 
+        private void InitializeMatchVariantControls()
+        {
+            cmbMatchVariant.Items.AddRange(new object[] { "Standard", "Chess960" });
+            cmbMatchVariant.SelectedIndex = 0;
+            cmbMatchVariant.SelectedIndexChanged += (_, _) => UpdateMatchVariantControls();
+            // The dice is the "random positions" switch: it clears the box, and stays lit while
+            // the box is empty. Typing a number plays that one position in every game.
+            btnMatch960Roll.Click += (_, _) => txtMatch960Pos.Text = "";
+            btnMatch960Roll.FlatStyle = FlatStyle.Flat;
+            txtMatch960Pos.TextChanged += (_, _) => ShowChess960RandomMode(btnMatch960Roll, txtMatch960Pos);
+            ShowChess960RandomMode(btnMatch960Roll, txtMatch960Pos);
+            toolTip.SetToolTip(cmbMatchVariant, "Standard chess or Chess960 (Fischer Random)");
+            toolTip.SetToolTip(txtMatch960Pos, "Chess960 position number (0-959) to play in every game.\nEmpty (dice lit) = random positions, a new one every 2 games (each played with both colours).");
+            toolTip.SetToolTip(btnMatch960Roll, "Random positions: a new one every 2 games (clears the position number)");
+            grpEngineMatch.Controls.AddRange(new Control[] { lblMatchVariant, cmbMatchVariant, lblMatch960Pos, txtMatch960Pos, btnMatch960Roll });
+        }
+
+        private bool Match960Selected => cmbMatchVariant.SelectedIndex == 1;
+
+        /// <summary>Lights the Chess960 dice (green border) while random positions are on, i.e. the box is empty.</summary>
+        internal static void ShowChess960RandomMode(Button dice, TextBox position)
+        {
+            bool random = position.Text.Trim().Length == 0;
+            dice.FlatAppearance.BorderColor = random ? Color.FromArgb(76, 175, 80) : Color.FromArgb(100, 100, 105);
+            dice.FlatAppearance.BorderSize  = random ? 2 : 1;
+        }
+
+        private void UpdateMatchVariantControls()
+        {
+            bool is960 = Match960Selected;
+            lblMatch960Pos.Visible = txtMatch960Pos.Visible = btnMatch960Roll.Visible = is960;
+            // The books hold standard-chess openings only.
+            chkUseBook.Enabled = !is960 && !matchRunning;
+            if (is960 && chkUseBook.Checked) chkUseBook.Checked = false;
+        }
+
         private async void BtnStartMatch_Click(object? sender, EventArgs e)
         {
             if (!RequireBotModeNotActive("Stop bot mode first")) return;
@@ -121,22 +157,46 @@ namespace ChessDroid
                     break;
             }
 
-            // Get starting FEN - either current position or standard starting position
+            // Get starting FEN - the current position, a Chess960 start, or the standard start
+            int? chosen960 = null;
+            if (Match960Selected && !chkFromPosition.Checked && txtMatch960Pos.Text.Trim().Length > 0)
+            {
+                if (!int.TryParse(txtMatch960Pos.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int sp) || sp < 0 || sp > 959)
+                {
+                    lblStatus.Text = "Chess960 position must be a number from 0 to 959 (or empty for random)";
+                    return;
+                }
+                chosen960 = sp;
+            }
+
             string startFen;
+            _series960Random = false;
+            _match960Position = -1;
             if (chkFromPosition.Checked)
             {
-                // Use current board position
+                // Use current board position (played under Chess960 rules if chosen, or if
+                // the board is already in Chess960 mode, e.g. from the position browser)
+                if (Match960Selected) SetChess960Mode(true);
                 startFen = boardControl.GetFEN();
+            }
+            else if (Match960Selected)
+            {
+                _series960Random = chosen960 == null;
+                _match960Position = chosen960 ?? Chess960Service.GetRandomPosition();
+                SetChess960Mode(true);
+                startFen = Chess960Service.GetStartFen(_match960Position);
+                boardControl.LoadFEN(startFen);
             }
             else
             {
-                // Reset to standard starting position
-                boardControl.ResetBoard();
-                startFen = boardControl.GetFEN();
+                SetChess960Mode(false);
+                startFen = GameSession.StartingFen;
+                boardControl.LoadFEN(startFen);
             }
             _seriesStartFen = startFen; // remember for game 2+ in a series
-            // Opening book injection (only from standard start, not custom position)
-            bool bookReady = chkUseBook.Checked && !chkFromPosition.Checked &&
+            // Opening book injection (only from standard start, not custom position; the
+            // books are standard-chess openings, so never in Chess960)
+            bool bookReady = chkUseBook.Checked && !chkFromPosition.Checked && !_chess960Active &&
                              (rbBookChoose.Checked ? _matchBookOpening != null : openingBookService?.IsLoaded == true);
             bool chooseMode = bookReady && rbBookChoose.Checked && _matchBookOpening != null;
             if (bookReady) startFen = GetBookStartFen(startFen);
@@ -167,6 +227,8 @@ namespace ChessDroid
             analysisOutput.AppendText($"Arbiter: {GetEngineLabel(arbiterFile, false)} (depth {config.EngineDepth})\n");
             if (chkFromPosition.Checked)
                 analysisOutput.AppendText("Starting from custom position\n");
+            if (_match960Position >= 0)
+                analysisOutput.AppendText($"Chess960 position {_match960Position}{(_series960Random ? " (random)" : "")}\n");
             if (bookReady)
             {
                 if (rbBookChoose.Checked && _matchBookOpening != null)
@@ -211,13 +273,15 @@ namespace ChessDroid
 
             // Live moves always extend from here, regardless of where the viewer navigates.
             _matchLiveAnchor = moveTree.CurrentNode;
+            _matchLiveEval = null;
 
             // Run match (fire and forget - events handle the rest)
             await matchService.StartMatchAsync(
                 whiteEnginePath, blackEnginePath,
                 whiteEngineName, blackEngineName,
                 tc,
-                startFen);
+                startFen,
+                chess960: _chess960Active);
         }
 
         private void BtnStopMatch_Click(object? sender, EventArgs e)
@@ -424,6 +488,7 @@ namespace ChessDroid
                         UpdateEvalBar(eval);
                     }
                 }
+                if (!string.IsNullOrEmpty(eval)) _matchLiveEval = eval;
                 // Else: viewer is browsing an earlier position — leave boardControl, the FEN
                 // box, turn label, and eval bar showing whatever they navigated to. The move
                 // still landed in the tree (below), so Next / the move list picks it up.
@@ -699,9 +764,17 @@ namespace ChessDroid
                         tc.MovesPerPeriod = (int)numIncrement.Value;                                                break;
             }
 
+            // Random Chess960 series: a new position after each pair of games (same position,
+            // colours swapped, then the next one).
+            if (_series960Random && _seriesPlayed % 2 == 0)
+            {
+                _match960Position = Chess960Service.GetRandomPosition();
+                _seriesStartFen = Chess960Service.GetStartFen(_match960Position);
+            }
+
             string startFen = _seriesStartFen;
             boardControl.LoadFEN(startFen);
-            bool bookReady = chkUseBook.Checked && !chkFromPosition.Checked &&
+            bool bookReady = chkUseBook.Checked && !chkFromPosition.Checked && !_chess960Active &&
                              (rbBookChoose.Checked ? _matchBookOpening != null : openingBookService?.IsLoaded == true);
             bool chooseMode = bookReady && rbBookChoose.Checked && _matchBookOpening != null;
             if (bookReady) startFen = GetBookStartFen(startFen);
@@ -723,7 +796,8 @@ namespace ChessDroid
 
             string whiteName = GetEngineLabel(whiteFile, true);
             string blackName = GetEngineLabel(blackFile, true);
-            string gameHeader = $"\n— Game {_seriesPlayed + 1}/{_seriesTotal}: {whiteName} (W) vs {blackName} (B) —\n\n";
+            string position960 = _match960Position >= 0 ? $"Chess960 position {_match960Position}\n" : "";
+            string gameHeader = $"\n— Game {_seriesPlayed + 1}/{_seriesTotal}: {whiteName} (W) vs {blackName} (B) —\n{position960}\n";
             analysisOutput.AppendText(gameHeader);
             _matchTranscript.Append(gameHeader);
 
@@ -748,7 +822,8 @@ namespace ChessDroid
 
             clockTimer.Start();
             _matchLiveAnchor = moveTree.CurrentNode;
-            await matchService.StartMatchAsync(whitePath, blackPath, _matchWhiteName, _matchBlackName, tc, startFen);
+            _matchLiveEval = null;
+            await matchService.StartMatchAsync(whitePath, blackPath, _matchWhiteName, _matchBlackName, tc, startFen, chess960: _chess960Active);
         }
 
         private string GetBookStartFen(string startFen)
@@ -822,7 +897,12 @@ namespace ChessDroid
                 return;
             }
 
-            UpdateEvalBar(eval);
+            // The annotator always evaluates the live position. While the viewer browses an
+            // earlier move or their own variation, the bar shows that position instead (from
+            // its analysis); the live eval is kept and shown again on returning to live.
+            _matchLiveEval = eval;
+            if (moveTree.CurrentNode == _matchLiveAnchor)
+                UpdateEvalBar(eval);
         }
 
         private void ClockTimer_Tick(object? sender, EventArgs e)
@@ -912,7 +992,7 @@ namespace ChessDroid
 
             // Disable/enable game controls
             btnNewGame.Enabled        = !running;
-            btnTakeBack.Enabled       = !running;
+            btnTakeBack.Enabled       = true; // match: variation moves only (BtnTakeBack_Click)
             btnLoadFen.Enabled        = !running;
             btnEditPosition.Enabled   = !running;
             btnPlayBot.Enabled        = !running;
@@ -926,7 +1006,10 @@ namespace ChessDroid
             btnTraining.Enabled       = !running;
             btnTournament.Enabled     = !running;
             btnChess960.Enabled       = !running;
-            boardControl.InteractionEnabled = !running;
+            // The board stays playable during a match: moves made while viewing the live
+            // game or an earlier move become variations (the live game keeps the main line —
+            // see MoveTree.AddMoveAt), like analysing a live game on Lichess or Chess.com.
+            boardControl.InteractionEnabled = true;
 
             // Match controls
             cmbWhiteEngine.Enabled   = !running;
@@ -939,7 +1022,10 @@ namespace ChessDroid
             numGames.Enabled         = !running;
             chkAdjudicate.Enabled    = !running;
             chkAutoSavePgn.Enabled   = !running;
-            chkUseBook.Enabled       = !running;
+            chkUseBook.Enabled       = !running && !Match960Selected;
+            cmbMatchVariant.Enabled  = !running;
+            txtMatch960Pos.Enabled   = !running;
+            btnMatch960Roll.Enabled  = !running;
             rbBookRandom.Enabled     = !running && chkUseBook.Checked;
             rbBookChoose.Enabled     = !running && chkUseBook.Checked;
 

@@ -254,8 +254,12 @@ namespace ChessDroid.Services
 
             if (IsKingInCheck(board, isWhiteKing)) return false;
 
-            int step = kingside ? 1 : -1;
-            for (int f = kingCol + step; f != kingDest + step; f += step)
+            // Every square the king crosses, up to and including its destination, must be safe.
+            // The king can move either way in Chess960 (king b1 + rook a1 castles queenside by
+            // moving RIGHT to c1), so walk toward the destination, not toward the rook's side:
+            // walking left from b1 never reached c1 and looped forever (froze 960 matches).
+            int step = Math.Sign(kingDest - kingCol);
+            for (int f = kingCol + step; step != 0 && f != kingDest + step; f += step)
             {
                 using var pooled = BoardPool.Rent(board);
                 ChessBoard testBoard = pooled.Board;

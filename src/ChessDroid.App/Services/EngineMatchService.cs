@@ -27,7 +27,8 @@ namespace ChessDroid.Services
         private int blackPeriodMovesLeft;
 
         // Game state
-        private GameState gameState = new GameState();
+        // Same position state (and move application) as the analysis board — see GameSession.
+        private GameSession session = new();
         private readonly RepetitionTracker repetitions = new();
         private int moveCount;
         private bool isRunning;
@@ -71,14 +72,14 @@ namespace ChessDroid.Services
         private bool IsClockRunning => timeControl.Type == TimeControlType.TotalPlusIncrement
                                     || timeControl.Type == TimeControlType.RepeatingPeriod;
         public long WhiteRemainingMs => isRunning && IsClockRunning
-            && gameState.WhiteToMove && moveStopwatch.IsRunning
+            && session.WhiteToMove && moveStopwatch.IsRunning
             ? Math.Max(0, whiteRemainingMs - moveStopwatch.ElapsedMilliseconds)
             : whiteRemainingMs;
         public long BlackRemainingMs => isRunning && IsClockRunning
-            && !gameState.WhiteToMove && moveStopwatch.IsRunning
+            && !session.WhiteToMove && moveStopwatch.IsRunning
             ? Math.Max(0, blackRemainingMs - moveStopwatch.ElapsedMilliseconds)
             : blackRemainingMs;
-        public bool WhiteToMove => gameState.WhiteToMove;
+        public bool WhiteToMove => session.WhiteToMove;
 
         public EngineMatchService(AppConfig config)
         {
@@ -91,7 +92,8 @@ namespace ChessDroid.Services
             string whiteEngine,
             string blackEngine,
             EngineMatchTimeControl timeControl,
-            string? startingFen = null)
+            string? startingFen = null,
+            bool chess960 = false)
         {
             this.whiteEngineName = whiteEngine;
             this.blackEngineName = blackEngine;
@@ -153,9 +155,18 @@ namespace ChessDroid.Services
                     return;
                 }
 
+                // Chess960: engines must castle as king-takes-rook, or a castle onto an empty
+                // square (king c1, rook h1 -> "c1g1") can't be told apart from a king move.
+                if (chess960)
+                {
+                    await this.whiteEngine.SetChess960Async(true);
+                    await this.blackEngine.SetChess960Async(true);
+                }
+
                 // Initialize game state
-                string fen = startingFen ?? "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-                gameState = GameState.FromFEN(fen);
+                string fen = startingFen ?? GameSession.StartingFen;
+                session = new GameSession { Chess960Mode = chess960 };
+                session.LoadFen(fen);
                 repetitions.Reset(fen);
                 _adjEvalHistory.Clear();
                 moveCount = 0;
@@ -229,13 +240,13 @@ namespace ChessDroid.Services
         {
             while (!ct.IsCancellationRequested)
             {
-                bool whiteToMove = gameState.WhiteToMove;
+                bool whiteToMove = session.WhiteToMove;
                 var activeEngine = whiteToMove ? whiteEngine : blackEngine;
                 string activeName = whiteToMove ? whiteEngineName : blackEngineName;
                 string side = whiteToMove ? "White" : "Black";
 
                 // Build FEN and go command (computed before alive check so we can log it on error)
-                string fen = gameState.ToCompleteFEN();
+                string fen = session.GetFen();
                 long activeRemaining = whiteToMove ? whiteRemainingMs : blackRemainingMs;
                 LogM($"--- Move #{moveCount + 1} | {side} ({activeName}) | wtime={whiteRemainingMs} btime={blackRemainingMs} | FEN: {fen}");
 
@@ -364,7 +375,7 @@ namespace ChessDroid.Services
                     }
 
                     // Determine if it's checkmate or stalemate by checking if king is in check
-                    bool inCheck = IsKingInCheck(gameState.Board, whiteToMove);
+                    bool inCheck = IsKingInCheck(session.Board, whiteToMove);
                     if (inCheck)
                     {
                         EndMatch(MatchTermination.Checkmate,
@@ -394,28 +405,8 @@ namespace ChessDroid.Services
                     return;
                 }
 
-                char capturedPiece = GetCapturedPiece(bestMove);
-                bool isPawnMove = char.ToLowerInvariant(movingPiece) == 'p';
-                bool isCapture = capturedPiece != '.';
-
-                string castling = gameState.CastlingRights;
-                string ep = gameState.EnPassantTarget;
-                ChessRulesService.ApplyUciMove(gameState.Board, bestMove, ref castling, ref ep);
-                gameState.CastlingRights = castling;
-                gameState.EnPassantTarget = ep;
-
-                // Update half-move clock
-                if (isPawnMove || isCapture)
-                    gameState.HalfMoveClock = 0;
-                else
-                    gameState.HalfMoveClock++;
-
-                // Update full-move number
-                if (!whiteToMove)
-                    gameState.FullMoveNumber++;
-
-                // Toggle side to move
-                gameState.WhiteToMove = !gameState.WhiteToMove;
+                // Board, castling rights (incl. Chess960 rook files), en passant, clocks, side to move.
+                session.ExecuteMove(bestMove);
                 moveCount++;
 
                 // Stop the previous annotation (it was running while the engine thought).
@@ -429,7 +420,7 @@ namespace ChessDroid.Services
                     _annotTask = null;
                 }
 
-                string newFen = gameState.ToCompleteFEN();
+                string newFen = session.GetFen();
                 string? moveEval = null;
 
                 if (AnnotatorEngine?.State == EngineState.Ready)
@@ -462,7 +453,7 @@ namespace ChessDroid.Services
                 }
 
                 OnMovePlayed?.Invoke(bestMove, newFen, moveTimeMs, moveEval);
-                OnClockUpdated?.Invoke(whiteRemainingMs, blackRemainingMs, gameState.WhiteToMove);
+                OnClockUpdated?.Invoke(whiteRemainingMs, blackRemainingMs, session.WhiteToMove);
 
                 // Adjudication
                 if (AdjudicationEnabled && TryCheckAdjudication(moveEval, out var adjTermination, out var adjOutcome))
@@ -474,12 +465,12 @@ namespace ChessDroid.Services
                 // Check for checkmate or stalemate by verifying legal moves exist
                 if (!HasAnyLegalMove())
                 {
-                    bool inCheck = IsKingInCheck(gameState.Board, gameState.WhiteToMove);
+                    bool inCheck = IsKingInCheck(session.Board, session.WhiteToMove);
                     if (inCheck)
                     {
                         // The side that just moved delivered checkmate
                         EndMatch(MatchTermination.Checkmate,
-                            gameState.WhiteToMove ? MatchOutcome.BlackWins : MatchOutcome.WhiteWins);
+                            session.WhiteToMove ? MatchOutcome.BlackWins : MatchOutcome.WhiteWins);
                     }
                     else
                     {
@@ -489,7 +480,7 @@ namespace ChessDroid.Services
                 }
 
                 // Check draw conditions
-                if (gameState.HalfMoveClock >= 100)
+                if (session.HalfmoveClock >= 100)
                 {
                     EndMatch(MatchTermination.FiftyMoveRule, MatchOutcome.Draw);
                     return;
@@ -501,7 +492,7 @@ namespace ChessDroid.Services
                     return;
                 }
 
-                if (ChessRulesService.IsInsufficientMaterial(gameState.Board.ToFEN()))
+                if (ChessRulesService.IsInsufficientMaterial(session.Board.ToFEN()))
                 {
                     EndMatch(MatchTermination.InsufficientMaterial, MatchOutcome.Draw);
                     return;
@@ -533,30 +524,7 @@ namespace ChessDroid.Services
             int srcFile = uciMove[0] - 'a';
             int srcRank = 8 - (uciMove[1] - '0');
             if (srcFile < 0 || srcFile > 7 || srcRank < 0 || srcRank > 7) return '.';
-            return gameState.Board.GetPiece(srcRank, srcFile);
-        }
-
-        private char GetCapturedPiece(string uciMove)
-        {
-            if (uciMove.Length < 4) return '.';
-            int dstFile = uciMove[2] - 'a';
-            int dstRank = 8 - (uciMove[3] - '0');
-            if (dstFile < 0 || dstFile > 7 || dstRank < 0 || dstRank > 7) return '.';
-
-            char target = gameState.Board.GetPiece(dstRank, dstFile);
-
-            // Check en passant capture
-            if (target == '.')
-            {
-                char moving = GetMovingPiece(uciMove);
-                if (char.ToLowerInvariant(moving) == 'p' && uciMove[0] != uciMove[2])
-                {
-                    // Diagonal pawn move to empty square = en passant
-                    return gameState.WhiteToMove ? 'p' : 'P';
-                }
-            }
-
-            return target;
+            return session.Board.GetPiece(srcRank, srcFile);
         }
 
         private bool TryCheckAdjudication(string? evalStr, out MatchTermination termination, out MatchOutcome outcome)
@@ -652,32 +620,10 @@ namespace ChessDroid.Services
         private static bool IsKingInCheck(ChessBoard board, bool whiteKing) => MoveGenerator.IsKingInCheck(board, whiteKing);
 
         /// <summary>
-        /// Checks if the side to move has at least one legal move. Returns false if the
-        /// position is checkmate or stalemate. This used to be a third independent
-        /// reimplementation of legal-move detection (per-piece-type candidate generation +
-        /// its own check-simulation) parallel to ChessBoardControl's and
-        /// ChessRulesService.HasAnyLegalMove's — the latter was fixed/deleted in Phase 4
-        /// slice 3 for never generating castling moves; this one had the same castling gap
-        /// (though structurally harmless: castling's legality preconditions on the
-        /// intermediate square are a strict subset of a plain one-square king move's, so if
-        /// castling is legal a king step is too — there's always another move). Delegates to
-        /// MoveGenerator (Phase 4 slice 1) instead of maintaining a third copy.
+        /// Checks if the side to move has at least one legal move (false = checkmate or
+        /// stalemate), through the same MoveGenerator the analysis board uses.
         /// </summary>
-        private bool HasAnyLegalMove()
-        {
-            var castling = new CastlingState(
-                WhiteKingside: gameState.CastlingRights.Contains('K'),
-                WhiteQueenside: gameState.CastlingRights.Contains('Q'),
-                BlackKingside: gameState.CastlingRights.Contains('k'),
-                BlackQueenside: gameState.CastlingRights.Contains('q'));
-
-            string ep = gameState.EnPassantTarget;
-            (int Row, int Col)? enPassant = (!string.IsNullOrEmpty(ep) && ep != "-" && ep.Length == 2)
-                ? (8 - (ep[1] - '0'), ep[0] - 'a')
-                : null;
-
-            return MoveGenerator.GetAllLegalMovesUci(gameState.Board, gameState.WhiteToMove, castling, enPassant).Count > 0;
-        }
+        private bool HasAnyLegalMove() => session.GetAllLegalMovesUci().Count > 0;
 
         public void Dispose()
         {

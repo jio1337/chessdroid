@@ -66,16 +66,32 @@ namespace ChessDroid.Controls
 
         // Opening position for this series (empty = standard start)
         private string _openingFen = "";
+        // Chess960: start FEN for each game of the series (null = standard chess).
+        private IReadOnlyList<string>? _chess960Fens;
+        private string _gameStartFen = "";
 
         // PGN tracking — one entry per half-move, accumulated per game
         private readonly List<string> _currentGameMoves = new();
-        private readonly List<(string White, string Black, string Result, List<string> Moves)> _completedGames = new();
+        private readonly List<(string White, string Black, string Result, List<string> Moves, string StartFen)> _completedGames = new();
 
         // ── Public API ───────────────────────────────────────────────────────
         public event EventHandler?                                     ExpandRequested;
         public event Action<TournamentStanding, TournamentStanding>?   SeriesEnded;
 
-        public bool   IsRunning   => _service?.IsRunning == true;
+        public event Action? GameEnded;   // a game finished and the series goes on
+
+        // True from StartSeries until SeriesEnded. Not the match service's own flag: that one is
+        // false while the next game's engines are still loading, which made the tournament see
+        // this board as idle and declare itself complete with games still to play.
+        private bool _seriesActive;
+        public bool   IsRunning   => _seriesActive;
+
+        /// <summary>This board's score in its unfinished series, so the standings can show it live.</summary>
+        public (TournamentStanding First, TournamentStanding Second)? InProgressStandings
+            => _seriesActive && _gamesPlayed > 0
+                ? (MakeStanding(_eng1File, _eng1Name, _score1, _wins1, _drawCount, _wins2),
+                   MakeStanding(_eng2File, _eng2Name, _score2, _wins2, _drawCount, _wins1))
+                : null;
         public double Score1      => _score1;
         public double Score2      => _score2;
         public int    GamesPlayed => _gamesPlayed;
@@ -171,11 +187,13 @@ namespace ChessDroid.Controls
             int gamesTotal,
             bool adjudicate,
             bool updateRatings,
-            string? openingFen = null)
+            string? openingFen = null,
+            IReadOnlyList<string>? chess960Fens = null)
         {
             _config         = config;
             _engineBasePath = engineBasePath;
             _openingFen     = openingFen ?? "";
+            _chess960Fens   = chess960Fens is { Count: > 0 } ? chess960Fens : null;
 
             if (!string.IsNullOrEmpty(config.SelectedSite))
                 _board.SetTemplateSet(config.SelectedSite);
@@ -193,6 +211,7 @@ namespace ChessDroid.Controls
             _wins1 = _wins2 = _drawCount = 0;
             _gamesPlayed = 0;
             _completedGames.Clear();
+            _seriesActive = true;
 
             UpdateLabels();
             BeginGame();
@@ -212,11 +231,16 @@ namespace ChessDroid.Controls
             _pendingWhiteMoveLine = "";
             if (_isExpanded) _log.Clear();
 
-            // Initialise board to opening position (or standard start)
-            if (!string.IsNullOrEmpty(_openingFen))
+            // Initialise board to this game's Chess960 position, the opening position, or the standard start
+            string startFen = _chess960Fens != null
+                ? _chess960Fens[Math.Min(_gamesPlayed, _chess960Fens.Count - 1)]
+                : _openingFen;
+            _gameStartFen = startFen;
+            _board.Chess960Mode = _chess960Fens != null;
+            if (!string.IsNullOrEmpty(startFen))
             {
-                _board.LoadFEN(_openingFen);
-                var parts = _openingFen.Split(' ');
+                _board.LoadFEN(startFen);
+                var parts = startFen.Split(' ');
                 _whiteToMove = parts.Length < 2 || parts[1] == "w";
                 _fullMoveNum = parts.Length >= 6 && int.TryParse(parts[5], out int fm) ? fm : 1;
             }
@@ -242,7 +266,7 @@ namespace ChessDroid.Controls
             string wp = Path.Combine(_engineBasePath, _whiteFile);
             string bp = Path.Combine(_engineBasePath, _blackFile);
             _ = _service.StartMatchAsync(wp, bp, _whiteName, _blackName, _tc,
-                string.IsNullOrEmpty(_openingFen) ? null : _openingFen);
+                string.IsNullOrEmpty(startFen) ? null : startFen, chess960: _chess960Fens != null);
         }
 
         // ── Engine callbacks ─────────────────────────────────────────────────
@@ -360,7 +384,7 @@ namespace ChessDroid.Controls
                 MatchOutcome.Draw      => "1/2-1/2",
                 _                      => "*"
             };
-            _completedGames.Add((_whiteName, _blackName, pgnResult, new List<string>(_currentGameMoves)));
+            _completedGames.Add((_whiteName, _blackName, pgnResult, new List<string>(_currentGameMoves), _gameStartFen));
 
             bool seriesOver = result.Outcome == MatchOutcome.Interrupted
                            || _gamesPlayed >= _gamesTotal;
@@ -373,11 +397,13 @@ namespace ChessDroid.Controls
                 _curWhiteFile = _whiteFile;
                 UpdateLabels();
                 BeginGame();
+                GameEnded?.Invoke();
             }
             else
             {
                 var st1 = MakeStanding(_eng1File, _eng1Name, _score1, _wins1, _drawCount, _wins2);
                 var st2 = MakeStanding(_eng2File, _eng2Name, _score2, _wins2, _drawCount, _wins1);
+                _seriesActive = false;
                 SeriesEnded?.Invoke(st1, st2);
             }
         }
@@ -538,6 +564,34 @@ namespace ChessDroid.Controls
         /// Builds a PGN block for all completed games in this series.
         /// Each game gets proper headers and annotated moves (eval + time as comments).
         /// </summary>
+        /// <summary>
+        /// Move text numbered from the start position (its move number and side to move):
+        /// one full move per line, "12... Nf6" when Black moves first.
+        /// </summary>
+        internal static string PgnMoveText(IReadOnlyList<string> moves, string? startFen)
+        {
+            var parts = (startFen ?? "").Split(' ');
+            bool blackFirst = parts.Length > 1 && parts[1] == "b";
+            int moveNo = parts.Length > 5 && int.TryParse(parts[5], out int fm) && fm > 0 ? fm : 1;
+            var sb = new StringBuilder();
+            for (int m = 0; m < moves.Count; m++)
+            {
+                bool whiteMove = (m % 2 == 0) != blackFirst;
+                if (whiteMove)
+                {
+                    if (m > 0) sb.AppendLine();
+                    sb.Append(CultureInfo.InvariantCulture, $"{moveNo}. {moves[m]}");
+                }
+                else
+                {
+                    if (m == 0) sb.Append(CultureInfo.InvariantCulture, $"{moveNo}... {moves[m]}");
+                    else sb.Append(CultureInfo.InvariantCulture, $" {moves[m]}");
+                    moveNo++;
+                }
+            }
+            return sb.ToString();
+        }
+
         public string BuildSeriesPgn(string eventName, string date, string timeControlTag, int roundStart)
         {
             if (_completedGames.Count == 0) return "";
@@ -545,7 +599,7 @@ namespace ChessDroid.Controls
             var sb = new StringBuilder();
             for (int i = 0; i < _completedGames.Count; i++)
             {
-                var (white, black, result, moves) = _completedGames[i];
+                var (white, black, result, moves, startFen) = _completedGames[i];
                 sb.AppendLine(CultureInfo.InvariantCulture, $"[Event \"{eventName}\"]");
                 sb.AppendLine($"[Site \"Chessdroid\"]");
                 sb.AppendLine(CultureInfo.InvariantCulture, $"[Date \"{date}\"]");
@@ -555,21 +609,16 @@ namespace ChessDroid.Controls
                 sb.AppendLine(CultureInfo.InvariantCulture, $"[Result \"{result}\"]");
                 if (!string.IsNullOrEmpty(timeControlTag))
                     sb.AppendLine(CultureInfo.InvariantCulture, $"[TimeControl \"{timeControlTag}\"]");
-                sb.AppendLine();
-
-                // One full move (white + black) per line for readability
-                for (int m = 0; m < moves.Count; m++)
+                // Games from a book opening or a Chess960 position need their start position,
+                // or the moves can't be replayed (they used to be written as if from move 1).
+                if (_chess960Fens != null) sb.AppendLine("[Variant \"Chess960\"]");
+                if (!string.IsNullOrEmpty(startFen))
                 {
-                    if (m % 2 == 0)
-                    {
-                        if (m > 0) sb.AppendLine();
-                        sb.Append(CultureInfo.InvariantCulture, $"{m / 2 + 1}. {moves[m]}");
-                    }
-                    else
-                    {
-                        sb.Append(CultureInfo.InvariantCulture, $" {moves[m]}");
-                    }
+                    sb.AppendLine("[SetUp \"1\"]");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"[FEN \"{startFen}\"]");
                 }
+                sb.AppendLine();
+                sb.Append(PgnMoveText(moves, startFen));
                 sb.AppendLine();
                 sb.AppendLine(result);
                 sb.AppendLine();

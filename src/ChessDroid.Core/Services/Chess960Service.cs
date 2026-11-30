@@ -39,6 +39,29 @@ namespace ChessDroid.Services
             return sq;
         }
 
+        /// <summary>
+        /// True when a FEN can only be Chess960: file-letter (Shredder) castling rights, or a
+        /// castling right whose king isn't on e1/e8 or whose rook isn't on the a/h file.
+        /// A 960 position with no castling rights left reads as standard chess (it plays the same).
+        /// </summary>
+        public static bool IsChess960Position(string fen)
+        {
+            string[] parts = fen.Split(' ');
+            if (parts.Length < 3 || parts[2] == "-") return false;
+            var board = Models.ChessBoard.FromFEN(parts[0]);
+            foreach (char c in parts[2])
+            {
+                if (c is (>= 'A' and <= 'H') or (>= 'a' and <= 'h')) return true;
+                bool white = char.IsUpper(c);
+                int row = white ? 7 : 0;
+                char king = white ? 'K' : 'k', rook = white ? 'R' : 'r';
+                if (board.GetPiece(row, 4) != king) return true;
+                int rookFile = char.ToUpperInvariant(c) == 'K' ? 7 : 0;
+                if (board.GetPiece(row, rookFile) != rook) return true;
+            }
+            return false;
+        }
+
         // Returns the full FEN for a Chess960 starting position (Shredder castling rights).
         public static string GetStartFen(int position)
         {

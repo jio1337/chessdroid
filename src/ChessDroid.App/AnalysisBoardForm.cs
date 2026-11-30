@@ -84,6 +84,8 @@ namespace ChessDroid
         // history while the match keeps playing in the background without corrupting the
         // live game line or desyncing the board. Null when no match is running.
         private MoveNode? _matchLiveAnchor;
+        // Latest annotator eval of the live position, restored on returning to the live tip.
+        private string? _matchLiveEval;
 
         /// <summary>True when auto-analysis should run on the currently browsed position:
         /// always outside a match, or during a match only while browsing away from the
@@ -99,12 +101,20 @@ namespace ChessDroid
         // it back once the viewer returns to following the live game.
         private readonly System.Text.StringBuilder _matchTranscript = new();
 
+        private bool IsOnLiveLine(MoveNode node)
+        {
+            for (var n = _matchLiveAnchor; n != null; n = n.Parent)
+                if (n == node) return true;
+            return false;
+        }
+
         private void RestoreMatchTranscriptIfBackOnLiveTip()
         {
             if (!matchRunning || moveTree.CurrentNode != _matchLiveAnchor) return;
             analysisOutput.Clear();
             analysisOutput.AppendText(_matchTranscript.ToString());
             analysisOutput.ScrollToCaret();
+            if (!string.IsNullOrEmpty(_matchLiveEval)) UpdateEvalBar(_matchLiveEval);
 
             // Same leak as the Training panel's arrow bug: analysis of a browsed position
             // draws engine/book arrows, but landing back on the live tip skips analysis
@@ -131,6 +141,25 @@ namespace ChessDroid
         private string _seriesCurrentWhiteFile = "";
         private string _seriesStartFen = "";
         private OpeningEntry? _matchBookOpening;
+        // Chess960 matches: variant picker, optional start-position number (empty = random)
+        // and a re-roll button, right of the Auto-adjudicate / Auto-save PGN checkboxes.
+        private readonly Label    lblMatchVariant   = new() { Text = "Variant:", AutoSize = true, Font = new Font("Courier New", 9F), Location = new Point(150, 267) };
+        private readonly ComboBox cmbMatchVariant   = new() { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Courier New", 9F), Location = new Point(222, 263), Size = new Size(100, 23) };
+        private readonly Label    lblMatch960Pos    = new() { Text = "SP:", AutoSize = true, Font = new Font("Courier New", 9F), Location = new Point(150, 291), Visible = false };
+        private readonly TextBox  txtMatch960Pos    = new() { Font = new Font("Courier New", 9F), Location = new Point(222, 288), Size = new Size(56, 23), PlaceholderText = "random", Visible = false };
+        private readonly Button   btnMatch960Roll   = new() { Text = "🎲", Font = new Font("Segoe UI Emoji", 9F), Location = new Point(282, 285), Size = new Size(40, 29), Visible = false };
+        // A random Chess960 series gets a new position every 2 games (each played with both colours).
+        private bool _series960Random;
+        // Always-visible sign that the board plays Chess960 rules (next to "White to move");
+        // shown/hidden only by SetChess960Mode, the single switch for the mode.
+        private readonly Label lblChess960Badge = new()
+        {
+            Text = "Chess960", AutoSize = true, Visible = false,
+            Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+            ForeColor = Color.White, BackColor = Color.FromArgb(0, 137, 123),
+            Padding = new Padding(4, 1, 4, 1)
+        };
+        private int _match960Position = -1;
         // Overlay labels on top/bottom material strips showing engine name + ELO during a match
         private Label _lblBlackEngineInfo = null!;
         private Label _lblWhiteEngineInfo = null!;
@@ -411,6 +440,12 @@ namespace ChessDroid
             chkAdjudicate.ForeColor   = scheme.TextColor;
             chkAutoSavePgn.ForeColor  = scheme.TextColor;
             chkUseBook.ForeColor      = scheme.TextColor;
+            lblMatchVariant.ForeColor = scheme.TextColor;
+            lblMatch960Pos.ForeColor  = scheme.TextColor;
+            txtMatch960Pos.BackColor  = scheme.PanelColor;
+            txtMatch960Pos.ForeColor  = scheme.TextColor;
+            btnMatch960Roll.BackColor = scheme.ButtonBackColor;
+            btnMatch960Roll.ForeColor = scheme.ButtonForeColor;
 
             // TextBox and ListBox
             txtFen.BackColor = scheme.PanelColor;
@@ -432,7 +467,7 @@ namespace ChessDroid
                 lbl.ForeColor = scheme.TextColor;
             }
 
-            foreach (var cmb in new[] { cmbWhiteEngine, cmbBlackEngine, cmbTimeControlType })
+            foreach (var cmb in new[] { cmbWhiteEngine, cmbBlackEngine, cmbTimeControlType, cmbMatchVariant })
             {
                 cmb.BackColor = scheme.PanelColor;
                 cmb.ForeColor = scheme.TextColor;
@@ -860,6 +895,12 @@ namespace ChessDroid
             cmbTimeControlType.SelectedIndex = 0; // Fixed Depth
             UpdateTimeControlParams();
 
+            InitializeMatchVariantControls();
+
+            pnlBoardControls.Controls.Add(lblChess960Badge);
+            lblChess960Badge.BringToFront();
+            toolTip.SetToolTip(lblChess960Badge, "Chess960 rules: castle by moving the king onto its rook.\nLoading a normal position (FEN, PGN, New Game) switches back to standard chess.");
+
             // Initialize clock timer
             clockTimer = new System.Windows.Forms.Timer();
             clockTimer.Interval = 100;
@@ -1049,6 +1090,9 @@ namespace ChessDroid
             btnChess960.Location     = new Point(btnTournament.Right   + gap, row2b);
             btnStats.Size            = new Size(btnW, btnH);
             btnStats.Location        = new Point(btnChess960.Right     + gap, row2b);
+            // Chess960 badge at the end of this row (row 1 has no room beside "White to move").
+            lblChess960Badge.Location = new Point(btnStats.Right + 3 * gap, row2b + (btnH - lblChess960Badge.Height) / 2);
+            lblChess960Badge.Visible  = _chess960Active && lblChess960Badge.Right + pad <= w;
 
             // Row 3 (Y=90): FEN row — label | input | Load | Copy | ⚙
             const int fenY     = 91;
@@ -1133,8 +1177,9 @@ namespace ChessDroid
             UpdateTurnLabel();
             UpdateMaterialStrips();
 
-            // Auto-analyze if enabled (skip in bot mode — analysis runs after bot responds)
-            if (!matchRunning && !_botModeActive)
+            // Auto-analyze if enabled (skip in bot mode — analysis runs after bot responds).
+            // During a match, a viewer's own move (a variation) is analysed like browsing.
+            if (ShouldAutoAnalyzeDuringNav() && !_botModeActive)
             {
                 _ = TriggerAutoAnalysis();
             }
@@ -1222,6 +1267,24 @@ namespace ChessDroid
             UpdateMaterialStrips();
         }
 
+        /// <summary>
+        /// Turns Chess960 on or off for the board and the analysis engine together. Call it
+        /// before loading the position: the board reads 960 castling rights (X-FEN KQkq =
+        /// outermost rook) only in Chess960 mode. The engine's setoption waits for the same
+        /// lock as analysis, so an analysis started right after still sees the new mode.
+        /// </summary>
+        private void SetChess960Mode(bool on)
+        {
+            if (_chess960Active == on && boardControl.Chess960Mode == on) return;
+            _chess960Active = on;
+            boardControl.Chess960Mode = on;
+            _ = engineService?.SetChess960Async(on);
+            PnlBoardControls_Resize(null, EventArgs.Empty);   // show/hide the Chess960 badge
+        }
+
+        /// <summary>The game's starting position: a Chess960 game restarts from its own start.</summary>
+        private string GameStartFen() => _chess960Active ? moveTree.Root.FEN : GameSession.StartingFen;
+
         private void ResetPositionState(string fen)
         {
             moveTree.Clear(fen);
@@ -1247,12 +1310,7 @@ namespace ChessDroid
             boardControl.ClearMoveAnnotation();
 
             // Leaving Chess960 mode → reset engine flag and board mode
-            if (_chess960Active)
-            {
-                _chess960Active = false;
-                boardControl.Chess960Mode = false;
-                _ = engineService?.SetChess960Async(false);
-            }
+            SetChess960Mode(false);
 
             boardControl.ResetBoard();
             ResetPositionState(boardControl.GetFEN());
@@ -1321,10 +1379,9 @@ namespace ChessDroid
 
             boardControl.ClearEngineArrows();
             boardControl.ClearMoveAnnotation();
-            boardControl.Chess960Mode = true;
+            SetChess960Mode(true);
             boardControl.LoadFEN(fen);
 
-            _chess960Active = true;
             ResetPositionState(fen);
             _currentClassification = null;
             _classificationLookup = null;
@@ -1422,6 +1479,14 @@ namespace ChessDroid
             // No takebacks in challenge mode
             if (_botModeActive && _botSettings?.ChallengeMode == true) return;
 
+            // During a match only the viewer's own variation moves can be taken back: the
+            // live game's moves (the anchor and everything before it) belong to the engines.
+            if (matchRunning && _matchLiveAnchor != null && IsOnLiveLine(moveTree.CurrentNode))
+            {
+                lblStatus.Text = "Can't take back the engines' moves during a match";
+                return;
+            }
+
             // Cancel any pending bot move, then issue a fresh CTS so the next
             // MakeBotMoveAsync call doesn't immediately see a cancelled token.
             _botMoveCts?.Cancel();
@@ -1452,6 +1517,7 @@ namespace ChessDroid
             UpdateTurnLabel();
             boardControl.InteractionEnabled = true;
             lblStatus.Text = _botModeActive ? "Your turn — move taken back" : "Move taken back";
+            RestoreMatchTranscriptIfBackOnLiveTip(); // no-op unless back on a live match's tip
         }
 
         private void BtnPrevMove_Click(object? sender, EventArgs e)
@@ -1591,6 +1657,14 @@ namespace ChessDroid
                 CancelClassification();
                 try
                 {
+                    // The FEN decides the rules, never the previous position: castling rights
+                    // only Chess960 allows (king off e1/e8, rook off a/h, or file letters)
+                    // mean Chess960, anything else standard chess. Castling is the only rule
+                    // the two differ in, and with the king and rooks on their standard squares
+                    // a 960 castle ends exactly like a standard one, so nothing is lost. (This
+                    // used to only switch INTO 960: a normal FEN loaded after a 960 game kept
+                    // 960 rules, and e1-g1 castling was refused.)
+                    SetChess960Mode(Chess960Service.IsChess960Position(fen));
                     boardControl.LoadFEN(fen);
                     ResetPositionState(fen);
                     UpdateTurnLabel();

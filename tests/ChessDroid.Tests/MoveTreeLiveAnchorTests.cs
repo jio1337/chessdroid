@@ -63,4 +63,48 @@ public class MoveTreeLiveAnchorTests
         Assert.Same(first, second);
         Assert.Single(anchor.Children);
     }
+
+    private const string AfterD4 = "rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR b KQkq d3 0 1";
+    private const string AfterE4C5 = "rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq c6 0 2";
+
+    [Fact]
+    public void AddMoveAt_LiveMoveTakesTheMainLineFromTheViewersVariation()
+    {
+        // The viewer plays 1.d4 (and 1...e5) from the live position before the engine moves.
+        var tree = new MoveTree(StartFen);
+        var anchor = tree.Root;
+        var viewerMove = tree.AddMove("d2d4", "d4", AfterD4);
+        var viewerReply = tree.AddMove("e7e5", "e5", AfterE4E5);
+
+        var live = MoveTree.AddMoveAt(anchor, "e2e4", "e4", AfterE4);
+
+        Assert.Same(live, anchor.Children[0]);
+        Assert.Same(viewerMove, anchor.Children[1]);
+        Assert.Equal(0, live.VariationDepth);
+        Assert.Equal(1, viewerMove.VariationDepth);
+        Assert.Equal(1, viewerReply.VariationDepth); // the whole variation moved down
+        Assert.Same(viewerReply, tree.CurrentNode); // the viewer stays where they were
+    }
+
+    [Fact]
+    public void AddMoveAt_LiveMoveTheViewerAlreadyTriedAsAVariationBecomesTheMainLine()
+    {
+        var tree = new MoveTree(StartFen);
+        var anchor = tree.Root;
+        tree.AddMove("d2d4", "d4", AfterD4);
+        tree.GoToStart();
+        var tried = tree.AddMove("e2e4", "e4", AfterE4); // a variation (Children[1])
+        tried.IsFromPv = true;
+        var triedReply = tree.AddMove("c7c5", "c5", AfterE4C5);
+        Assert.Equal(1, tried.VariationDepth);
+
+        var live = MoveTree.AddMoveAt(anchor, "e2e4", "e4", AfterE4);
+
+        Assert.Same(tried, live);
+        Assert.Same(live, anchor.Children[0]);
+        Assert.False(live.IsFromPv);
+        Assert.Equal(0, live.VariationDepth);
+        Assert.Equal(0, triedReply.VariationDepth);
+        Assert.Equal(1, anchor.Children[1].VariationDepth);
+    }
 }

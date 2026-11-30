@@ -40,6 +40,13 @@ namespace ChessDroid
         private readonly NumericUpDown   _numInc;
         private readonly Button          _btnStart;
         private readonly CheckBox        _chkUseOpeningBook;
+        private readonly ComboBox        _cmbVariant;     // Standard / Chess960
+        private readonly Label           _lbl960Pos;
+        private readonly TextBox         _txt960Pos;      // Chess960 position number, empty = random
+        private readonly Button          _btn960Roll;
+        // Chess960 start FEN for each game index of every pairing (null = standard chess).
+        // Shared by all pairings so every engine plays the same positions.
+        private List<string>?            _fens960;
         private readonly Panel           _pnlBookMode;    // isolates book radios from pairing radios
         private readonly RadioButton     _rbBookRandom;
         private readonly RadioButton     _rbBookChoose;
@@ -65,6 +72,8 @@ namespace ChessDroid
         private readonly TournamentEngineEntry[]      _engines;   // populated after setup
         private ChessEngineService?                   _annotator;
         private bool                                  _running;
+        private bool                                  _finished;   // completion/stop already shown + saved
+        private bool                                  _stoppedByUser;
         private PolyglotBookService?                  _bookService;
 
         // ── Results export ───────────────────────────────────────────────────
@@ -81,7 +90,7 @@ namespace ChessDroid
             _engineBasePath = config.GetEnginesPath();
 
             Text            = "chessdroid://tournament";
-            Size            = new Size(360, 536);
+            Size            = new Size(360, 622);
             MinimumSize     = new Size(330, 406);
             StartPosition   = FormStartPosition.CenterParent;
             BackColor       = Color.FromArgb(25, 25, 25);
@@ -249,7 +258,7 @@ namespace ChessDroid
             _btnStart = new Button
             {
                 Text      = "▶  Start Tournament",
-                Location  = new Point(20, 451),
+                Location  = new Point(20, 530),
                 Size      = new Size(190, 34),
                 BackColor = Color.FromArgb(60, 120, 60),
                 ForeColor = Color.White,
@@ -260,10 +269,54 @@ namespace ChessDroid
             _btnStart.FlatAppearance.BorderSize = 0;
             _btnStart.Click += BtnStart_Click;
 
+            // Variant row: Standard / Chess960, with the 960 position number (empty = random)
+            var lblVariant = MakeLbl("Variant:", new Point(20, 422));
+            _cmbVariant = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Location  = new Point(92, 418),
+                Size      = new Size(104, 26),
+                BackColor = Color.FromArgb(40, 40, 40),
+                ForeColor = Color.FromArgb(220, 220, 220),
+                FlatStyle = FlatStyle.Flat
+            };
+            _cmbVariant.Items.AddRange(new object[] { "Standard", "Chess960" });
+            _cmbVariant.SelectedIndex = 0;
+            _lbl960Pos = MakeLbl("SP:", new Point(206, 422));
+            _lbl960Pos.Visible = false;
+            _txt960Pos = new TextBox
+            {
+                Location  = new Point(236, 418),
+                Size      = new Size(56, 26),
+                PlaceholderText = "random",
+                BackColor = Color.FromArgb(40, 40, 40),
+                ForeColor = Color.FromArgb(220, 220, 220),
+                Visible   = false
+            };
+            _btn960Roll = new Button
+            {
+                Text      = "\U0001F3B2",
+                Font      = new Font("Segoe UI Emoji", 9f),
+                Location  = new Point(296, 416),
+                Size      = new Size(38, 29),
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Color.FromArgb(40, 40, 40),
+                ForeColor = Color.FromArgb(220, 220, 220),
+                Visible   = false
+            };
+            // The dice is the "random positions" switch: it clears the box, and stays lit while
+            // the box is empty. Typing a number plays that one position in every game.
+            _btn960Roll.Click += (_, _) => _txt960Pos.Text = "";
+            _txt960Pos.TextChanged += (_, _) => AnalysisBoardForm.ShowChess960RandomMode(_btn960Roll, _txt960Pos);
+            AnalysisBoardForm.ShowChess960RandomMode(_btn960Roll, _txt960Pos);
+            var tip = new ToolTip();
+            tip.SetToolTip(_txt960Pos, "Chess960 position number (0-959) to play in every game.\nEmpty (dice lit) = random positions, a new one every 2 games (each played with both colours), the same for every pairing.");
+            tip.SetToolTip(_btn960Roll, "Random positions: a new one every 2 games (clears the position number)");
+
             _chkUseOpeningBook = new CheckBox
             {
                 Text      = "Use opening book",
-                Location  = new Point(20, 418),
+                Location  = new Point(20, 452),
                 AutoSize  = true,
                 ForeColor = Color.FromArgb(200, 200, 200)
             };
@@ -288,7 +341,7 @@ namespace ChessDroid
             };
             _pnlBookMode = new Panel
             {
-                Location  = new Point(36, 440),
+                Location  = new Point(36, 474),
                 Size      = new Size(260, 24),
                 Visible   = false,
                 BackColor = Color.Transparent
@@ -299,8 +352,8 @@ namespace ChessDroid
             _lblChosenOpening = new Label
             {
                 Text      = "",
-                Location  = new Point(36, 466),
-                Size      = new Size(340, 18),
+                Location  = new Point(36, 500),
+                Size      = new Size(300, 18),
                 Visible   = false,
                 ForeColor = Color.FromArgb(140, 210, 140)
             };
@@ -316,6 +369,14 @@ namespace ChessDroid
                 if (!_rbBookChoose.Checked) { _lblChosenOpening.Visible = false; return; }
                 SelectTournamentOpening();
             };
+            _cmbVariant.SelectedIndexChanged += (_, _) =>
+            {
+                bool is960 = _cmbVariant.SelectedIndex == 1;
+                _lbl960Pos.Visible = _txt960Pos.Visible = _btn960Roll.Visible = is960;
+                // The books hold standard-chess openings only.
+                if (is960) _chkUseOpeningBook.Checked = false;
+                _chkUseOpeningBook.Enabled = !is960;
+            };
 
             _pnlSetup.Controls.AddRange(new Control[]
             {
@@ -325,6 +386,7 @@ namespace ChessDroid
                 lblTC, _rbDepth, _rbMovetime, _rbClock,
                 _numDepth, lblDepthUnit, _numMovetime, lblMtUnit,
                 _numTotal, lblTotalUnit, _numInc, lblIncUnit,
+                lblVariant, _cmbVariant, _lbl960Pos, _txt960Pos, _btn960Roll,
                 _chkUseOpeningBook, _pnlBookMode,
                 _lblChosenOpening, _btnStart
             });
@@ -437,6 +499,7 @@ namespace ChessDroid
                 p.ExpandRequested += OnExpandRequested;
                 var captured = p;
                 p.SeriesEnded += (s1, s2) => OnSeriesEnded(captured, s1, s2);
+                p.GameEnded   += () => { if (InvokeRequired) BeginInvoke(UpdateStandingsView); else UpdateStandingsView(); };
                 _panels[i] = p;
                 _pnlBoards.Controls.Add(p);
             }
@@ -468,6 +531,29 @@ namespace ChessDroid
 
             var tc = BuildTimeControl();
             int games = (int)_numGames.Value;
+
+            _fens960 = null;
+            if (_cmbVariant.SelectedIndex == 1)
+            {
+                int? fixedPos = null;
+                string posText = _txt960Pos.Text.Trim();
+                if (posText.Length > 0)
+                {
+                    if (!int.TryParse(posText, System.Globalization.NumberStyles.Integer,
+                            System.Globalization.CultureInfo.InvariantCulture, out int sp) || sp < 0 || sp > 959)
+                    {
+                        MessageBox.Show("Chess960 position must be a number from 0 to 959 (or empty for random).",
+                            "Chess960", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        return;
+                    }
+                    fixedPos = sp;
+                }
+                // Each position is played twice (the panel swaps colours every game).
+                var pairPositions = Enumerable.Range(0, (games + 1) / 2)
+                    .Select(_ => fixedPos ?? Chess960Service.GetRandomPosition()).ToList();
+                _fens960 = Enumerable.Range(0, games)
+                    .Select(g => Chess960Service.GetStartFen(pairPositions[g / 2])).ToList();
+            }
             bool adj  = _chkAdjudicate.Checked;
             bool updateRatings = _chkUpdateRatings.Checked;
 
@@ -507,6 +593,8 @@ namespace ChessDroid
             _pnlSetup.Visible  = false;
             _pnlMatch.Visible  = true;
             _running           = true;
+            _finished          = false;
+            _stoppedByUser     = false;
             _btnStop.Enabled   = true;
             FormBorderStyle    = FormBorderStyle.Sizable;
             MaximizeBox        = true;
@@ -515,9 +603,10 @@ namespace ChessDroid
 
             int matchCount   = pairings.Count;
             int engineCount  = allEngines.Count;
-            _lblTournamentTitle.Text = engineCount > 2
+            _lblTournamentTitle.Text = (engineCount > 2
                 ? $"Tournament — {engineCount} engines · {matchCount} match{(matchCount == 1 ? "" : "es")} · {tc}"
-                : $"Tournament — {matchCount} match{(matchCount == 1 ? "" : "es")} · {tc}";
+                : $"Tournament — {matchCount} match{(matchCount == 1 ? "" : "es")} · {tc}")
+                + (_fens960 != null ? " · Chess960" : "");
 
             // Init annotator
             if (!string.IsNullOrEmpty(_config.SelectedEngine))
@@ -525,6 +614,7 @@ namespace ChessDroid
                 _annotator = new ChessEngineService(_config);
                 string annotPath = Path.Combine(_engineBasePath, _config.SelectedEngine);
                 await _annotator.InitializeAsync(annotPath);
+                if (_fens960 != null) await _annotator.SetChess960Async(true);
             }
 
             ArrangeMatchPanel();
@@ -538,6 +628,7 @@ namespace ChessDroid
         // ── Stop ─────────────────────────────────────────────────────────────
         private void StopTournament()
         {
+            _stoppedByUser = true;
             _running = false;
             _btnStop.Enabled = false;
             foreach (var p in _panels) p.StopSeries();
@@ -555,14 +646,14 @@ namespace ChessDroid
         {
             if (!_running || _queue.Count == 0) return;
             var pairing = _queue.Dequeue();
-            bool bookActive = _chkUseOpeningBook.Checked &&
+            bool bookActive = _fens960 == null && _chkUseOpeningBook.Checked &&
                               (_bookService?.IsLoaded == true ||
                                (_rbBookChoose.Checked && _bookOpening != null));
             string? openingFen = bookActive ? GenerateOpeningFen() : null;
             panel.StartSeries(
                 pairing.Engine1.FileName, pairing.Engine2.FileName,
                 pairing.Engine1.Label,   pairing.Engine2.Label,
-                tc, _engineBasePath, _config, games, adj, updateRatings, openingFen);
+                tc, _engineBasePath, _config, games, adj, updateRatings, openingFen, _fens960);
         }
 
         private void SelectTournamentOpening()
@@ -680,13 +771,15 @@ namespace ChessDroid
             }
         }
 
-        private void UpdateAggregate(TournamentStanding delta)
+        private void UpdateAggregate(TournamentStanding delta) => AddStanding(_standings, delta);
+
+        private static void AddStanding(Dictionary<string, TournamentStanding> into, TournamentStanding delta)
         {
             string key = delta.Engine.FileName;
-            if (!_standings.TryGetValue(key, out var s))
+            if (!into.TryGetValue(key, out var s))
             {
                 s = new TournamentStanding { Engine = delta.Engine };
-                _standings[key] = s;
+                into[key] = s;
             }
             s.Points += delta.Points;
             s.Wins   += delta.Wins;
@@ -697,9 +790,13 @@ namespace ChessDroid
 
         private void OnTournamentComplete()
         {
+            // Each board that ends after the last pairing lands here; show + save only once.
+            if (_finished) return;
+            _finished = true;
             _running = false;
             _btnStop.Enabled = false;
-            _lblTournamentTitle.Text = _lblTournamentTitle.Text.Replace("Tournament —", "Tournament — Complete ✓ —");
+            _lblTournamentTitle.Text = _lblTournamentTitle.Text.Replace("Tournament —",
+                _stoppedByUser ? "Tournament — Stopped —" : "Tournament — Complete ✓ —");
             string saved = SaveResultsToFile();
             if (!string.IsNullOrEmpty(saved))
                 _lblTournamentTitle.Text += $"  ·  Saved: {saved}";
@@ -816,9 +913,19 @@ namespace ChessDroid
 
         private void UpdateStandingsView()
         {
+            // Finished series plus the games already played in the ones still running.
+            var live = new Dictionary<string, TournamentStanding>();
+            foreach (var s in _standings.Values) AddStanding(live, s);
+            foreach (var p in _panels)
+                if (p?.InProgressStandings is { } partial)
+                {
+                    AddStanding(live, partial.First);
+                    AddStanding(live, partial.Second);
+                }
+
             _lvStandings.BeginUpdate();
             _lvStandings.Items.Clear();
-            foreach (var s in _standings.Values.OrderByDescending(s => s.Points))
+            foreach (var s in live.Values.OrderByDescending(s => s.Points))
             {
                 var item = new ListViewItem(s.Engine.Label);
                 item.SubItems.Add(s.PointStr);

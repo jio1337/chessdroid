@@ -303,6 +303,8 @@ namespace ChessDroid
                 sb.AppendLine(CultureInfo.InvariantCulture, $"[Annotator \"{annotator}\"]");
             }
 
+            if (_chess960Active) sb.AppendLine("[Variant \"Chess960\"]");
+
             // Add FEN if not standard starting position
             string rootFen = moveTree.Root.FEN;
             if (rootFen != "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1")
@@ -375,6 +377,14 @@ namespace ChessDroid
                     ? fenValue
                     : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
+                // Chess960 game (Lichess/Chess.com write [Variant "Chess960"]): castling is
+                // read from the real king/rook squares. Any other game leaves Chess960 mode.
+                bool chess960 = (headers.TryGetValue("Variant", out var variant) &&
+                                 (variant.Contains("960", StringComparison.Ordinal) ||
+                                  variant.Contains("fischer", StringComparison.OrdinalIgnoreCase))) ||
+                                Chess960Service.IsChess960Position(startFen);
+                SetChess960Mode(chess960);
+
                 CancelClassification();
                 boardControl.LoadFEN(startFen);
                 moveTree.Clear(startFen);
@@ -430,7 +440,7 @@ namespace ChessDroid
                     }
                     if (type == 'M')
                     {
-                        string? uciMove = PgnImportService.ConvertSanToUci(value, currentFen);
+                        string? uciMove = PgnImportService.ConvertSanToUci(value, currentFen, chess960);
                         if (uciMove == null)
                         {
                             Debug.WriteLine($"Failed to parse move: {value} in position {currentFen}");

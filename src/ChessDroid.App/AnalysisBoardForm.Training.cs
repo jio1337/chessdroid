@@ -24,6 +24,11 @@ namespace ChessDroid
         private bool _trainingUiVisible;
         internal bool _trainingGameActive;
         private string? _trainingPreFen;
+        // The analysis position when Training opened, if the board was in Chess960 mode
+        // (saved in that mode, so its castling rook files survive). Training is standard
+        // chess; leaving it back to the analysis board restores both the mode and this
+        // position, which otherwise came back with standard castling rules.
+        private string? _trainingPre960Fen;
         private bool _trainingPreFlipped;
         private int  _trainingTargetRow, _trainingTargetCol;
         private int  _trainingCorrect, _trainingWrong;
@@ -201,6 +206,11 @@ namespace ChessDroid
             boardControl.ClearBookArrows();
             _bookArrowsActive = false;
 
+            // Training is standard chess (puzzles, openings, drills expect e1g1 castling);
+            // in Chess960 mode the board would send king-takes-rook (e1h1) instead.
+            _trainingPre960Fen = _chess960Active ? boardControl.GetFEN() : null;
+            SetChess960Mode(false);
+
             _trainingUiVisible = true;
             analysisOutput.Visible = false;
             grpEngineMatch.Visible = false;
@@ -217,7 +227,10 @@ namespace ChessDroid
             SetTrainingButtonsEnabled(false);
         }
 
-        internal void StopTraining()
+        /// <param name="backToAnalysisPosition">False when the caller loads a different
+        /// (standard) position straight after, e.g. a puzzle's Analyze button or a drill:
+        /// the pre-Training Chess960 position and mode are then not brought back.</param>
+        internal void StopTraining(bool backToAnalysisPosition = true)
         {
             // Drill Watch Engines runs via matchService independently of the training
             // timers below — stopping it here (same path as the "Stop Watch" button and
@@ -264,6 +277,14 @@ namespace ChessDroid
                 boardControl.ClearTrainingHighlight();
                 boardControl.TrainingMode = false;
                 RestoreBoardAfterTraining();
+            }
+
+            string? pre960 = _trainingPre960Fen;
+            _trainingPre960Fen = null;
+            if (pre960 != null && backToAnalysisPosition)
+            {
+                SetChess960Mode(true);
+                boardControl.LoadFEN(pre960);
             }
 
             _trainingUiVisible = false;
@@ -1146,7 +1167,7 @@ namespace ChessDroid
             var chapter = SelectedDrillChapter();
             if (chapter == null) { lblStatus.Text = "Select a position first."; return; }
 
-            StopTraining();
+            StopTraining(backToAnalysisPosition: false);
 
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
@@ -1385,6 +1406,7 @@ namespace ChessDroid
             matchRunning = true;
             btnStartMatch.Enabled = false;
             _matchLiveAnchor = moveTree.CurrentNode;
+            _matchLiveEval = null;
 
             await matchService.StartMatchAsync(whitePath, blackPath, _matchWhiteName, _matchBlackName, tc, chapter.Fen);
         }

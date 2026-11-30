@@ -827,7 +827,7 @@ namespace ChessDroid.Views
                 string[] fenParts = puzzle.Fen.Split(' ');
                 bool playerIsBlack = fenParts.Length > 1 && fenParts[1] == "w";
 
-                _form.StopTraining();
+                _form.StopTraining(backToAnalysisPosition: false);
 
                 // Set perspective to player's side before loading
                 _form.boardControl.IsFlipped = playerIsBlack;

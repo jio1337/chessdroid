@@ -298,7 +298,26 @@ namespace ChessDroid.Services
         /// <summary>
         /// Converts a single SAN move to UCI notation given the current FEN.
         /// </summary>
-        public static string? ConvertSanToUci(string san, string fen)
+        // Chess960 castling is written king-takes-rook (the board and engines expect it):
+        // king's square to the castling rook's square, from the position's castling rights.
+        private static string? Chess960CastleUci(string fen, bool white, bool kingside)
+        {
+            var session = new Models.GameSession { Chess960Mode = true };
+            session.LoadFen(fen);
+            int row = white ? 7 : 0;
+            char king = white ? 'K' : 'k';
+            int kingFile = Enumerable.Range(0, 8).FirstOrDefault(f => session.Board.GetPiece(row, f) == king, -1);
+            if (kingFile < 0) return null;
+            bool hasRight = white ? (kingside ? session.WhiteKingsideCastle : session.WhiteQueensideCastle)
+                                  : (kingside ? session.BlackKingsideCastle : session.BlackQueensideCastle);
+            if (!hasRight) return null;
+            int rookFile = white ? (kingside ? session.WhiteKingsideRookFile : session.WhiteQueensideRookFile)
+                                 : (kingside ? session.BlackKingsideRookFile : session.BlackQueensideRookFile);
+            char rank = white ? '1' : '8';
+            return $"{(char)('a' + kingFile)}{rank}{(char)('a' + rookFile)}{rank}";
+        }
+
+        public static string? ConvertSanToUci(string san, string fen, bool chess960 = false)
         {
             try
             {
@@ -307,6 +326,9 @@ namespace ChessDroid.Services
                 string[] fenParts = fen.Split(' ');
                 bool isWhiteToMove = fenParts.Length > 1 && fenParts[1] == "w";
                 string enPassantSquare = fenParts.Length > 3 ? fenParts[3] : "-";
+
+                if (chess960 && san is "O-O" or "0-0" or "O-O-O" or "0-0-0")
+                    return Chess960CastleUci(fen, isWhiteToMove, kingside: san.Length == 3);
 
                 if (san == "O-O" || san == "0-0")
                     return isWhiteToMove ? "e1g1" : "e8g8";

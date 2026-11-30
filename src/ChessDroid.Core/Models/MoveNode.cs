@@ -212,12 +212,43 @@ namespace ChessDroid.Models
         /// game line, even if the viewer has navigated CurrentNode elsewhere to browse —
         /// AddMove's behavior of appending to CurrentNode would otherwise let a live move
         /// silently branch off whatever position the viewer happens to be looking at.
+        /// The move always becomes the main line (Children[0]): the viewer may already have
+        /// started their own variation from this position (or inserted an engine line), and
+        /// that must drop to a variation rather than take the real game's place.
         /// </summary>
         public static MoveNode AddMoveAt(MoveNode parent, string uciMove, string sanMove, string fen)
         {
-            var existing = parent.FindChild(uciMove);
-            if (existing != null) return existing;
-            return parent.AddChild(uciMove, sanMove, fen);
+            var node = parent.FindChild(uciMove) ?? parent.AddChild(uciMove, sanMove, fen);
+            PromoteToMainLine(node);
+            return node;
+        }
+
+        /// <summary>
+        /// Makes a node its parent's main-line child (Children[0]), dropping the others to
+        /// variations, and re-derives VariationDepth below the parent so it stays consistent.
+        /// </summary>
+        public static void PromoteToMainLine(MoveNode node)
+        {
+            if (node.Parent == null) return;
+            node.IsFromPv = false;
+            var siblings = node.Parent.Children;
+            int idx = siblings.IndexOf(node);
+            if (idx > 0)
+            {
+                siblings.RemoveAt(idx);
+                siblings.Insert(0, node);
+            }
+            PropagateVariationDepth(node.Parent);
+        }
+
+        private static void PropagateVariationDepth(MoveNode parent)
+        {
+            for (int i = 0; i < parent.Children.Count; i++)
+            {
+                var child = parent.Children[i];
+                child.VariationDepth = i == 0 ? parent.VariationDepth : parent.VariationDepth + 1;
+                PropagateVariationDepth(child);
+            }
         }
 
         /// <summary>
