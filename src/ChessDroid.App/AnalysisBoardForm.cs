@@ -340,7 +340,7 @@ namespace ChessDroid
                 _trainingPanel = new TrainingPanel(this);
                 rightPanel.Controls.Add(_trainingPanel);
 
-                toolTip.SetToolTip(btnNewGame, "New Game");
+                toolTip.SetToolTip(btnNewGame, "New Game (standard chess; use 960 for a Chess960 game)");
                 toolTip.SetToolTip(btnChess960, "Chess 960 — Position Browser");
 
                 await InitializeEngineAsync();
@@ -1339,7 +1339,9 @@ namespace ChessDroid
 
         private async void ShowChess960Dialog()
         {
-            using var browser = new Chess960BrowserDialog(ThemeService.IsDarkTheme(config?.Theme));
+            // Open on the position being played, so restarting it (or seeing which one it is) is one click.
+            int? current = _chess960Active ? Chess960Service.FindStartPosition(moveTree.Root.FEN) : null;
+            using var browser = new Chess960BrowserDialog(ThemeService.IsDarkTheme(config?.Theme), current);
             if (browser.ShowDialog(this) != DialogResult.OK) return;
 
             int position = browser.SelectedPosition;

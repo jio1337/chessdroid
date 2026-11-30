@@ -12,7 +12,9 @@ namespace ChessDroid
         private readonly TextBox _filter;
         private readonly List<(int Pos, string Rank)> _allRows;
 
-        internal Chess960BrowserDialog(bool isDark)
+        /// <param name="currentPosition">The position the board is playing now (if it is a 960
+        /// start), selected and scrolled to when the browser opens.</param>
+        internal Chess960BrowserDialog(bool isDark, int? currentPosition = null)
         {
             _allRows = Enumerable.Range(0, 960)
                 .Select(i => (i, new string(Chess960Service.GetBackRank(i))))
@@ -126,6 +128,14 @@ namespace ChessDroid
             });
 
             PopulateGrid(_allRows);
+            if (currentPosition is int cur && cur >= 0 && cur < _grid.Rows.Count)
+            {
+                _grid.ClearSelection();
+                _grid.Rows[cur].Selected = true;
+                _grid.CurrentCell = _grid.Rows[cur].Cells[0];
+                Shown += (_, _) => _grid.FirstDisplayedScrollingRowIndex = Math.Max(0, cur - 3);
+                Text += $"  (current: {cur})";
+            }
 
             // Wire events
             _filter.TextChanged   += (_, _) => ApplyFilter();

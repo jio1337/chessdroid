@@ -602,7 +602,7 @@ namespace ChessDroid
             pnlBoardControls.Name = "pnlBoardControls";
             pnlBoardControls.TabIndex = 5;
             pnlBoardControls.Resize += PnlBoardControls_Resize;
-            toolTip.SetToolTip(btnNewGame,  "New Game");
+            toolTip.SetToolTip(btnNewGame,  "New Game (standard chess; use 960 for a Chess960 game)");
             toolTip.SetToolTip(btnFlipBoard, "Flip Board");
             toolTip.SetToolTip(btnTakeBack, "Take Back");
             toolTip.SetToolTip(btnPrevMove, "Previous Move");

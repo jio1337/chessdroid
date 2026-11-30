@@ -62,6 +62,19 @@ namespace ChessDroid.Services
             return false;
         }
 
+        /// <summary>
+        /// The Chess960 position number (0-959) whose starting setup this FEN is, or null if it
+        /// isn't one (a mid-game position, or pieces not in a 960 start). Only the piece
+        /// placement is compared, so castling-letter style and move counters don't matter.
+        /// </summary>
+        public static int? FindStartPosition(string fen)
+        {
+            string placement = fen.Trim().Split(' ')[0];
+            for (int i = 0; i < 960; i++)
+                if (GetStartFen(i).Split(' ')[0] == placement) return i;
+            return null;
+        }
+
         // Returns the full FEN for a Chess960 starting position (Shredder castling rights).
         public static string GetStartFen(int position)
         {

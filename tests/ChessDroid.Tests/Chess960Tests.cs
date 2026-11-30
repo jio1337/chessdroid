@@ -89,6 +89,23 @@ namespace ChessDroid.Tests
             Assert.DoesNotContain("b1a1", s.GetAllLegalMovesUci());
         }
 
+        // The 960 browser opens on the position being played: its number comes from the game's
+        // starting FEN.
+        [Fact]
+        public void EveryStartPositionMapsBackToItsNumber()
+        {
+            for (int i = 0; i < 960; i++)
+                Assert.Equal(i, Chess960Service.FindStartPosition(Chess960Service.GetStartFen(i)));
+        }
+
+        [Theory]
+        [InlineData("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", 518)]   // standard start = SP 518
+        [InlineData("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w HAha - 0 1", 518)]   // castling style doesn't matter
+        [InlineData("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", null)] // after a move: no number
+        [InlineData("rk2r1bq/ppp1pppp/3p4/8/8/3P4/PPP1PPPP/RK2R1BQ w KQkq - 0 1", null)]
+        public void FindStartPositionOnlyMatchesStartSetups(string fen, int? expected)
+            => Assert.Equal(expected, Chess960Service.FindStartPosition(fen));
+
         [Fact]
         public void Chess960GameRoundTripsThroughSan()
         {
