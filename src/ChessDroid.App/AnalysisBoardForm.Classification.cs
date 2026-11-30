@@ -198,7 +198,7 @@ namespace ChessDroid
 
             if (whiteElo <= 0 || blackElo <= 0) return null;
 
-            string resultStr = _pgnHeaders.GetValueOrDefault("Result", "*");
+            string resultStr = CurrentGameResult();
             double whiteScore = resultStr switch
             {
                 "1-0"     => 1.0,

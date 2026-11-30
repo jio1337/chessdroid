@@ -187,7 +187,7 @@ namespace ChessDroid
                 White = white,
                 Black = black,
                 Event = _pgnHeaders.GetValueOrDefault("Event", "Chess Analysis"),
-                Result = _pgnHeaders.GetValueOrDefault("Result", "*"),
+                Result = CurrentGameResult(),
                 EngineName = engineService?.EngineName ?? "",
                 EngineDepth = config?.EngineDepth ?? 0,
                 WhiteAccuracy = _currentClassification?.WhiteAccuracy,
@@ -258,11 +258,12 @@ namespace ChessDroid
         /// The Seven Tag Roster plus WhiteElo/BlackElo for an exported game. Event/Site/Date/Round
         /// and the Elos come from <paramref name="imported"/> (the loaded PGN's headers) when
         /// present, else chessdroid's defaults; <paramref name="whiteElo"/>/<paramref name="blackElo"/>
-        /// (an engine match's profiles) win when set. Result stays "*": the move text may have
-        /// been changed since the game was loaded.
+        /// (an engine match's profiles) win when set. <paramref name="result"/> comes from
+        /// <see cref="CurrentGameResult"/> (checkmate/stalemate on the board, or the imported
+        /// result while the moves still end where the imported game did; else "*").
         /// </summary>
         internal static IEnumerable<string> PgnHeaderLines(IReadOnlyDictionary<string, string> imported,
-            string white, string black, int whiteElo, int blackElo, DateTime now)
+            string white, string black, int whiteElo, int blackElo, DateTime now, string result = "*")
         {
             string Get(string key, string fallback)
                 => imported.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : fallback;
@@ -277,10 +278,22 @@ namespace ChessDroid
             yield return $"[Round \"{Get("Round", "?")}\"]";
             yield return $"[White \"{white}\"]";
             yield return $"[Black \"{black}\"]";
-            yield return "[Result \"*\"]";
+            yield return $"[Result \"{result}\"]";
             if (Elo(whiteElo, imported.GetValueOrDefault("WhiteElo")) is { } we) yield return $"[WhiteElo \"{we}\"]";
             if (Elo(blackElo, imported.GetValueOrDefault("BlackElo")) is { } be) yield return $"[BlackElo \"{be}\"]";
         }
+
+        /// <summary>The main line's last position (the start position if there are no moves).</summary>
+        private string MainLineFinalFen()
+        {
+            var line = moveTree.GetMainLine();
+            return line.Count > 0 ? line[^1].FEN : moveTree.Root.FEN;
+        }
+
+        /// <summary>The game's PGN result now: see <see cref="Services.GameResult.ForExport"/>.</summary>
+        private string CurrentGameResult()
+            => Services.GameResult.ForExport(MainLineFinalFen(), _chess960Active,
+                   _pgnHeaders.GetValueOrDefault("Result"), _importedFinalFen);
 
         private string GeneratePgn(string? white = null, string? black = null)
         {
@@ -294,8 +307,9 @@ namespace ChessDroid
             // Analysis" and today's date, so an 1874 game saved from the board lost its event,
             // date and ratings).
             bool fromMatch = !string.IsNullOrEmpty(_matchWhiteName) || !string.IsNullOrEmpty(_matchBlackName);
+            string result = CurrentGameResult();
             foreach (string header in PgnHeaderLines(fromMatch ? new Dictionary<string, string>() : _pgnHeaders,
-                         white, black, fromMatch ? _matchWhiteElo : 0, fromMatch ? _matchBlackElo : 0, DateTime.Now))
+                         white, black, fromMatch ? _matchWhiteElo : 0, fromMatch ? _matchBlackElo : 0, DateTime.Now, result))
                 sb.AppendLine(header);
             if (_classificationLookup != null)
             {
@@ -322,11 +336,11 @@ namespace ChessDroid
                 int lineLength = 0;
                 AppendPgnSubtree(moveTree.Root, moveText, ref lineLength, showMoveNum: false);
                 sb.Append(moveText);
-                sb.Append(" *");
+                sb.Append(' ').Append(result);
             }
             else
             {
-                sb.Append('*');
+                sb.Append(result);
             }
 
             sb.AppendLine();
@@ -540,6 +554,10 @@ namespace ChessDroid
                         counts[r.Quality] = cnt + 1;
                     }
                 }
+
+                // Where the imported game ended: its [Result] stays valid while the main line
+                // still ends here (GameResult.ForExport).
+                _importedFinalFen = MainLineFinalFen();
 
                 UpdateMoveList();
                 UpdateFenDisplay();

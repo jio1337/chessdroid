@@ -182,6 +182,9 @@ namespace ChessDroid
         /// </summary>
         // A game review (move classification) is running.
         private bool _reviewRunning;
+        // The main line's final position when a PGN was imported (its [Result] holds while
+        // the game still ends there); null when the game didn't come from a PGN.
+        private string? _importedFinalFen;
 
         /// <summary>Every mode active right now (they can overlap, e.g. a drill's bot game
         /// inside the Training panel).</summary>
@@ -1367,7 +1370,7 @@ namespace ChessDroid
             _currentClassification = null;
             _classificationLookup = null;
             consoleFormatter?.SetActiveClassification(null);
-            _pgnHeaders = new();
+            _pgnHeaders = new(); _importedFinalFen = null;
             _matchWhiteName = "";
             _matchBlackName = "";
             _matchWhiteFileName = "";
@@ -1438,7 +1441,7 @@ namespace ChessDroid
             _currentClassification = null;
             _classificationLookup = null;
             consoleFormatter?.SetActiveClassification(null);
-            _pgnHeaders = new();
+            _pgnHeaders = new(); _importedFinalFen = null;
             _matchWhiteName = ""; _matchBlackName = "";
             _matchWhiteFileName = ""; _matchBlackFileName = "";
             _lblBlackEngineInfo.Visible = false;
