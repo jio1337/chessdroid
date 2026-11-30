@@ -9,14 +9,14 @@ namespace ChessDroid.Tests.App;
 /// d1 and the rook on h1, the match board read d1g1 as a plain king move: the king jumped to
 /// g1, the rook stayed on h1, and the game went on from a corrupted position. The match now
 /// sets UCI_Chess960 and keeps its position in the same GameSession as the analysis board.
-/// Runs real Stockfish 18 from the repo's Engines folder.
+/// Runs real Stockfish 18 from the repo's Engines folder (skipped where it is absent, e.g. CI).
 /// </summary>
 public class EngineMatchChess960Tests
 {
     // Taken from a real match: White (king d1, rook h1) castled kingside here.
     private const string BeforeCastle = "r2kqbnr/pb1p2pp/1p6/3pPp2/2Pp4/3B4/PP1BQPPP/RN1K3R w HAha - 0 11";
 
-    [Fact]
+    [EngineFact]
     public async Task CastlingOntoAnEmptySquareMovesKingAndRook()
     {
         var (move, fen) = await FirstMoveAsync(BeforeCastle, chess960: true);
@@ -26,7 +26,7 @@ public class EngineMatchChess960Tests
         Assert.Equal("ah", fen.Split(' ')[2]);
     }
 
-    [Fact]
+    [EngineFact]
     public async Task StandardMatchMovesAreUnchanged()
     {
         const string start = "r3k2r/ppp2ppp/2n1bn2/3pp3/3PP3/2N1BN2/PPP2PPP/R3K2R w KQkq - 0 1";
@@ -41,7 +41,7 @@ public class EngineMatchChess960Tests
 
     private static async Task<(string Move, string Fen)> FirstMoveAsync(string startFen, bool chess960)
     {
-        string engine = Path.Combine(RepoRoot(), "src", "ChessDroid.App", "Engines", "stockfish18.exe");
+        string engine = Path.Combine(EngineFactAttribute.EnginesFolder, "stockfish18.exe");
         using var svc = new EngineMatchService(new AppConfig());
         var first = new TaskCompletionSource<(string, string)>(TaskCreationOptions.RunContinuationsAsynchronously);
         var ended = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -54,12 +54,5 @@ public class EngineMatchChess960Tests
         var result = await first.Task.WaitAsync(TimeSpan.FromSeconds(30));
         await ended.Task.WaitAsync(TimeSpan.FromSeconds(30));
         return result;
-    }
-
-    internal static string RepoRoot()
-    {
-        var d = new DirectoryInfo(AppContext.BaseDirectory);
-        while (d != null && !Directory.Exists(Path.Combine(d.FullName, "tests", "ChessDroid.Tests.App"))) d = d.Parent;
-        return d?.FullName ?? throw new InvalidOperationException("repo root not found");
     }
 }

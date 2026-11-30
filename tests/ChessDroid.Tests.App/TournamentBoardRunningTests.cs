@@ -13,7 +13,7 @@ namespace ChessDroid.Tests.App;
 /// </summary>
 public class TournamentBoardRunningTests
 {
-    [Fact]
+    [EngineFact]
     public async Task BoardIsRunningFromSeriesStartUntilSeriesEnds()
     {
         using var panel = new MatchBoardPanel();
@@ -23,7 +23,7 @@ public class TournamentBoardRunningTests
 
         // Real Stockfish 18 from the repo: StartSeries returns while its engines are still
         // loading, which is the gap the old flag reported as "not running".
-        string engines = Path.Combine(EngineMatchChess960Tests.RepoRoot(), "src", "ChessDroid.App", "Engines");
+        string engines = EngineFactAttribute.EnginesFolder;
         panel.StartSeries("stockfish18.exe", "stockfish18.exe", "A", "B",
             new EngineMatchTimeControl { Type = TimeControlType.FixedDepth, Depth = 1 },
             engines, new AppConfig(), gamesTotal: 2, adjudicate: false, updateRatings: false);
