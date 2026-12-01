@@ -2349,10 +2349,7 @@ namespace ChessDroid
         internal void ApplyTrainingTheme()
         {
             if (_trainingPanel == null) return;
-            var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
-
-            _trainingPanel.BackColor = scheme.FormBackColor;
-            ApplyThemeToChildren(_trainingPanel, scheme);
+            Theming.Apply(_trainingPanel, ThemeService.GetColorScheme(config?.Theme ?? "Dark"));
             // Re-apply mode + sub-mode + rush time button highlights with current theme
             SetTrainingMode(_trainingSubMode);
             SetPuzzleSubMode(_puzzleSubMode);
@@ -2362,48 +2359,6 @@ namespace ChessDroid
             SelectPuzzleRating(_puzzleRatingMin, _puzzleRatingMax);
             SelectVisionTime(_visionTimedSeconds);
             SelectVisionGlobalTime(_visionGlobalDurationSeconds);
-        }
-
-        private static void ApplyThemeToChildren(Control parent, ColorScheme scheme)
-        {
-            foreach (Control c in parent.Controls)
-            {
-                if (c is Label lbl)
-                {
-                    lbl.BackColor = Color.Transparent;
-                    lbl.ForeColor = scheme.TextColor;
-                }
-                else if (c is RadioButton rb)
-                {
-                    rb.BackColor = Color.Transparent;
-                    rb.ForeColor = scheme.TextColor;
-                }
-                else if (c is CheckBox chk)
-                {
-                    chk.BackColor = Color.Transparent;
-                    chk.ForeColor = scheme.TextColor;
-                }
-                else if (c is Button btn)
-                {
-                    btn.BackColor = scheme.ButtonBackColor;
-                    btn.ForeColor = scheme.ButtonForeColor;
-                }
-                else if (c is ComboBox cmb)
-                {
-                    cmb.BackColor = scheme.ButtonBackColor;
-                    cmb.ForeColor = scheme.TextColor;
-                }
-                else if (c is NumericUpDown nud)
-                {
-                    nud.BackColor = scheme.ButtonBackColor;
-                    nud.ForeColor = scheme.TextColor;
-                }
-                else if (c is Panel pnl)
-                {
-                    pnl.BackColor = Color.Transparent;
-                    ApplyThemeToChildren(pnl, scheme);
-                }
-            }
         }
 
         #endregion

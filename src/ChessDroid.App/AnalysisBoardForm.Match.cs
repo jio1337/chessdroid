@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using ChessDroid.Controls;
 using ChessDroid.Models;
 using ChessDroid.Services;
+using ChessDroid.Views;
 
 namespace ChessDroid
 {
@@ -65,6 +66,10 @@ namespace ChessDroid
             toolTip.SetToolTip(txtMatch960Pos, "Chess960 position number (0-959) to play in every game.\nEmpty (dice lit) = random positions, a new one every 2 games (each played with both colours).");
             toolTip.SetToolTip(btnMatch960Roll, "Random positions: a new one every 2 games (clears the position number)");
             grpEngineMatch.Controls.AddRange(new Control[] { lblMatchVariant, cmbMatchVariant, lblMatch960Pos, txtMatch960Pos, btnMatch960Roll });
+            // Added after the window was themed: theme them now.
+            var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
+            foreach (var c in new Control[] { lblMatchVariant, cmbMatchVariant, lblMatch960Pos, txtMatch960Pos, btnMatch960Roll })
+                Theming.Apply(c, scheme);
         }
 
         private bool Match960Selected => cmbMatchVariant.SelectedIndex == 1;

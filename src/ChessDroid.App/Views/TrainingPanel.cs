@@ -122,6 +122,7 @@ namespace ChessDroid.Views
             _form._trainingPanel = this;
             Dock = DockStyle.Fill;
             Visible = false;
+            Theming.SetRole(this, ThemeRole.OverlayPanel);
             Padding = new Padding(16, 12, 14, 10);
             BuildUi();
         }

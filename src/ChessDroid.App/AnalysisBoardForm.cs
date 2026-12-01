@@ -314,6 +314,7 @@ namespace ChessDroid
             this.engineService = sharedEngineService ?? new ChessEngineService(config);
 
             InitializeComponent();
+            AssignThemeRoles();
 
             // Engine info labels — overlay right side of material strips during engine matches
             var infoLabelFont = new Font("Consolas", 8F);
@@ -448,92 +449,8 @@ namespace ChessDroid
             var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
             bool isDarkMode = ThemeService.IsDarkTheme(config?.Theme);
 
-            // Form colors
-            this.BackColor = scheme.FormBackColor;
-            pnlBoardControls.BackColor = scheme.FormBackColor;
-
-            // Labels
-            lblTurn.ForeColor = scheme.TextColor;
-            lblFen.ForeColor = scheme.TextColor;
-            lblStatus.ForeColor = scheme.StatusColor;
-            lblMoves.ForeColor = scheme.TextColor;
-            lblAnalysis.ForeColor = scheme.TextColor;
-            lblPieces.ForeColor = scheme.TextColor;
-
-            // Pieces + board color comboboxes
-            cmbPieces.BackColor = scheme.ButtonBackColor;
-            cmbPieces.ForeColor = scheme.TextColor;
-            cmbBoardColor.BackColor = scheme.ButtonBackColor;
-            cmbBoardColor.ForeColor = scheme.TextColor;
-
-            // Standard buttons
-            foreach (var btn in new[] { btnSettings, btnNewGame, btnFlipBoard, btnTakeBack, btnPrevMove,
-                                        btnNextMove, btnAutoPlay, btnPlayBot, btnEditPosition, btnTraining, btnMatch, btnTournament, btnChess960, btnStats, btnLoadFen, btnCopyFen, btnClassifyMoves,
-                                        btnExportPgn, btnImportPgn, btnSaveToLibrary, btnOpenLibrary, btnOpenings })
-            {
-                btn.BackColor = scheme.ButtonBackColor;
-                btn.ForeColor = scheme.ButtonForeColor;
-            }
-
-            // Checkboxes
-            chkFromPosition.ForeColor = scheme.TextColor;
-            chkAdjudicate.ForeColor   = scheme.TextColor;
-            chkAutoSavePgn.ForeColor  = scheme.TextColor;
-            chkUseBook.ForeColor      = scheme.TextColor;
-            lblMatchVariant.ForeColor = scheme.TextColor;
-            lblMatch960Pos.ForeColor  = scheme.TextColor;
-            txtMatch960Pos.BackColor  = scheme.PanelColor;
-            txtMatch960Pos.ForeColor  = scheme.TextColor;
-            btnMatch960Roll.BackColor = scheme.ButtonBackColor;
-            btnMatch960Roll.ForeColor = scheme.ButtonForeColor;
-
-            // TextBox and ListBox
-            txtFen.BackColor = scheme.PanelColor;
-            txtFen.ForeColor = scheme.TextColor;
-            moveListBox.BackColor = scheme.PanelColor;
-            moveListBox.ForeColor = scheme.TextColor;
-
-            // RichTextBox
-            analysisOutput.BackColor = scheme.PanelColor;
-            analysisOutput.ForeColor = scheme.TextColor;
-
-            // Engine Match controls
-            grpEngineMatch.ForeColor = scheme.TextColor;
-            grpEngineMatch.BackColor = scheme.GroupBoxBackColor;
-
-            foreach (var lbl in new[] { lblWhiteEngine, lblBlackEngine, lblTimeControl,
-                                        lblDepth, lblMoveTime, lblTotalTime, lblIncrement })
-            {
-                lbl.ForeColor = scheme.TextColor;
-            }
-
-            foreach (var cmb in new[] { cmbWhiteEngine, cmbBlackEngine, cmbTimeControlType, cmbMatchVariant })
-            {
-                cmb.BackColor = scheme.PanelColor;
-                cmb.ForeColor = scheme.TextColor;
-            }
-
-            pnlTimeParams.BackColor = scheme.GroupBoxBackColor;
-
-            foreach (var num in new[] { numDepth, numMoveTime, numTotalTime, numIncrement })
-            {
-                num.BackColor = scheme.PanelColor;
-                num.ForeColor = scheme.TextColor;
-            }
-
-            // Clock labels
-            lblWhiteClock.ForeColor = scheme.WhiteClockForeColor;
-            lblWhiteClock.BackColor = scheme.ClockBackColor;
-            lblBlackClock.ForeColor = scheme.BlackClockForeColor;
-            lblBlackClock.BackColor = scheme.ClockBackColor;
-
-            // Match control buttons
-            btnStartMatch.BackColor = scheme.StartMatchButtonBackColor;
-            btnStartMatch.ForeColor = Color.White;
-            btnStopMatch.BackColor = scheme.StopMatchButtonBackColor;
-            btnStopMatch.ForeColor = Color.White;
-            btnEngineProfiles.BackColor = scheme.ButtonBackColor;
-            btnEngineProfiles.ForeColor = scheme.ButtonForeColor;
+            // The whole window in one pass (Views/Theming.cs); roles set in AssignThemeRoles.
+            Theming.Apply(this, scheme);
 
             // Engine info overlay labels
             Color infoLabelColor = isDarkMode ? Color.FromArgb(200, 200, 200) : Color.FromArgb(70, 70, 70);
@@ -554,6 +471,21 @@ namespace ChessDroid
             RefreshEvalGraph();
             ApplyConsoleFont();
             ApplyTrainingTheme();
+        }
+
+        /// <summary>The controls whose colours differ from their type's (see Views/Theming.cs).</summary>
+        private void AssignThemeRoles()
+        {
+            Theming.SetRole(lblStatus, ThemeRole.StatusText);
+            Theming.SetRole(cmbPieces, ThemeRole.ButtonSurface);
+            Theming.SetRole(cmbBoardColor, ThemeRole.ButtonSurface);
+            Theming.SetRole(lblWhiteClock, ThemeRole.WhiteClock);
+            Theming.SetRole(lblBlackClock, ThemeRole.BlackClock);
+            Theming.SetRole(btnStartMatch, ThemeRole.StartButton);
+            Theming.SetRole(btnStopMatch, ThemeRole.StopButton);
+            Theming.SetRole(lblChess960Badge, ThemeRole.Untouched);   // fixed teal badge
+            Theming.SetRole(lblMatchOpening, ThemeRole.Untouched);    // grey hint text
+            Theming.SetRole(numGames, ThemeRole.Untouched);
         }
 
         private void ApplyConsoleFont()
