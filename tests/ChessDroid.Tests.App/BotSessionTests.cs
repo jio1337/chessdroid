@@ -209,6 +209,35 @@ public class BotSessionTests
         Assert.Equal("~3650 CCRL", bot.DifficultyLabel());
     }
 
+    // A busy engine (still stopping a cancelled search) answered "no move", and the game was
+    // scored a stalemate and ended although the bot had moves.
+    [Fact]
+    public async Task NoMoveWhileTheBotHasMovesIsAnEngineErrorNotAStalemate()
+    {
+        var (bot, window, engine) = NewGame();
+        engine.Answer = _ => Task.FromResult<(string?, string?)>((null, null));
+        bot.RequestBotMove();
+        await bot.MoveInProgress;
+        Assert.Equal("Bot error — engine timed out or crashed", window.Result);
+    }
+
+    // The engine can answer "no move" without throwing when the request is cancelled early
+    // (while waiting its turn): a taken-back move ends nothing.
+    [Fact]
+    public async Task AnAnswerToATakenBackMoveIsIgnored()
+    {
+        var (bot, window, engine) = NewGame();
+        var answer = new TaskCompletionSource<(string?, string?)>();
+        engine.Answer = _ => answer.Task;
+        bot.RequestBotMove();
+        await Task.Delay(50);
+        bot.CancelPendingMove();
+        answer.SetResult((null, null));
+        await bot.MoveInProgress;
+        Assert.Null(window.Result);
+        Assert.DoesNotContain(window.Calls, c => c.StartsWith("play", StringComparison.Ordinal));
+    }
+
     // Positions from the start; the user plays White against the bot (Black) unless stated.
     private const string W1 = "8/8/8/8/8/8/8/8 w - - 0 1", B1 = "8/8/8/8/8/8/8/8 b - - 0 1";
 

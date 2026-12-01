@@ -960,7 +960,10 @@ namespace ChessDroid.Services
         /// </summary>
         public async Task<(string? move, string? eval)> GetMoveForMatchAsync(string fen, string goCommand, int timeoutMs, CancellationToken ct)
         {
-            if (!IsEngineAlive() || State != EngineState.Ready)
+            // A search still winding down (Analyzing: e.g. a cancelled request stopping and
+            // draining) is waited for on the semaphore below, not answered with "no move":
+            // a bot game asking again right after a take back read that as stalemate.
+            if (!IsEngineAlive() || State == EngineState.Error)
             {
                 LogM($"GetMoveForMatchAsync: early exit — alive={IsEngineAlive()} state={State}");
                 return (null, null);

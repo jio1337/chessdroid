@@ -165,4 +165,23 @@ public class BotGameFormTests
         Assert.Equal(1, d.MoveCount);
         Assert.Equal(fen, d.Fen);
     });
+
+    // Taking back mid-think and moving again at once: the engine was still stopping the
+    // cancelled search, answered "no move", and the game was scored a stalemate and ended.
+    [EngineFact]
+    public void RapidTakeBacksWhileTheBotThinksKeepTheGameGoing() => FormTestHost.Run(async d =>
+    {
+        await d.StartBotAsync(new BotSettings { EloTarget = 2500, BotPlaysWhite = false });
+        foreach (var move in FirstMoves)
+        {
+            d.UserMove(move);
+            await FormDriver.WaitUntil(() => d.Status == "Bot thinking...", "the bot to start thinking");
+            d.Click("Take Back");
+            Assert.True(d.BotActive, "the game ended: " + d.Status);
+            Assert.Equal(0, d.MoveCount);
+        }
+        d.UserMove("e2e4");
+        await FormDriver.WaitUntil(() => d.MoveCount == 2 || !d.BotActive, "the bot's reply", seconds: 30);
+        Assert.True(d.BotActive, "the game ended: " + d.Status);
+    });
 }

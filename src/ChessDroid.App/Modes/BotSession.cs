@@ -184,12 +184,13 @@ namespace ChessDroid.Modes
                 int moveTimeMs = Settings.GetMoveTimeMs();
                 var (bestMove, eval) = await _engine.GetMoveAsync(fen, $"go movetime {moveTimeMs}", moveTimeMs + 5000, token);
 
-                if (_engine == null) return;   // stopped while the engine was thinking
+                if (_engine == null || token.IsCancellationRequested) return;   // stopped or taken back meanwhile
                 if (string.IsNullOrEmpty(bestMove))
                 {
-                    // A timed-out or crashed engine also returns no move, but that is not
-                    // "no legal move": a hung bot must not score a mate it never reached.
-                    if (_engine.IsBroken)
+                    // "No move" is a result only when the bot really has none. A timed-out,
+                    // crashed or busy engine also answers with no move, and must not score a
+                    // mate or stalemate the game never reached.
+                    if (_engine.IsBroken || HasAnyLegalMove(fen))
                         End(fen, "Bot error — engine timed out or crashed");
                     else
                         End(fen);
