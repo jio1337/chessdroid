@@ -19,4 +19,45 @@ public class ThemeFormTests
         Assert.Equal(d.MatchDepthBox.BackColor.ToArgb(), d.MatchGamesBox.BackColor.ToArgb());
         Assert.Equal(d.MatchDepthBox.ForeColor.ToArgb(), d.MatchGamesBox.ForeColor.ToArgb());
     });
+
+    // The Training drill's description box was never themed: light grey with black text in
+    // dark themes.
+    [Fact]
+    public void TheDrillDescriptionReadsAsPartOfTheTrainingPanel() => FormTestHost.Run(d =>
+    {
+        var box = d.ShowDrillDescription("A drill's description.");
+        d.SetTheme("Dark");
+        var dark = ThemeService.GetColorScheme("Dark");
+        Assert.Equal(dark.FormBackColor.ToArgb(), box.BackColor.ToArgb());
+        Assert.Equal(dark.TextColor.ToArgb(), box.ForeColor.ToArgb());
+    });
+
+    private static HashSet<int> SchemeColors(string theme)
+        => typeof(ColorScheme).GetProperties()
+            .Where(p => p.PropertyType == typeof(Color))
+            .Select(p => ((Color)p.GetValue(ThemeService.GetColorScheme(theme))!).ToArgb())
+            .ToHashSet();
+
+    // A control the theme pass misses keeps the previous theme's colours after a switch.
+    [Theory]
+    [InlineData("Light", "Dark")]
+    [InlineData("Dark", "Light")]
+    [InlineData("Light", "Nord")]
+    public void SwitchingThemeLeavesNoControlInThePreviousTheme(string from, string to) => FormTestHost.Run(d =>
+    {
+        d.ShowDrillDescription("A drill's description.");
+        d.SetTheme(from);
+        d.SetTheme(to);
+        var stale = SchemeColors(from);
+        stale.ExceptWith(SchemeColors(to));
+        stale.Remove(Color.White.ToArgb());   // fixed text on the Start/Stop buttons
+        var left = d.AllControls()
+            .Where(c => c is Label or ButtonBase or ListControl or UpDownBase or TextBoxBase or GroupBox or Panel)
+            .Where(c => Theming.RoleOf(c) != ThemeRole.Untouched)   // fixed colours (the Chess960 badge)
+            .Where(c => stale.Contains(c.BackColor.ToArgb())
+                        || (c is not Panel && stale.Contains(c.ForeColor.ToArgb())))   // a panel shows no text
+            .Select(c => $"{c.GetType().Name} '{c.Name}' '{c.Text}'")
+            .ToList();
+        Assert.Empty(left);
+    });
 }

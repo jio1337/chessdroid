@@ -23,7 +23,8 @@ namespace ChessDroid.Views
         StopButton,
         /// <summary>
         /// A panel laid over the form background whose content shows that background through:
-        /// labels and inner panels transparent, inputs on the button colour (the Training panel).
+        /// labels and inner panels transparent, text boxes on the form colour, inputs on the
+        /// button colour (the Training panel).
         /// </summary>
         OverlayPanel,
     }
@@ -86,7 +87,8 @@ namespace ChessDroid.Views
                     Paint(c, overlay ? s.ButtonBackColor : s.PanelColor, s.TextColor);
                     break;
                 case TextBoxBase or ListBox:
-                    if (!overlay) Paint(c, s.PanelColor, s.TextColor);
+                    // On an overlay, text reads as part of the panel (text boxes can't be transparent).
+                    Paint(c, overlay ? s.FormBackColor : s.PanelColor, s.TextColor);
                     break;
                 case GroupBox:
                     Paint(c, s.GroupBoxBackColor, s.TextColor);

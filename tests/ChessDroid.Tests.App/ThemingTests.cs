@@ -91,7 +91,8 @@ public class ThemingTests
         var button = new Button();
         var combo = new ComboBox();
         var number = new NumericUpDown();
-        inner.Controls.AddRange(new Control[] { radio, combo });
+        var text = new RichTextBox();
+        inner.Controls.AddRange(new Control[] { radio, combo, text });
         overlay.Controls.AddRange(new Control[] { inner, label, button, number });
         form.Controls.Add(overlay);
         Theming.SetRole(overlay, ThemeRole.OverlayPanel);
@@ -106,6 +107,7 @@ public class ThemingTests
         AssertColors(button, S.ButtonBackColor, S.ButtonForeColor);
         AssertColors(combo, S.ButtonBackColor, S.TextColor);
         AssertColors(number, S.ButtonBackColor, S.TextColor);
+        AssertColors(text, S.FormBackColor, S.TextColor);   // reads as part of the panel
     }
 
     [Fact]
