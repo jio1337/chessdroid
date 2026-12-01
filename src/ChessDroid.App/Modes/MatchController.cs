@@ -70,7 +70,6 @@ namespace ChessDroid.Modes
         private readonly IMatchHost _host;
         private readonly System.Windows.Forms.Timer _clockTimer = new() { Interval = 100 };
         private readonly RepetitionTracker _watchRepetitions = new();
-        private readonly Random _random = new();
         private EngineMatchService? _service;
         private MatchSetup? _setup;
         private double? _previousEval;
@@ -295,8 +294,7 @@ namespace ChessDroid.Modes
             // Chosen opening: its moves go into the move tree from move 1.
             if (chooseMode) return _host.PlayOpeningIntoTree(_setup!.Opening!.Moves);
 
-            // Random: two plies, each a book move picked by weight. (It used to take the
-            // book's top move both times, so every game opened 1.e4 c5.)
+            // Random: two Polyglot plies.
             const int BookPlies = 2;
             var board = ChessBoard.FromFEN(startFen);
             string castling = "KQkq";
@@ -305,7 +303,7 @@ namespace ChessDroid.Modes
             string fen = startFen;
             for (int i = 0; i < BookPlies; i++)
             {
-                var move = _host.OpeningBook!.GetWeightedRandomBookMove(fen, _random);
+                var move = _host.OpeningBook!.GetBestBookMove(fen);
                 if (move == null) break;
                 ChessRulesService.ApplyUciMove(board, move.UciMove, ref castling, ref ep);
                 whiteToMove = !whiteToMove;
