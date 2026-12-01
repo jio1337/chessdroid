@@ -184,4 +184,22 @@ public class BotGameFormTests
         await FormDriver.WaitUntil(() => d.MoveCount == 2 || !d.BotActive, "the bot's reply", seconds: 30);
         Assert.True(d.BotActive, "the game ended: " + d.Status);
     });
+
+    // Playing a move and taking it back at once, again and again: the positions taken back
+    // stayed counted, and on the third time the game ended as a threefold repetition.
+    [EngineFact]
+    public void AMoveTakenBackAgainAndAgainIsNotARepetition() => FormTestHost.Run(async d =>
+    {
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false });
+        for (int i = 0; i < 5; i++)
+        {
+            d.UserMove("e2e4");
+            await Task.Delay(i * 100);           // before and while the bot thinks
+            d.Click("Take Back");
+            Assert.True(d.BotActive, "the game ended: " + d.Status);
+        }
+        d.UserMove("e2e4");
+        await FormDriver.WaitUntil(() => d.MoveCount == 2 || !d.BotActive, "the bot's reply", seconds: 30);
+        Assert.True(d.BotActive, "the game ended: " + d.Status);
+    });
 }

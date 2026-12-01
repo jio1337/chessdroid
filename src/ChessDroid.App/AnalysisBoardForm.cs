@@ -1457,9 +1457,7 @@ namespace ChessDroid
                 if (movesToTakeBack == 0) { lblStatus.Text = "No move of yours to take back"; return; }
             }
 
-            // Abandon the bot's move in progress; its later moves still play.
-            _bot?.CancelPendingMove();
-
+            var takenBack = new List<string>();
             for (int i = 0; i < movesToTakeBack; i++)
             {
                 if (moveTree.CurrentNode != moveTree.Root)
@@ -1467,11 +1465,15 @@ namespace ChessDroid
                     var parent = moveTree.CurrentNode.Parent;
                     if (parent != null)
                     {
+                        takenBack.Add(moveTree.CurrentNode.FEN);
                         parent.Children.Remove(moveTree.CurrentNode);
                         moveTree.CurrentNode = parent;
                     }
                 }
             }
+            // Abandon the bot's move in progress (its later moves still play), and uncount
+            // the positions taken back for threefold repetition.
+            _bot?.TookBack(takenBack);
 
             // Load the position we landed on
             boardControl.LoadFEN(moveTree.CurrentNode.FEN);

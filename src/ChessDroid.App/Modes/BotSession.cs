@@ -140,7 +140,18 @@ namespace ChessDroid.Modes
             return 0;
         }
 
-        /// <summary>Abandons the bot's move in progress (take back); later moves still play.</summary>
+        /// <summary>
+        /// Take back: abandons the bot's move in progress (later moves still play) and uncounts
+        /// the positions taken back, which no longer happened in the game. (They used to stay
+        /// counted: playing a move and taking it back three times was a threefold repetition.)
+        /// </summary>
+        public void TookBack(IEnumerable<string> fensTakenBack)
+        {
+            CancelPendingMove();
+            foreach (var fen in fensTakenBack) _repetitions.Forget(fen);
+        }
+
+        /// <summary>Abandons the bot's move in progress; later moves still play.</summary>
         public void CancelPendingMove()
         {
             _moveCts.Cancel();

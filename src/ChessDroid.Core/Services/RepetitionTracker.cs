@@ -28,6 +28,17 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
+        /// Uncounts a position whose move was taken back (it never happened in the game).
+        /// </summary>
+        public void Forget(string fen)
+        {
+            string key = Key(fen);
+            if (!_counts.TryGetValue(key, out int count)) return;
+            if (count <= 1) _counts.Remove(key);
+            else _counts[key] = count - 1;
+        }
+
+        /// <summary>
         /// Position identity under the repetition rule: placement, side to move, castling rights
         /// and the en passant square — the latter only when an en passant capture is actually
         /// legal (FIDE 9.2.3). Every double pawn push writes an en passant square into the FEN,

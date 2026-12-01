@@ -260,4 +260,19 @@ public class BotSessionTests
     [InlineData(BlackStalemated, false)]
     public void HasAnyLegalMoveTellsPlayablePositionsFromFinishedOnes(string fen, bool expected)
         => Assert.Equal(expected, BotSession.HasAnyLegalMove(fen));
+
+    // Positions taken back used to stay counted: a move played and taken back three times
+    // was a threefold repetition, and the game ended as a draw.
+    [Fact]
+    public void PositionsTakenBackDoNotCountTowardsRepetition()
+    {
+        var (bot, window, engine) = NewGame(botPlaysWhite: false);
+        engine.Answer = Engine.ThinkForever;
+        for (int i = 0; i < 5; i++)
+        {
+            bot.UserMoved(AfterE4);
+            bot.TookBack(new[] { AfterE4 });
+        }
+        Assert.Null(window.Result);
+    }
 }

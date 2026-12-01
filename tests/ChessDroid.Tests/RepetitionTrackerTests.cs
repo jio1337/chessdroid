@@ -53,4 +53,17 @@ public class RepetitionTrackerTests
         Assert.NotEqual(RepetitionTracker.Key(Start), RepetitionTracker.Key(Start.Replace(" w ", " b ")));
         Assert.NotEqual(RepetitionTracker.Key(Start), RepetitionTracker.Key(Start.Replace("KQkq", "Kkq")));
     }
+
+    [Fact]
+    public void AForgottenPositionNoLongerCounts()
+    {
+        var t = new RepetitionTracker();
+        t.Reset(Start);
+        t.Record(AfterE4);
+        t.Forget(AfterE4);                       // 1.e4 taken back
+        t.Forget(AfterE4);                       // and again: never below zero
+        Assert.Equal(1, t.Record(AfterE4));
+        t.Forget(Start);
+        Assert.Equal(1, t.Record(Start));        // the start was counted once; now forgotten
+    }
 }
