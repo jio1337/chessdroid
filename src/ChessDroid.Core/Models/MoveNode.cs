@@ -179,10 +179,24 @@ namespace ChessDroid.Models
             Root = new MoveNode
             {
                 FEN = initialFEN,
-                HalfMove = -1, // Root is before first move
+                HalfMove = RootHalfMove(initialFEN), // Root is before first move
                 VariationDepth = 0
             };
             CurrentNode = Root;
+        }
+
+        /// <summary>
+        /// The root's half-move from the FEN's side to move and move number, so the first move
+        /// gets its real colour and number ("3... Nf6" from a black-to-move FEN at move 3). It was
+        /// always -1 ("before White's move 1"): every game from a FEN was numbered from 1, and a
+        /// black-to-move start had all colours swapped (1. Nf6 | Nc3, review counts per side).
+        /// </summary>
+        internal static int RootHalfMove(string fen)
+        {
+            var parts = (fen ?? "").Trim().Split(' ');
+            bool blackToMove = parts.Length > 1 && parts[1] == "b";
+            int fullMove = parts.Length > 5 && int.TryParse(parts[5], out int n) && n > 0 ? n : 1;
+            return 2 * (fullMove - 1) + (blackToMove ? 1 : 0) - 1;
         }
 
         /// <summary>
@@ -335,7 +349,7 @@ namespace ChessDroid.Models
             Root = new MoveNode
             {
                 FEN = initialFEN,
-                HalfMove = -1,
+                HalfMove = RootHalfMove(initialFEN),
                 VariationDepth = 0
             };
             CurrentNode = Root;

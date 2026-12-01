@@ -21,6 +21,10 @@ namespace ChessDroid.Tests
         private static readonly string[] FiveSkipped = { "Zz9", "Qx9", "Ka9", "Kb9", "Kc9" };
         private static readonly string[] Castles960 = { "b1a1", "b8a8" };
 
+        private const string BlackToMove =
+            "[FEN \"r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 3 3\"]\n[SetUp \"1\"]\n\n" +
+            "3... Nf6 4. Nc3 (4. d3 Bc5) 4... Bb4 *";
+
         private static string Sans(IEnumerable<MoveNode> nodes) => string.Join(" ", nodes.Select(n => n.SanMove));
 
         [Fact]
@@ -127,6 +131,32 @@ namespace ChessDroid.Tests
             Assert.Equal(Castles960, game.Tree.GetMainLine().Select(n => n.UciMove));
             Assert.StartsWith("2kr", game.Tree.GetMainLine()[^1].FEN);
         }
+
+        // Games from a FEN used to be numbered from 1, and a black-to-move start had every
+        // colour swapped ("1. Nf6 Nc3" for 3... Nf6 4. Nc3).
+        [Fact]
+        public void AGameFromAFenKeepsItsMoveNumbersAndColours()
+        {
+            var game = PgnReader.Read(BlackToMove);
+            var line = game.Tree.GetMainLine();
+            Assert.False(line[0].IsWhiteMove);
+            Assert.Equal((3, "Nf6"), (line[0].MoveNumber, line[0].SanMove));
+            Assert.True(line[1].IsWhiteMove);
+            Assert.Equal((4, "Nc3"), (line[1].MoveNumber, line[1].SanMove));
+            Assert.Equal("3... Nf6 4. Nc3 ( 4. d3 Bc5 ) 4... Bb4",
+                PgnWriter.MoveText(game.Tree.Root, (_, m) => m));
+        }
+
+        [Fact]
+        public void AWhiteToMoveFenKeepsItsMoveNumber()
+        {
+            var game = PgnReader.Read("[FEN \"r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3\"]\n\n3. Bb5 a6 *");
+            Assert.Equal("3. Bb5 a6", PgnWriter.MoveText(game.Tree.Root, (_, m) => m));
+        }
+
+        [Fact]
+        public void AFenWithoutMoveCountersStartsAtMoveOne()
+            => Assert.Equal(0, new MoveTree("8/8/8/8/8/8/8/K6k b").Root.HalfMove);
 
         // ── Writer ───────────────────────────────────────────────────────────
 

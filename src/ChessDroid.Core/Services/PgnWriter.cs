@@ -47,7 +47,8 @@ namespace ChessDroid.Services
         {
             var sb = new StringBuilder();
             int lineLength = 0;
-            AppendSubtree(root, sb, ref lineLength, showMoveNum: false, token);
+            // A game that starts with Black to move opens with its number: "3... Nf6".
+            AppendSubtree(root, sb, ref lineLength, showMoveNum: true, token);
             return sb.ToString();
         }
 
