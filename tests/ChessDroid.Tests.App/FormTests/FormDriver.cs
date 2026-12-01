@@ -152,6 +152,42 @@ internal sealed class FormDriver
         return (Control)panel.GetType().GetField("_lblDrillDesc", Flags)!.GetValue(panel)!;
     }
 
+    // ── Engine matches ───────────────────────────────────────────────────
+    /// <summary>Fills in the Engine Match panel (open it first with the Match button).</summary>
+    public void SetUpMatch(string whiteEngine, string blackEngine, int depth, int games = 1,
+        bool adjudicate = true, bool chess960 = false, string chess960Position = "",
+        bool useBook = false, bool fromPosition = false)
+    {
+        var files = Get<string[]>("_matchEngineFiles");
+        Get<ComboBox>("cmbWhiteEngine").SelectedIndex = Array.IndexOf(files, whiteEngine);
+        Get<ComboBox>("cmbBlackEngine").SelectedIndex = Array.IndexOf(files, blackEngine);
+        Get<ComboBox>("cmbTimeControlType").SelectedIndex = 0;   // fixed depth
+        Get<NumericUpDown>("numDepth").Value = depth;
+        Get<NumericUpDown>("numGames").Value = games;
+        Get<CheckBox>("chkAdjudicate").Checked = adjudicate;
+        Get<ComboBox>("cmbMatchVariant").SelectedIndex = chess960 ? 1 : 0;
+        Get<TextBox>("txtMatch960Pos").Text = chess960Position;
+        Get<CheckBox>("chkUseBook").Checked = useBook;
+        Get<CheckBox>("chkFromPosition").Checked = fromPosition;
+    }
+
+    public void StartMatch() => Get<Button>("btnStartMatch").PerformClick();
+    public void StopMatch() => Get<Button>("btnStopMatch").PerformClick();
+    /// <summary>A match is on (the panel shows Stop instead of Start).</summary>
+    public bool MatchOn => Get<Button>("btnStopMatch").Visible;
+    public bool MatchPanelVisible => Get<Control>("grpEngineMatch").Visible;
+    public string SeriesScore => Get<Label>("lblSeriesScore").Text;
+    public string AnalysisText => Get<RichTextBox>("analysisOutput").Text;
+    public Color WhiteClockBack => Get<Label>("lblWhiteClock").BackColor;
+    public Color BlackClockBack => Get<Label>("lblBlackClock").BackColor;
+
+    /// <summary>Waits for the match (or series) to start and then to finish.</summary>
+    public async Task WaitForMatchEndAsync(int seconds = 240)
+    {
+        await WaitUntil(() => MatchOn, "the match to start", 30);
+        await WaitUntil(() => !MatchOn, "the match to end", seconds);
+    }
+
     // ── Bot games ────────────────────────────────────────────────────────
     /// <summary>
     /// Starts a bot game against Stockfish 18 as the Play vs Bot dialog's OK does, from the

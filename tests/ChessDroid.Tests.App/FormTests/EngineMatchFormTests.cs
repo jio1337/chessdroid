@@ -1,0 +1,97 @@
+using ChessDroid.Services;
+
+namespace ChessDroid.Tests.App.FormTests;
+
+/// <summary>
+/// Engine matches in the real main window, Stockfish 18 against Stockfish 8 at a fixed
+/// depth (deterministic, so the games are the same every run). Skipped where the engines
+/// are absent (CI). Written before the match code was moved out of the form.
+/// </summary>
+[Collection("Form")]
+public class EngineMatchFormTests
+{
+    private const string Sf18 = "stockfish18.exe", Sf8 = "stockfish8.exe";
+
+    private static FormDriver OpenPanel(FormDriver d)
+    {
+        d.Config.ShowAnimations = false;
+        d.Click("Match");
+        return d;
+    }
+
+    [EngineFact]
+    public void ASeriesSwapsColoursEachGameAndKeepsTheScore() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 3, games: 2);
+        d.StartMatch();
+        Assert.False(d.Enabled("New Game"));
+        await d.WaitForMatchEndAsync();
+
+        Assert.StartsWith("Engine Match: stockfish18 vs stockfish8\nSeries: 2 games\nTime Control: Depth 3\n", d.AnalysisText, StringComparison.Ordinal);
+        Assert.Contains("— Game 2/2: stockfish8 (W) vs stockfish18 (B) —", d.AnalysisText, StringComparison.Ordinal);
+        Assert.Matches(@"^\(2/2\)  [0-2]([.,]5)? – [0-2]([.,]5)?$", d.SeriesScore);   // decimal point per locale
+        Assert.Contains("[White \"stockfish8\"]", d.ExportPgn(), StringComparison.Ordinal);   // the last game
+        Assert.True(d.Enabled("New Game"));
+    });
+
+    // Games 2+ of a series ran with the match marked as not running: the clocks lost their
+    // highlight, and the Match button hid the panel mid-match instead of refusing.
+    [EngineFact]
+    public void TheSecondGameOfASeriesIsStillARunningMatch() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 8, games: 2);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.SeriesScore.StartsWith("(1/2)", StringComparison.Ordinal), "game 1 to end", 120);
+        await FormDriver.WaitUntil(() => d.MoveCount >= 2, "game 2 to get going", 60);
+
+        var scheme = ThemeService.GetColorScheme(d.Config.Theme);
+        Assert.Contains(scheme.ClockActiveBackColor.ToArgb(), new[] { d.WhiteClockBack.ToArgb(), d.BlackClockBack.ToArgb() });
+        d.Click("Match");
+        Assert.Equal("Stop the match first", d.Status);
+        Assert.True(d.MatchPanelVisible);
+        d.StopMatch();
+        await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+    });
+
+    [EngineFact]
+    public void StoppingAGameEndsTheMatchAsStoppedByTheUser() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 8, games: 2, adjudicate: false);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.MoveCount >= 6, "a few moves", 60);
+        d.StopMatch();
+        await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+        Assert.Matches(@"^\* \(stopped by user\) after \d+ moves$", d.Status);
+        Assert.Equal("", d.SeriesScore);                       // a stopped game isn't scored
+        Assert.True(d.Enabled("New Game"));
+    });
+
+    [EngineFact]
+    public void AChess960MatchPlaysTheChosenPosition() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf8, Sf18, depth: 3, chess960: true, chess960Position: "100");
+        d.StartMatch();
+        await d.WaitForMatchEndAsync();
+        Assert.Contains("Chess960 position 100\n", d.AnalysisText, StringComparison.Ordinal);
+        Assert.True(d.Is960 && d.BadgeVisible);
+        Assert.Contains($"[FEN \"{Chess960Service.GetStartFen(100)}\"]", d.ExportPgn(), StringComparison.Ordinal);
+    });
+
+    [EngineFact]
+    public void BrowsingDuringAMatchKeepsTheBoardAndReturningShowsTheLog() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 8, games: 1, adjudicate: false);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.MoveCount >= 6, "six moves", 60);
+        d.Click("Previous"); d.Click("Previous");
+        string browsed = d.Fen;
+        int seen = d.MoveCount;
+        await FormDriver.WaitUntil(() => d.MoveCount >= seen + 2, "more moves", 60);
+        Assert.Equal(browsed, d.Fen);                          // the board stays where the viewer is
+
+        d.Key(Keys.End);                                       // back to the live game
+        Assert.StartsWith("Engine Match:", d.AnalysisText, StringComparison.Ordinal);
+        d.StopMatch();
+        await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+    });
+}

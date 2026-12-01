@@ -732,6 +732,12 @@ namespace ChessDroid
 
         private async Task StartNextSeriesGameAsync()
         {
+            // The game that just ended cleared this; the series goes on. (It stayed false for
+            // games 2+: clocks lost their highlight and "Stop the match first" guards let
+            // actions through, e.g. the Match button hid the panel mid-match.)
+            matchRunning = true;
+            ApplyModeGating();
+
             // Swap colors for odd-numbered games
             bool eng1IsWhite = _seriesPlayed % 2 == 0;
             string whiteFile = eng1IsWhite ? _seriesEng1File : _seriesEng2File;
