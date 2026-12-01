@@ -1,0 +1,160 @@
+using ChessDroid.Models;
+using ChessDroid.Services;
+using Xunit;
+
+namespace ChessDroid.Tests
+{
+    /// <summary>
+    /// PGN reading and writing, moved from AnalysisBoardForm into Core (PgnReader, PgnWriter,
+    /// PgnText). Verified identical to the old form code on all 270 repo games plus edge cases
+    /// before these tests were written; they pin that behaviour.
+    /// </summary>
+    public class PgnReaderWriterTests
+    {
+        private const string Gambit =
+            "[Event \"Test\"]\n[White \"Anderssen\"]\n[Black \"Kieseritzky\"]\n[Result \"1-0\"]\n\n" +
+            "1. e4 e5 2. f4 exf4 (2... d5 3. exd5 (3. Nc3) 3... Qxd5) 3. Bc4 Qh4+ 4. Kf1 1-0\n";
+
+        private static readonly string[] ExfAndD5 = { "exf4", "d5" };
+        private static readonly string[] DxdAndNc3 = { "exd5", "Nc3" };
+        private static readonly string[] QxdOnly = { "Qxd5" };
+        private static readonly string[] FiveSkipped = { "Zz9", "Qx9", "Ka9", "Kb9", "Kc9" };
+        private static readonly string[] Castles960 = { "b1a1", "b8a8" };
+
+        private static string Sans(IEnumerable<MoveNode> nodes) => string.Join(" ", nodes.Select(n => n.SanMove));
+
+        [Fact]
+        public void ReadsHeadersMainLineAndNestedVariations()
+        {
+            var game = PgnReader.Read(Gambit);
+            Assert.Equal("Anderssen", game.Headers["White"]);
+            Assert.Equal("1-0", game.Headers["Result"]);
+            Assert.Equal(GameSession.StartingFen, game.StartFen);
+            Assert.False(game.Chess960);
+            Assert.Equal("e4 e5 f4 exf4 Bc4 Qh4+ Kf1", Sans(game.Tree.GetMainLine()));
+
+            var afterF4 = game.Tree.GetMainLine()[2];
+            Assert.Equal(ExfAndD5, afterF4.Children.Select(c => c.SanMove));
+            var d5 = afterF4.Children[1];
+            Assert.Equal(DxdAndNc3, d5.Children.Select(c => c.SanMove));     // (3. Nc3) replaces 3. exd5
+            Assert.Equal(QxdOnly, d5.Children[0].Children.Select(c => c.SanMove));
+            Assert.Equal(0, game.SkippedMoves);
+        }
+
+        [Fact]
+        public void NagsAndCommentsAttachToTheMoveBeforeThem()
+        {
+            var game = PgnReader.Read("1. e4 $1 { first } { [+0.35] Best } e5 $2 2. Nf3 *");
+            Assert.Equal(("e4", "$1", "[+0.35] Best"), (game.Annotations[0].Node.SanMove, game.Annotations[0].Nag, game.Annotations[0].Comment));
+            Assert.Equal(("e5", "$2", ""), (game.Annotations[1].Node.SanMove, game.Annotations[1].Nag, game.Annotations[1].Comment));
+            Assert.Equal(("Nf3", "", ""), (game.Annotations[2].Node.SanMove, game.Annotations[2].Nag, game.Annotations[2].Comment));
+            Assert.True(game.HasAnnotations);
+        }
+
+        [Fact]
+        public void CachedAnalysisCommentsAreKeptApartFromAnnotations()
+        {
+            var game = PgnReader.Read("1. e4 { [%cda d=12;b=e2e4] } { [+0.30] Good } e5 *");
+            Assert.Single(game.CachedAnalysisComments);
+            Assert.Equal("e4", game.CachedAnalysisComments[0].Node.SanMove);
+            Assert.Equal("[+0.30] Good", game.Annotations[0].Comment);
+        }
+
+        [Fact]
+        public void ACommentRightAfterAVariationStartIsIgnored()
+        {
+            var game = PgnReader.Read("1. d4 ({ odd } 1. e4 e5) 1... d5 *");
+            Assert.All(game.Annotations, a => Assert.Equal("", a.Comment));
+            Assert.Equal("d4 d5", Sans(game.Tree.GetMainLine()));
+        }
+
+        [Fact]
+        public void UnreadableMovesAreSkippedAndCounted()
+        {
+            var game = PgnReader.Read("1. e4 e5 2. Zz9 Qx9 Ka9 Kb9 Kc9 Kd9 2. Nf3 *");
+            Assert.Equal(6, game.SkippedMoves);
+            Assert.Equal(FiveSkipped, game.SkippedSamples);
+            Assert.Equal("e4 e5 Nf3", Sans(game.Tree.GetMainLine()));
+        }
+
+        [Fact]
+        public void OddButCommonTokensAreRead()
+        {
+            // Move numbers stuck to moves ("1.e4", "3...a6"), the result inside the text.
+            var game = PgnReader.Read("1.e4 e5 2.Nf3 Nc6 3.Bb5 3...a6 1/2-1/2");
+            Assert.Equal("e4 e5 Nf3 Nc6 Bb5 a6", Sans(game.Tree.GetMainLine()));
+        }
+
+        [Fact]
+        public void CheckMarksComeFromThePosition()
+        {
+            // Old records write mate as "+"; some leave checks unmarked.
+            var game = PgnReader.Read("1. f3 e5 2. g4 Qh4+ *");
+            Assert.Equal("Qh4#", game.Tree.GetMainLine()[^1].SanMove);
+        }
+
+        [Theory]
+        [InlineData("[Variant \"Chess960\"]\n[FEN \"rbnkbrnq/pppppppp/8/8/8/8/PPPPPPPP/RBNKBRNQ w AFaf - 0 1\"]\n\n1. d3 *")]
+        [InlineData("[Variant \"Fischerandom\"]\n[FEN \"rbnkbrnq/pppppppp/8/8/8/8/PPPPPPPP/RBNKBRNQ w AFaf - 0 1\"]\n\n1. d3 *")]
+        [InlineData("[FEN \"rk2r1bq/ppp1pppp/3p4/8/8/3P4/PPP1PPPP/RK2R1BQ w KQkq - 0 1\"]\n\n1. O-O-O *")]
+        public void Chess960IsRecognisedFromTheVariantOrTheFen(string pgn)
+        {
+            var game = PgnReader.Read(pgn);
+            Assert.True(game.Chess960);
+            Assert.Equal(0, game.SkippedMoves);
+        }
+
+        [Fact]
+        public void Chess960CastlingIsReadKingTakesRook()
+        {
+            var game = PgnReader.Read("[FEN \"rk2r1bq/ppp1pppp/3p4/8/8/3P4/PPP1PPPP/RK2R1BQ w KQkq - 0 1\"]\n\n1. O-O-O O-O-O *");
+            Assert.Equal(Castles960, game.Tree.GetMainLine().Select(n => n.UciMove));
+            Assert.StartsWith("2kr", game.Tree.GetMainLine()[^1].FEN);
+        }
+
+        // ── Writer ───────────────────────────────────────────────────────────
+
+        [Fact]
+        public void MoveTextWritesVariationsWithMoveNumbers()
+        {
+            var game = PgnReader.Read("1. e4 e5 2. f4 exf4 (2... d5 3. exd5 Qxd5) 3. Bc4 (3. Nf3) 3... Qh4+ 4. Kf1 *");
+            Assert.Equal("1. e4 e5 2. f4 exf4 ( 2... d5 3. exd5 Qxd5 ) 3. Bc4 ( 3. Nf3 ) 3... Qh4+ 4. Kf1",
+                PgnWriter.MoveText(game.Tree.Root, (_, move) => move));
+        }
+
+        [Fact]
+        public void TheTokenCallbackAddsAnnotations()
+        {
+            var game = PgnReader.Read("1. e4 e5 *");
+            Assert.Equal("1. e4 $1 e5", PgnWriter.MoveText(game.Tree.Root, (n, move) => n.SanMove == "e4" ? move + " $1" : move));
+        }
+
+        [Fact]
+        public void LongMoveTextWrapsAt80Columns()
+        {
+            var game = PgnReader.Read(
+                "1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O 9. h3 Nb8 10. d4 Nbd7 *");
+            var lines = PgnWriter.MoveText(game.Tree.Root, (_, m) => m).Replace("\r\n", "\n").Split('\n');
+            Assert.True(lines.Length > 1);
+            Assert.All(lines, l => Assert.True(l.Length <= 80, l));
+        }
+
+        [Fact]
+        public void WrittenMoveTextReadsBackToTheSameTree()
+        {
+            var first = PgnReader.Read(Gambit);
+            var again = PgnReader.Read(PgnWriter.MoveText(first.Tree.Root, (_, m) => m) + " 1-0");
+            static IEnumerable<string> All(MoveNode n) => n.Children.SelectMany(c => new[] { c.UciMove + ":" + c.SanMove }.Concat(All(c)));
+            Assert.Equal(All(first.Tree.Root), All(again.Tree.Root));
+        }
+
+        [Fact]
+        public void PgnTextHelpersMapSymbolsAndNags()
+        {
+            Assert.Equal("$3", PgnText.GetNagForSymbol("!!"));
+            Assert.Equal("?!", PgnText.GetSymbolForNag("$6"));
+            Assert.Equal("Nf3", PgnText.StripAnnotationSymbols("Nf3!?"));
+            Assert.Equal("??", PgnText.GetInlineSymbol("Qxh7??"));
+        }
+    }
+}

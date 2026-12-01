@@ -254,35 +254,6 @@ namespace ChessDroid
             dialog.ShowDialog(this);
         }
 
-        /// <summary>
-        /// The Seven Tag Roster plus WhiteElo/BlackElo for an exported game. Event/Site/Date/Round
-        /// and the Elos come from <paramref name="imported"/> (the loaded PGN's headers) when
-        /// present, else chessdroid's defaults; <paramref name="whiteElo"/>/<paramref name="blackElo"/>
-        /// (an engine match's profiles) win when set. <paramref name="result"/> comes from
-        /// <see cref="CurrentGameResult"/> (checkmate/stalemate on the board, or the imported
-        /// result while the moves still end where the imported game did; else "*").
-        /// </summary>
-        internal static IEnumerable<string> PgnHeaderLines(IReadOnlyDictionary<string, string> imported,
-            string white, string black, int whiteElo, int blackElo, DateTime now, string result = "*")
-        {
-            string Get(string key, string fallback)
-                => imported.TryGetValue(key, out var v) && !string.IsNullOrWhiteSpace(v) ? v : fallback;
-            static string? Elo(int fromMatch, string? fromPgn)
-                => fromMatch > 0 ? fromMatch.ToString(CultureInfo.InvariantCulture)
-                 : int.TryParse(fromPgn, NumberStyles.Integer, CultureInfo.InvariantCulture, out int e) && e > 0
-                    ? e.ToString(CultureInfo.InvariantCulture) : null;
-
-            yield return $"[Event \"{Get("Event", "Chess Analysis")}\"]";
-            yield return $"[Site \"{Get("Site", "chessdroid")}\"]";
-            yield return $"[Date \"{Get("Date", now.ToString("yyyy.MM.dd", CultureInfo.InvariantCulture))}\"]";
-            yield return $"[Round \"{Get("Round", "?")}\"]";
-            yield return $"[White \"{white}\"]";
-            yield return $"[Black \"{black}\"]";
-            yield return $"[Result \"{result}\"]";
-            if (Elo(whiteElo, imported.GetValueOrDefault("WhiteElo")) is { } we) yield return $"[WhiteElo \"{we}\"]";
-            if (Elo(blackElo, imported.GetValueOrDefault("BlackElo")) is { } be) yield return $"[BlackElo \"{be}\"]";
-        }
-
         /// <summary>The main line's last position (the start position if there are no moves).</summary>
         private string MainLineFinalFen()
         {
@@ -308,7 +279,7 @@ namespace ChessDroid
             // date and ratings).
             bool fromMatch = !string.IsNullOrEmpty(_matchWhiteName) || !string.IsNullOrEmpty(_matchBlackName);
             string result = CurrentGameResult();
-            foreach (string header in PgnHeaderLines(fromMatch ? new Dictionary<string, string>() : _pgnHeaders,
+            foreach (string header in PgnWriter.HeaderLines(fromMatch ? new Dictionary<string, string>() : _pgnHeaders,
                          white, black, fromMatch ? _matchWhiteElo : 0, fromMatch ? _matchBlackElo : 0, DateTime.Now, result))
                 sb.AppendLine(header);
             if (_classificationLookup != null)
@@ -332,10 +303,7 @@ namespace ChessDroid
             // Generate move text with annotations and variations
             if (moveTree.Root.Children.Count > 0)
             {
-                var moveText = new System.Text.StringBuilder();
-                int lineLength = 0;
-                AppendPgnSubtree(moveTree.Root, moveText, ref lineLength, showMoveNum: false);
-                sb.Append(moveText);
+                sb.Append(PgnWriter.MoveText(moveTree.Root, BuildPgnMoveToken));
                 sb.Append(' ').Append(result);
             }
             else
@@ -351,33 +319,10 @@ namespace ChessDroid
         {
             try
             {
-                // Parse headers
-                var headers = new Dictionary<string, string>();
-                var lines = pgn.Split('\n');
-                int moveTextStart = 0;
-
-                for (int i = 0; i < lines.Length; i++)
-                {
-                    string line = lines[i].Trim();
-                    if (line.StartsWith('[') && line.EndsWith(']'))
-                    {
-                        int keyEnd = line.IndexOf(' ');
-                        if (keyEnd > 1)
-                        {
-                            string key = line.Substring(1, keyEnd - 1);
-                            int valueStart = line.IndexOf('"') + 1;
-                            int valueEnd = line.LastIndexOf('"');
-                            if (valueStart > 0 && valueEnd > valueStart)
-                                headers[key] = line.Substring(valueStart, valueEnd - valueStart);
-                        }
-                        moveTextStart = i + 1;
-                    }
-                    else if (!string.IsNullOrWhiteSpace(line))
-                    {
-                        moveTextStart = i;
-                        break;
-                    }
-                }
+                // Parsing (headers, moves, variations, NAGs, comments) is Core's PgnReader;
+                // this applies the game to the window.
+                var game = PgnReader.Read(pgn);
+                var headers = game.Headers;
 
                 _pgnHeaders = headers;
                 _matchWhiteName = "";
@@ -387,127 +332,43 @@ namespace ChessDroid
                 ShowPgnPlayerLabels();
                 _libraryGameId = "";
 
-                string startFen = headers.TryGetValue("FEN", out var fenValue)
-                    ? fenValue
-                    : "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-
-                // Chess960 game (Lichess/Chess.com write [Variant "Chess960"]): castling is
-                // read from the real king/rook squares. Any other game leaves Chess960 mode.
-                bool chess960 = (headers.TryGetValue("Variant", out var variant) &&
-                                 (variant.Contains("960", StringComparison.Ordinal) ||
-                                  variant.Contains("fischer", StringComparison.OrdinalIgnoreCase))) ||
-                                Chess960Service.IsChess960Position(startFen);
-                SetChess960Mode(chess960);
+                // Chess960 game: castling is read from the real king/rook squares. Any other
+                // game leaves Chess960 mode.
+                SetChess960Mode(game.Chess960);
 
                 CancelClassification();
-                boardControl.LoadFEN(startFen);
-                moveTree.Clear(startFen);
+                boardControl.LoadFEN(game.StartFen);
                 moveListBox.ClearMoves();
                 _analysisCache.Clear();
                 _currentClassification = null;
                 _classificationLookup = null;
 
-                string moveText = string.Join(" ", lines.Skip(moveTextStart))
-                    .Replace("\r", " ").Replace("\n", " ");
-
-                var tokens = PgnImportService.TokenizeMoveText(moveText);
-
-                string currentFen = startFen;
-                int skippedMoves = 0;
-                var skippedMovesList = new List<string>();
-
-                // Track annotations per node in move order
-                var annotationList = new List<(MoveNode node, string nag, string comment)>();
-                MoveNode? lastAppliedNode = null;
-
-                // Variation stack: save tree position when entering ( ... ) blocks
-                var variationStack = new Stack<(MoveNode node, string fen, MoveNode? lastNode)>();
-
-                isNavigating = true;
-
-                foreach (var (type, value) in tokens)
+                // Moves used to be replayed on the board, and each one cleared the engine/threat
+                // arrows and cancelled a PV animation (BoardControl_MoveMade); keep that effect.
+                if (game.Annotations.Count > 0)
                 {
-                    if (type == '(')
-                    {
-                        // Variation starts from the position before the last main-line move.
-                        // Save current state and step back to the parent node.
-                        variationStack.Push((moveTree.CurrentNode, currentFen, lastAppliedNode));
-                        if (moveTree.CurrentNode.Parent != null)
-                        {
-                            moveTree.GoToNode(moveTree.CurrentNode.Parent);
-                            currentFen = moveTree.CurrentNode.FEN;
-                        }
-                        lastAppliedNode = null;
-                        continue;
-                    }
-                    if (type == ')')
-                    {
-                        if (variationStack.Count > 0)
-                        {
-                            var (savedNode, savedFen, savedLast) = variationStack.Pop();
-                            moveTree.GoToNode(savedNode);
-                            currentFen = savedFen;
-                            lastAppliedNode = savedLast;
-                        }
-                        continue;
-                    }
-                    if (type == 'M')
-                    {
-                        string? uciMove = PgnImportService.ConvertSanToUci(value, currentFen, chess960);
-                        if (uciMove == null)
-                        {
-                            Debug.WriteLine($"Failed to parse move: {value} in position {currentFen}");
-                            skippedMoves++;
-                            if (skippedMovesList.Count < 5) skippedMovesList.Add(value);
-                            continue;
-                        }
-                        boardControl.LoadFEN(currentFen);
-                        if (!boardControl.MakeMove(uciMove))
-                        {
-                            Debug.WriteLine($"Failed to apply move: {uciMove}");
-                            skippedMoves++;
-                            if (skippedMovesList.Count < 5) skippedMovesList.Add(value);
-                            continue;
-                        }
-                        string newFen = boardControl.GetFEN();
-                        // Check mark from the position, not the PGN's text (old records write mate as "+").
-                        moveTree.AddMove(uciMove, PgnImportService.NormalizeCheckSuffix(value, newFen), newFen);
-                        currentFen = newFen;
-                        lastAppliedNode = moveTree.CurrentNode;
-                        annotationList.Add((lastAppliedNode, "", ""));
-                    }
-                    else if (type == 'N' && lastAppliedNode != null && annotationList.Count > 0)
-                    {
-                        var last = annotationList[^1];
-                        annotationList[^1] = (last.node, value, last.comment);
-                    }
-                    else if (type == 'C' && lastAppliedNode != null && annotationList.Count > 0)
-                    {
-                        if (value.StartsWith("[%cda ", StringComparison.Ordinal))
-                        {
-                            var ca = PgnImportService.DeserializeCachedAnalysis(value);
-                            if (ca != null)
-                                _analysisCache[GetPositionKey(lastAppliedNode.FEN)] = ca;
-                        }
-                        else
-                        {
-                            var last = annotationList[^1];
-                            annotationList[^1] = (last.node, last.nag, value);
-                        }
-                    }
+                    _pvAnimationCts?.Cancel();
+                    boardControl.ClearEngineArrows();
+                    boardControl.ClearThreatArrows();
                 }
 
-                isNavigating = false;
+                moveTree.Adopt(game.Tree);
 
-                bool hasAnnotations = annotationList.Any(a =>
-                    !string.IsNullOrEmpty(a.nag) || !string.IsNullOrEmpty(a.comment));
+                foreach (var (node, comment) in game.CachedAnalysisComments)
+                {
+                    var ca = PgnImportService.DeserializeCachedAnalysis(comment);
+                    if (ca != null)
+                        _analysisCache[GetPositionKey(node.FEN)] = ca;
+                }
+
+                bool hasAnnotations = game.HasAnnotations;
 
                 if (hasAnnotations)
                 {
                     var moveResults = new List<MoveReviewResult>();
                     int whiteMoveCount = 0, blackMoveCount = 0;
 
-                    foreach (var (node, nag, comment) in annotationList)
+                    foreach (var (node, nag, comment) in game.Annotations)
                     {
                         string symbol = !string.IsNullOrEmpty(nag) ? PgnImportService.GetSymbolForNag(nag) : "";
                         double? evalAfter = !string.IsNullOrEmpty(comment) ? PgnImportService.ParseEvalFromComment(comment) : null;
@@ -565,6 +426,8 @@ namespace ChessDroid
                 if (hasAnnotations)
                     UpdateMoveListWithClassification();
 
+                int skippedMoves = game.SkippedMoves;
+                var skippedMovesList = game.SkippedSamples;
                 int moveCount = moveTree.GetMainLine().Count;
                 if (skippedMoves > 0)
                 {
@@ -587,7 +450,6 @@ namespace ChessDroid
             }
             catch (Exception ex)
             {
-                isNavigating = false;
                 lblStatus.Text = $"Import error: {ex.Message}";
                 Debug.WriteLine($"PGN import error: {ex}");
             }
@@ -618,67 +480,6 @@ namespace ChessDroid
             return fullToken;
         }
 
-        private static void WritePgnToken(System.Text.StringBuilder sb, ref int lineLength, string token)
-        {
-            if (lineLength > 0 && lineLength + token.Length + 1 > 80)
-            {
-                sb.AppendLine();
-                lineLength = 0;
-            }
-            else if (sb.Length > 0)
-            {
-                sb.Append(' ');
-                lineLength++;
-            }
-            sb.Append(token);
-            lineLength += token.Length;
-        }
-
-        // Emits parentNode.Children[0] (the main move) then any sibling variations as (...) then recurses.
-        private void AppendPgnSubtree(MoveNode parentNode, System.Text.StringBuilder sb, ref int lineLength, bool showMoveNum)
-        {
-            if (parentNode.Children.Count == 0) return;
-            var main = parentNode.Children[0];
-
-            string cleanSan = PgnImportService.StripAnnotationSymbols(main.SanMove);
-            string moveStr = main.IsWhiteMove
-                ? $"{main.MoveNumber}. {cleanSan}"
-                : (showMoveNum ? $"{main.MoveNumber}... {cleanSan}" : cleanSan);
-            WritePgnToken(sb, ref lineLength, BuildPgnMoveToken(main, moveStr));
-
-            bool hadVariations = parentNode.Children.Count > 1;
-            for (int i = 1; i < parentNode.Children.Count; i++)
-            {
-                WritePgnToken(sb, ref lineLength, "(");
-                AppendPgnVariation(parentNode.Children[i], sb, ref lineLength);
-                WritePgnToken(sb, ref lineLength, ")");
-            }
-
-            // After a variation block, black's next move needs a move number to re-establish context.
-            bool nextNeedsNum = hadVariations && main.Children.Count > 0 && !main.Children[0].IsWhiteMove;
-            AppendPgnSubtree(main, sb, ref lineLength, nextNeedsNum);
-        }
-
-        // Emits a variation starting at varNode (always shows move number, handles nesting).
-        private void AppendPgnVariation(MoveNode varNode, System.Text.StringBuilder sb, ref int lineLength)
-        {
-            string cleanSan = PgnImportService.StripAnnotationSymbols(varNode.SanMove);
-            string moveStr = varNode.IsWhiteMove
-                ? $"{varNode.MoveNumber}. {cleanSan}"
-                : $"{varNode.MoveNumber}... {cleanSan}";
-            WritePgnToken(sb, ref lineLength, BuildPgnMoveToken(varNode, moveStr));
-
-            bool hadVariations = varNode.Children.Count > 1;
-            for (int i = 1; i < varNode.Children.Count; i++)
-            {
-                WritePgnToken(sb, ref lineLength, "(");
-                AppendPgnVariation(varNode.Children[i], sb, ref lineLength);
-                WritePgnToken(sb, ref lineLength, ")");
-            }
-
-            bool nextNeedsNum = hadVariations && varNode.Children.Count > 0 && !varNode.Children[0].IsWhiteMove;
-            AppendPgnSubtree(varNode, sb, ref lineLength, nextNeedsNum);
-        }
 
         #endregion
     }

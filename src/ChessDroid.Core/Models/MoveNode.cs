@@ -323,6 +323,13 @@ namespace ChessDroid.Models
         /// <summary>
         /// Clear everything and reset to initial position
         /// </summary>
+        /// <summary>Takes over another tree's moves (e.g. one read from PGN), keeping this instance.</summary>
+        public void Adopt(MoveTree other)
+        {
+            Root = other.Root;
+            CurrentNode = other.CurrentNode;
+        }
+
         public void Clear(string initialFEN)
         {
             Root = new MoveNode
