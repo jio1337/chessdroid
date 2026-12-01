@@ -94,4 +94,23 @@ public class EngineMatchFormTests
         d.StopMatch();
         await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
     });
+
+    [EngineFact]
+    public void DrillWatchEnginesPlaysTheDrillPositionAndStopsBackToTheDrill() => FormTestHost.Run(async d =>
+    {
+        d.Config.ShowAnimations = false;
+        await d.StartDrillWatchAsync(Sf18, Sf8);
+        Assert.Equal("⏹ Stop Watch", d.DrillWatchButtonText);
+        Assert.StartsWith("Engine Watch — ", d.AnalysisText, StringComparison.Ordinal);
+        Assert.Contains("stockfish18 vs stockfish8  |  60+0", d.AnalysisText, StringComparison.Ordinal);
+        Assert.False(d.Enabled("New Game"));
+        await FormDriver.WaitUntil(() => d.MoveCount >= 4, "a few moves", 60);
+
+        d.ClickDrillWatchButton();                             // Stop Watch
+        await FormDriver.WaitUntil(() => !d.DrillWatchActive, "the watch to stop", 30);
+        Assert.Matches(@"^\* \(stopped by user\) after \d+ moves$", d.Status);
+        Assert.Equal("⚙ Watch engines", d.DrillWatchButtonText);
+        Assert.True(d.TrainingOpen);                           // still in the drill panel
+        Assert.False(d.Enabled("New Game"));                   // Training's own restrictions
+    });
 }

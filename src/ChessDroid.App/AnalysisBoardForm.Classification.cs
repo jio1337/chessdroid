@@ -188,13 +188,13 @@ namespace ChessDroid
 
             if (_pgnHeaders.TryGetValue("WhiteElo", out string? wStr) && int.TryParse(wStr, out int we) && we > 0)
                 whiteElo = we;
-            else if (_matchWhiteElo > 0)
-                whiteElo = _matchWhiteElo;
+            else if (_match.WhiteElo > 0)
+                whiteElo = _match.WhiteElo;
 
             if (_pgnHeaders.TryGetValue("BlackElo", out string? bStr) && int.TryParse(bStr, out int be) && be > 0)
                 blackElo = be;
-            else if (_matchBlackElo > 0)
-                blackElo = _matchBlackElo;
+            else if (_match.BlackElo > 0)
+                blackElo = _match.BlackElo;
 
             if (whiteElo <= 0 || blackElo <= 0) return null;
 
@@ -208,9 +208,9 @@ namespace ChessDroid
             };
             if (whiteScore < 0) return null;
 
-            string white = !string.IsNullOrEmpty(_matchWhiteFileName) ? GetEngineLabel(_matchWhiteFileName, false)
+            string white = !string.IsNullOrEmpty(_match.WhiteFile) ? GetEngineLabel(_match.WhiteFile, false)
                 : _pgnHeaders.GetValueOrDefault("White", "White");
-            string black = !string.IsNullOrEmpty(_matchBlackFileName) ? GetEngineLabel(_matchBlackFileName, false)
+            string black = !string.IsNullOrEmpty(_match.BlackFile) ? GetEngineLabel(_match.BlackFile, false)
                 : _pgnHeaders.GetValueOrDefault("Black", "Black");
 
             int whiteDelta = Services.EloCalculator.EloChange(whiteElo, blackElo, whiteScore);

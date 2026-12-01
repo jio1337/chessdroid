@@ -693,7 +693,7 @@ namespace ChessDroid.Views
             };
             _btnDrillWatchEngines.Click += (_, _) =>
             {
-                if (_form._drillWatchActive) { _form.matchService?.StopMatch(); return; }
+                if (_form.DrillWatchActive) { _form.StopEngineMatch(); return; }
                 _ = _form.DrillWatchEnginesAsync();
             };
             var pnlDrillWatchGap = new Panel { Dock = DockStyle.Top, Height = 6 };

@@ -188,6 +188,39 @@ internal sealed class FormDriver
         await WaitUntil(() => !MatchOn, "the match to end", seconds);
     }
 
+    // ── Drill Watch Engines ──────────────────────────────────────────────
+    /// <summary>
+    /// Opens Training's Drills and starts Watch Engines on the first position, picking the
+    /// engines in its dialog as a user would.
+    /// </summary>
+    public async Task StartDrillWatchAsync(string whiteEngine, string blackEngine)
+    {
+        Click("Training");
+        Invoke("SetTrainingMode", TrainingSubMode.Drill);
+        var pick = new System.Windows.Forms.Timer { Interval = 100 };
+        pick.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.OfType<DrillWatchDialog>().FirstOrDefault();
+            if (dialog == null) return;
+            pick.Stop();
+            var names = (string[])typeof(DrillWatchDialog).GetField("_engineFileNames", Flags)!.GetValue(dialog)!;
+            ((ComboBox)typeof(DrillWatchDialog).GetField("cmbWhite", Flags)!.GetValue(dialog)!).SelectedIndex = Array.IndexOf(names, whiteEngine);
+            ((ComboBox)typeof(DrillWatchDialog).GetField("cmbBlack", Flags)!.GetValue(dialog)!).SelectedIndex = Array.IndexOf(names, blackEngine);
+            ((Button)typeof(DrillWatchDialog).GetField("btnStart", Flags)!.GetValue(dialog)!).PerformClick();
+        };
+        pick.Start();
+        _ = (Task)Invoke("DrillWatchEnginesAsync")!;
+        await WaitUntil(() => DrillWatchActive, "Watch Engines to start", 30);
+        pick.Dispose();
+    }
+
+    public bool DrillWatchActive => Read<bool>("DrillWatchActive");
+    private Button DrillWatchButton
+        => (Button)Get<object>("_trainingPanel").GetType().GetField("_btnDrillWatchEngines", Flags)!.GetValue(Get<object>("_trainingPanel"))!;
+    public string DrillWatchButtonText => DrillWatchButton.Text;
+    /// <summary>The drill panel's Watch/Stop Watch button.</summary>
+    public void ClickDrillWatchButton() => DrillWatchButton.PerformClick();
+
     // ── Bot games ────────────────────────────────────────────────────────
     /// <summary>
     /// Starts a bot game against Stockfish 18 as the Play vs Bot dialog's OK does, from the

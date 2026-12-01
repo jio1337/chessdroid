@@ -2,12 +2,13 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using ChessDroid.Controls;
 using ChessDroid.Models;
+using ChessDroid.Modes;
 using ChessDroid.Services;
 using ChessDroid.Views;
 
 namespace ChessDroid
 {
-    public partial class AnalysisBoardForm : Form
+    public partial class AnalysisBoardForm : Form, IMatchHost
     {
         #region Engine Match
 
@@ -103,42 +104,23 @@ namespace ChessDroid
                 return;
             }
 
-            string whiteEngineName = _matchEngineFiles[cmbWhiteEngine.SelectedIndex];
-            string blackEngineName = _matchEngineFiles[cmbBlackEngine.SelectedIndex];
-            _matchWhiteName = Path.GetFileNameWithoutExtension(whiteEngineName);
-            _matchBlackName = Path.GetFileNameWithoutExtension(blackEngineName);
+            await _match.StartAsync(new MatchSetup(
+                WhiteFile: _matchEngineFiles[cmbWhiteEngine.SelectedIndex],
+                BlackFile: _matchEngineFiles[cmbBlackEngine.SelectedIndex],
+                TimeControl: ReadTimeControl(),
+                Games: (int)numGames.Value,
+                Adjudicate: chkAdjudicate.Checked,
+                FromPosition: chkFromPosition.Checked,
+                Chess960: Match960Selected,
+                Chess960PositionText: txtMatch960Pos.Text,
+                UseBook: chkUseBook.Checked,
+                BookChoose: rbBookChoose.Checked,
+                Opening: _matchBookOpening));
+        }
 
-            // Load engine profiles for ELO display
-            config.EngineProfiles.TryGetValue(whiteEngineName, out var whiteProfile);
-            config.EngineProfiles.TryGetValue(blackEngineName, out var blackProfile);
-            _matchWhiteElo = whiteProfile?.Elo ?? 0;
-            _matchBlackElo = blackProfile?.Elo ?? 0;
-            _matchWhiteFileName = whiteEngineName;
-            _matchBlackFileName = blackEngineName;
-            SetEngineInfoLabels(whiteProfile, blackProfile, whiteEngineName, blackEngineName);
-
-            // Series init
-            _seriesTotal         = (int)numGames.Value;
-            _seriesPlayed        = 0;
-            _seriesEng1Score     = 0;
-            _seriesEng2Score     = 0;
-            _seriesEng1File      = whiteEngineName;
-            _seriesEng2File      = blackEngineName;
-            _seriesCurrentWhiteFile = whiteEngineName;
-            lblSeriesScore.Text  = "";
-
-            // Resolve engine paths
-            string enginesPath = config.GetEnginesPath();
-            string whiteEnginePath = Path.Combine(enginesPath, whiteEngineName);
-            string blackEnginePath = Path.Combine(enginesPath, blackEngineName);
-
-            if (!File.Exists(whiteEnginePath) || !File.Exists(blackEnginePath))
-            {
-                lblStatus.Text = "Engine file not found";
-                return;
-            }
-
-            // Build time control from UI
+        /// <summary>The time control chosen in the Engine Match panel.</summary>
+        private EngineMatchTimeControl ReadTimeControl()
+        {
             var tc = new EngineMatchTimeControl();
             switch (cmbTimeControlType.SelectedIndex)
             {
@@ -161,136 +143,12 @@ namespace ChessDroid
                     tc.MovesPerPeriod = (int)numIncrement.Value;
                     break;
             }
-
-            // Get starting FEN - the current position, a Chess960 start, or the standard start
-            int? chosen960 = null;
-            if (Match960Selected && !chkFromPosition.Checked && txtMatch960Pos.Text.Trim().Length > 0)
-            {
-                if (!int.TryParse(txtMatch960Pos.Text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int sp) || sp < 0 || sp > 959)
-                {
-                    lblStatus.Text = "Chess960 position must be a number from 0 to 959 (or empty for random)";
-                    return;
-                }
-                chosen960 = sp;
-            }
-
-            string startFen;
-            _series960Random = false;
-            _match960Position = -1;
-            if (chkFromPosition.Checked)
-            {
-                // Use current board position (played under Chess960 rules if chosen, or if
-                // the board is already in Chess960 mode, e.g. from the position browser)
-                if (Match960Selected) SetChess960Mode(true);
-                startFen = boardControl.GetFEN();
-            }
-            else if (Match960Selected)
-            {
-                _series960Random = chosen960 == null;
-                _match960Position = chosen960 ?? Chess960Service.GetRandomPosition();
-                SetChess960Mode(true);
-                startFen = Chess960Service.GetStartFen(_match960Position);
-                boardControl.LoadFEN(startFen);
-            }
-            else
-            {
-                SetChess960Mode(false);
-                startFen = GameSession.StartingFen;
-                boardControl.LoadFEN(startFen);
-            }
-            _seriesStartFen = startFen; // remember for game 2+ in a series
-            // Opening book injection (only from standard start, not custom position; the
-            // books are standard-chess openings, so never in Chess960)
-            bool bookReady = chkUseBook.Checked && !chkFromPosition.Checked && !_chess960Active &&
-                             (rbBookChoose.Checked ? _matchBookOpening != null : openingBookService?.IsLoaded == true);
-            bool chooseMode = bookReady && rbBookChoose.Checked && _matchBookOpening != null;
-            if (bookReady) startFen = GetBookStartFen(startFen);
-
-            CancelClassification();
-            if (!chooseMode)
-                moveTree.Clear(startFen);
-            moveListBox.ClearMoves();
-            _analysisCache.Clear(); // Clear analysis cache for new match
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
-            if (chooseMode)
-            {
-                isNavigating = true;
-                try { UpdateMoveList(); }
-                finally { isNavigating = false; }
-            }
-
-            // Set up match log
-            analysisOutput.Clear();
-            analysisOutput.SelectionColor = analysisOutput.ForeColor;
-            analysisOutput.AppendText($"Engine Match: {GetEngineLabel(whiteEngineName, true)} vs {GetEngineLabel(blackEngineName, true)}\n");
-            if (_seriesTotal > 1)
-                analysisOutput.AppendText($"Series: {_seriesTotal} games\n");
-            analysisOutput.AppendText($"Time Control: {tc}\n");
-            string arbiterFile = Path.GetFileName(config.SelectedEngine ?? "");
-            analysisOutput.AppendText($"Arbiter: {GetEngineLabel(arbiterFile, false)} (depth {config.EngineDepth})\n");
-            if (chkFromPosition.Checked)
-                analysisOutput.AppendText("Starting from custom position\n");
-            if (_match960Position >= 0)
-                analysisOutput.AppendText($"Chess960 position {_match960Position}{(_series960Random ? " (random)" : "")}\n");
-            if (bookReady)
-            {
-                if (rbBookChoose.Checked && _matchBookOpening != null)
-                    analysisOutput.AppendText($"Opening: {_matchBookOpening.Eco}  {_matchBookOpening.Name}\n");
-                else
-                    analysisOutput.AppendText($"Book: {startFen}\n");
-            }
-            analysisOutput.AppendText("\n");
-            _matchTranscript.Clear();
-            _matchTranscript.Append(analysisOutput.Text);
-
-            // Disable conflicting controls
-            SetMatchControlsEnabled(true);
-
-            // Create and start match service
-            matchService?.Dispose();
-            matchService = new EngineMatchService(config);
-            _previousMatchEval = null; // Reset for brilliant move detection
-            matchService.OnMovePlayed += MatchService_OnMovePlayed;
-            matchService.OnClockUpdated += MatchService_OnClockUpdated;
-            matchService.OnMatchEnded += MatchService_OnMatchEnded;
-            matchService.OnStatusChanged += MatchService_OnStatusChanged;
-            matchService.OnAnnotatorEvalUpdated += MatchService_OnAnnotatorEvalUpdated;
-            matchService.WaitForAnimation    = config.ShowAnimations;
-            matchService.AnnotatorEngine      = engineService;
-            matchService.AnnotatorDepth       = config.EngineDepth;
-            matchService.AdjudicationEnabled  = chkAdjudicate.Checked;
-            boardControl.AnimationCompleted  += MatchBoard_AnimationCompleted;
-
-            // Initialize clocks display
-            if (tc.Type == TimeControlType.TotalPlusIncrement || tc.Type == TimeControlType.RepeatingPeriod)
-            {
-                UpdateClockDisplay(tc.TotalTimeMs, tc.TotalTimeMs, true);
-            }
-            else
-            {
-                lblWhiteClock.Text = "W: --:--";
-                lblBlackClock.Text = "B: --:--";
-            }
-
-            clockTimer.Start();
-
-            // Live moves always extend from here, regardless of where the viewer navigates.
-            _matchLiveAnchor = moveTree.CurrentNode;
-            _matchLiveEval = null;
-
-            // Run match (fire and forget - events handle the rest)
-            await matchService.StartMatchAsync(
-                whiteEnginePath, blackEnginePath,
-                whiteEngineName, blackEngineName,
-                tc,
-                startFen,
-                chess960: _chess960Active);
+            return tc;
         }
 
         private void BtnStopMatch_Click(object? sender, EventArgs e)
         {
-            matchService?.StopMatch();
+            _match.Stop();
         }
 
         private void ChkUseBook_CheckedChanged(object? sender, EventArgs e)
@@ -397,467 +255,130 @@ namespace ChessDroid
                 ? $"{name} [{e}]" : name;
         }
 
-        private string GetEngineLabel(string fileName, bool includeElo)
+        private string GetEngineLabel(string fileName, bool includeElo) => _match.EngineLabel(fileName, includeElo);
+
+        // ── IMatchHost: how an engine match shows on this window ─────────────
+        AppConfig IMatchHost.Config => config;
+        MoveTree IMatchHost.Tree => moveTree;
+        RichTextBox IMatchHost.Log => analysisOutput;
+        ChessEngineService? IMatchHost.AnnotatorEngine => engineService;
+        PolyglotBookService? IMatchHost.OpeningBook => openingBookService;
+        bool IMatchHost.Chess960Active => _chess960Active;
+        string IMatchHost.BoardFen => boardControl.GetFEN();
+        bool IMatchHost.AutoSavePgnChecked => chkAutoSavePgn.Checked;
+
+        void IMatchHost.RunOnUi(Action action)
         {
-            if (string.IsNullOrEmpty(fileName)) return fileName;
-            config.EngineProfiles.TryGetValue(fileName, out var profile);
-            string name = !string.IsNullOrEmpty(profile?.DisplayName)
-                ? profile.DisplayName
-                : Path.GetFileNameWithoutExtension(fileName);
-            if (includeElo && profile?.Elo > 0)
-                return $"{name} ({profile.Elo})";
-            return name;
+            if (InvokeRequired) Invoke(action);
+            else action();
         }
 
-        private void MatchBoard_AnimationCompleted(object? sender, EventArgs e)
+        void IMatchHost.SetStatus(string text) => lblStatus.Text = text;
+        void IMatchHost.SetChess960Mode(bool on) => SetChess960Mode(on);
+        void IMatchHost.LoadBoard(string fen) => boardControl.LoadFEN(fen);
+        void IMatchHost.CancelReview() => CancelClassification();
+        void IMatchHost.SetNavigating(bool on) => isNavigating = on;
+        void IMatchHost.ShowEval(string eval) => UpdateEvalBar(eval);
+        void IMatchHost.ShowPlayers(EngineProfile? white, EngineProfile? black, string whiteFile, string blackFile)
+            => SetEngineInfoLabels(white, black, whiteFile, blackFile);
+        void IMatchHost.ShowClocks(long whiteMs, long blackMs, bool whiteToMove) => UpdateClockDisplay(whiteMs, blackMs, whiteToMove);
+        void IMatchHost.ShowSeriesScore(string text) => lblSeriesScore.Text = text;
+        void IMatchHost.ShowMatchRunning(bool running) => SetMatchControlsEnabled(running);
+        void IMatchHost.UpdateModeGating() => ApplyModeGating();
+        string IMatchHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
+        string IMatchHost.ExportPgn() => GeneratePgn();
+        string IMatchHost.PlayOpeningIntoTree(string sanMoves) => PopulateOpeningMovesToTree(sanMoves);
+
+        void IMatchHost.ShowNoClocks()
         {
-            if (!_awaitingMatchAnimation) return;
-            _awaitingMatchAnimation = false;
-            matchService?.NotifyAnimationCompleted();
+            lblWhiteClock.Text = "W: --:--";
+            lblBlackClock.Text = "B: --:--";
         }
 
-        private void MatchService_OnMovePlayed(string uciMove, string fen, long moveTimeMs, string? eval)
+        void IMatchHost.ClearForNewGame(bool refillMoveList)
         {
-            if (InvokeRequired)
-            {
-                Invoke(() => MatchService_OnMovePlayed(uciMove, fen, moveTimeMs, eval));
-                return;
-            }
-
-            isNavigating = true;
-            try
-            {
-                // The live game's actual current position is tracked by _matchLiveAnchor,
-                // independent of moveTree.CurrentNode — the viewer may have navigated
-                // CurrentNode elsewhere to browse earlier moves while the match keeps
-                // playing. fenBeforeMove/newFen below are therefore taken from the anchor
-                // and the match's own authoritative "fen" parameter (from EngineMatchService's
-                // internal gameState), never from boardControl — boardControl may currently
-                // be showing a completely different, browsed position.
-                bool wasFollowingLive = moveTree.CurrentNode == _matchLiveAnchor;
-                string fenBeforeMove = _matchLiveAnchor!.FEN;
-                string newFen = fen;
-
-                string san = ConvertUciToSan(uciMove, fenBeforeMove);
-
-                // Check for brilliant move
-                string brilliantSymbol = "";
-                string? brilliantExplanation = null;
-                double? currentEval = null;
-
-                if (!string.IsNullOrEmpty(eval))
-                {
-                    currentEval = MovesExplanation.ParseEvaluation(eval);
-                    if (currentEval.HasValue)
-                    {
-                        var (isBrilliant, explanation) = ConsoleOutputFormatter.IsBrilliantMove(
-                            fenBeforeMove, uciMove, currentEval.Value, _previousMatchEval);
-
-                        if (isBrilliant)
-                        {
-                            brilliantSymbol = "!!";
-                            brilliantExplanation = explanation;
-                        }
-                    }
-                }
-
-                // Always extend the live anchor (the real game line), regardless of where
-                // the viewer is currently browsing.
-                string sanWithSymbol = san + brilliantSymbol;
-                var newNode = MoveTree.AddMoveAt(_matchLiveAnchor, uciMove, sanWithSymbol, newFen);
-                _matchLiveAnchor = newNode;
-                if (currentEval.HasValue)
-                {
-                    newNode.Evaluation = currentEval.Value;
-                }
-
-                if (wasFollowingLive)
-                {
-                    // Viewer is following the live tip — advance the view along with it.
-                    // Sound only plays here too: a move sound should only ever fire for a
-                    // move the viewer is actually watching land on the board, not for every
-                    // move the match plays in the background while they're browsing elsewhere.
-                    moveTree.CurrentNode = newNode;
-                    PlayMoveSound(san.Contains('x'), san);
-                    boardControl.MakeMove(uciMove);
-                    if (config?.ShowAnimations == true)
-                    {
-                        _awaitingMatchAnimation = true;
-                        boardControl.StartAnimation(uciMove);
-                    }
-                    UpdateFenDisplay();
-                    UpdateTurnLabel();
-                    if (!string.IsNullOrEmpty(eval))
-                    {
-                        UpdateEvalBar(eval);
-                    }
-                }
-                if (!string.IsNullOrEmpty(eval)) _matchLiveEval = eval;
-                // Else: viewer is browsing an earlier position — leave boardControl, the FEN
-                // box, turn label, and eval bar showing whatever they navigated to. The move
-                // still landed in the tree (below), so Next / the move list picks it up.
-
-                // Rebuild the move list regardless of view state so a browsing viewer sees
-                // new live moves appear (UpdateMoveListSelection highlights CurrentNode, not
-                // the anchor, so this does not snap their view back to live). The rebuild
-                // itself resets scroll position, and selecting a row auto-scrolls it into
-                // view — both fight any scrolling the viewer just did by hand, every single
-                // move. Explicitly pin the scroll afterward instead: keep tracking the
-                // bottom while following live (chat-log style), or restore exactly where the
-                // viewer had scrolled to while browsing.
-                int savedTopIndex = moveListBox.TopIndex;
-                UpdateMoveList();
-                if (wasFollowingLive)
-                {
-                    if (moveListBox.Items.Count > 0)
-                        moveListBox.TopIndex = moveListBox.Items.Count - 1;
-                }
-                else
-                {
-                    moveListBox.TopIndex = savedTopIndex;
-                }
-
-                // Update previous eval for next move
-                _previousMatchEval = currentEval;
-
-                // Threefold repetition check for Watch Engines mode
-                bool threefold = false;
-                if (_drillWatchActive)
-                {
-                    if (_watchRepetitions.Record(newFen) >= 3)
-                    {
-                        threefold = true;
-                        matchService?.StopMatch();
-                    }
-                }
-
-                // The running match transcript is kept in _matchTranscript, independent of
-                // whatever analysisOutput currently shows (it may be mid-browse, displaying
-                // a single-position analysis report instead — see RestoreMatchTranscriptIfBackOnLiveTip).
-                var currentNode = newNode;
-                double timeSec = moveTimeMs / 1000.0;
-                string evalStr = !string.IsNullOrEmpty(eval) ? $" [{eval}]" : "";
-                string timeStr = $"({timeSec:F1}s)";
-                string brilliantStr = !string.IsNullOrEmpty(brilliantExplanation) ? $" {brilliantExplanation}" : "";
-
-                string moveLogText = currentNode.IsWhiteMove
-                    ? $"{currentNode.MoveNumber}. {sanWithSymbol}{evalStr}{brilliantStr} {timeStr}  "
-                    : $"{sanWithSymbol}{evalStr}{brilliantStr} {timeStr}\n";
-                _matchTranscript.Append(moveLogText);
-                if (threefold) _matchTranscript.Append("\nDraw — threefold repetition\n");
-
-                if (wasFollowingLive)
-                {
-                    analysisOutput.AppendText(moveLogText);
-                    if (threefold) analysisOutput.AppendText("\nDraw — threefold repetition\n");
-                    analysisOutput.ScrollToCaret();
-                }
-            }
-            finally
-            {
-                isNavigating = false;
-            }
-        }
-
-        private void MatchService_OnClockUpdated(long whiteMs, long blackMs, bool whiteToMove)
-        {
-            if (InvokeRequired)
-            {
-                Invoke(() => MatchService_OnClockUpdated(whiteMs, blackMs, whiteToMove));
-                return;
-            }
-
-            UpdateClockDisplay(whiteMs, blackMs, whiteToMove);
-        }
-
-        private void MatchService_OnMatchEnded(EngineMatchResult result)
-        {
-            if (InvokeRequired)
-            {
-                Invoke(() => MatchService_OnMatchEnded(result));
-                return;
-            }
-
-            clockTimer.Stop();
-            matchRunning = false;
-
-            // Show result
-            analysisOutput.AppendText($"\n\n{result.GetResultString()}\n");
-            if (result.TimeControl == TimeControlType.TotalPlusIncrement &&
-                result.Termination != MatchTermination.UserStopped)
-            {
-                analysisOutput.AppendText($"White remaining: {FormatClock(result.WhiteTimeRemainingMs)}\n");
-                analysisOutput.AppendText($"Black remaining: {FormatClock(result.BlackTimeRemainingMs)}\n");
-            }
-
-            // Elo change (FIDE K=10, informational) + Chessdroid Rating update (K=32, persistent)
-            if (_matchWhiteElo > 0 && _matchBlackElo > 0 && result.Outcome != MatchOutcome.Interrupted)
-            {
-                double whiteScore = result.Outcome == MatchOutcome.WhiteWins ? 1.0
-                    : result.Outcome == MatchOutcome.Draw ? 0.5 : 0.0;
-                int whiteDelta = Services.EloCalculator.EloChange(_matchWhiteElo, _matchBlackElo, whiteScore);
-                int blackDelta = Services.EloCalculator.EloChange(_matchBlackElo, _matchWhiteElo, 1.0 - whiteScore);
-                string wLabel = GetEngineLabel(_matchWhiteFileName, true);
-                string bLabel = GetEngineLabel(_matchBlackFileName, true);
-                analysisOutput.AppendText($"\nElo change: {wLabel} {Services.EloCalculator.FormatDelta(whiteDelta)}  {bLabel} {Services.EloCalculator.FormatDelta(blackDelta)}\n");
-
-                // Chessdroid Rating — seeds from CCRL on first game, then drifts with K=32
-                config.EngineProfiles.TryGetValue(_matchWhiteFileName, out var wProf);
-                config.EngineProfiles.TryGetValue(_matchBlackFileName, out var bProf);
-                if (wProf != null && bProf != null)
-                {
-                    int wCurr = wProf.ChessdroidElo > 0 ? wProf.ChessdroidElo : wProf.Elo;
-                    int bCurr = bProf.ChessdroidElo > 0 ? bProf.ChessdroidElo : bProf.Elo;
-                    int wChessDelta = Services.EloCalculator.EloChangeChessdroid(wCurr, bCurr, whiteScore);
-                    int bChessDelta = Services.EloCalculator.EloChangeChessdroid(bCurr, wCurr, 1.0 - whiteScore);
-                    int wNew = wCurr + wChessDelta;
-                    int bNew = bCurr + bChessDelta;
-
-                    config.EngineProfiles[_matchWhiteFileName] = new EngineProfile
-                    {
-                        DisplayName = wProf.DisplayName, Elo = wProf.Elo,
-                        ChessdroidElo = wNew, GamesPlayed = wProf.GamesPlayed + 1
-                    };
-                    config.EngineProfiles[_matchBlackFileName] = new EngineProfile
-                    {
-                        DisplayName = bProf.DisplayName, Elo = bProf.Elo,
-                        ChessdroidElo = bNew, GamesPlayed = bProf.GamesPlayed + 1
-                    };
-                    config.Save();
-
-                    string wName = !string.IsNullOrEmpty(wProf.DisplayName) ? wProf.DisplayName : Path.GetFileNameWithoutExtension(_matchWhiteFileName);
-                    string bName = !string.IsNullOrEmpty(bProf.DisplayName) ? bProf.DisplayName : Path.GetFileNameWithoutExtension(_matchBlackFileName);
-                    analysisOutput.AppendText($"Chessdroid:  {wName} {wCurr} → {wNew} ({Services.EloCalculator.FormatDelta(wChessDelta)})  |  {bName} {bCurr} → {bNew} ({Services.EloCalculator.FormatDelta(bChessDelta)})\n");
-                }
-            }
-
-            analysisOutput.ScrollToCaret();
-
-            lblStatus.Text = result.GetResultString();
-
-            // Set eval bar to reflect the actual result.
-            // The arbiter reports "Mate in 0" for the final checkmate position, which is ambiguous
-            // (SetMate(0) always resolves to full-black). Use SetTerminalMate instead.
-            if (result.Outcome == MatchOutcome.WhiteWins)
-            {
-                evalBar?.SetTerminalMate(true);
-                boardControl.TriggerParticles();
-                PlayGameEndSound();
-            }
-            else if (result.Outcome == MatchOutcome.BlackWins)
-            {
-                evalBar?.SetTerminalMate(false);
-                boardControl.TriggerParticles();
-                PlayGameEndSound();
-            }
-            else
-            {
-                PlayGameEndSound();
-            }
-
-            // Auto-save PGN
-            if (chkAutoSavePgn.Checked && result.Outcome != MatchOutcome.Interrupted)
-                AutoSaveMatchPgn();
-
-            // Series: update scores and continue if games remain
-            if (result.Outcome != MatchOutcome.Interrupted)
-            {
-                bool eng1WasWhite = _seriesCurrentWhiteFile == _seriesEng1File;
-                if (result.Outcome == MatchOutcome.WhiteWins)
-                    (eng1WasWhite ? ref _seriesEng1Score : ref _seriesEng2Score) += 1.0;
-                else if (result.Outcome == MatchOutcome.BlackWins)
-                    (eng1WasWhite ? ref _seriesEng2Score : ref _seriesEng1Score) += 1.0;
-                else if (result.Outcome == MatchOutcome.Draw)
-                { _seriesEng1Score += 0.5; _seriesEng2Score += 0.5; }
-
-                _seriesPlayed++;
-                UpdateSeriesScoreLabel();
-            }
-
-            // Clean up match service
-            boardControl.AnimationCompleted -= MatchBoard_AnimationCompleted;
-            _awaitingMatchAnimation = false;
-            if (matchService != null)
-            {
-                matchService.OnMovePlayed -= MatchService_OnMovePlayed;
-                matchService.OnClockUpdated -= MatchService_OnClockUpdated;
-                matchService.OnMatchEnded -= MatchService_OnMatchEnded;
-                matchService.OnStatusChanged -= MatchService_OnStatusChanged;
-                matchService.OnAnnotatorEvalUpdated -= MatchService_OnAnnotatorEvalUpdated;
-                matchService.Dispose();
-                matchService = null;
-            }
-
-            // Continue series or re-enable controls
-            if (result.Outcome != MatchOutcome.Interrupted && _seriesPlayed < _seriesTotal)
-                _ = StartNextSeriesGameAsync();
-            else
-            {
-                SetMatchControlsEnabled(false);
-                _matchLiveAnchor = null;
-                if (_drillWatchActive)
-                {
-                    _drillWatchActive = false;
-                    SetDrillControlsEnabled(true);
-                    if (_trainingPanel._btnDrillWatchEngines != null) { _trainingPanel._btnDrillWatchEngines.Text = "⚙ Watch engines"; _trainingPanel._btnDrillWatchEngines.Enabled = true; }
-                    if (CurrentModeController is TrainingModeController) CurrentModeController = null;
-                }
-            }
-        }
-
-        private void UpdateSeriesScoreLabel()
-        {
-            if (_seriesTotal <= 1) return;
-            string s1 = _seriesEng1Score % 1 == 0 ? $"{_seriesEng1Score:0}" : $"{_seriesEng1Score:0.0}";
-            string s2 = _seriesEng2Score % 1 == 0 ? $"{_seriesEng2Score:0}" : $"{_seriesEng2Score:0.0}";
-            lblSeriesScore.Text = $"({_seriesPlayed}/{_seriesTotal})  {s1} – {s2}";
-        }
-
-        private void AutoSaveMatchPgn()
-        {
-            try
-            {
-                string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "MatchGames");
-                Directory.CreateDirectory(dir);
-                string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
-                string file = Path.Combine(dir, $"match_{stamp}.pgn");
-                File.WriteAllText(file, GeneratePgn());
-                analysisOutput.AppendText($"Saved: {file}\n");
-            }
-            catch (Exception ex)
-            {
-                analysisOutput.AppendText($"Auto-save failed: {ex.Message}\n");
-            }
-        }
-
-        private async Task StartNextSeriesGameAsync()
-        {
-            // The game that just ended cleared this; the series goes on. (It stayed false for
-            // games 2+: clocks lost their highlight and "Stop the match first" guards let
-            // actions through, e.g. the Match button hid the panel mid-match.)
-            matchRunning = true;
-            ApplyModeGating();
-
-            // Swap colors for odd-numbered games
-            bool eng1IsWhite = _seriesPlayed % 2 == 0;
-            string whiteFile = eng1IsWhite ? _seriesEng1File : _seriesEng2File;
-            string blackFile = eng1IsWhite ? _seriesEng2File : _seriesEng1File;
-            _seriesCurrentWhiteFile = whiteFile;
-
-            _matchWhiteFileName = whiteFile;
-            _matchBlackFileName = blackFile;
-            _matchWhiteName = Path.GetFileNameWithoutExtension(whiteFile);
-            _matchBlackName = Path.GetFileNameWithoutExtension(blackFile);
-
-            config.EngineProfiles.TryGetValue(whiteFile, out var whiteProfile);
-            config.EngineProfiles.TryGetValue(blackFile, out var blackProfile);
-            _matchWhiteElo = whiteProfile?.Elo ?? 0;
-            _matchBlackElo = blackProfile?.Elo ?? 0;
-            SetEngineInfoLabels(whiteProfile, blackProfile, whiteFile, blackFile);
-
-            string enginesPath = config.GetEnginesPath();
-            string whitePath = Path.Combine(enginesPath, whiteFile);
-            string blackPath = Path.Combine(enginesPath, blackFile);
-            if (!File.Exists(whitePath) || !File.Exists(blackPath)) { SetMatchControlsEnabled(false); return; }
-
-            // Build time control from UI
-            var tc = new EngineMatchTimeControl();
-            switch (cmbTimeControlType.SelectedIndex)
-            {
-                case 0: tc.Type = TimeControlType.FixedDepth;          tc.Depth       = (int)numDepth.Value;       break;
-                case 1: tc.Type = TimeControlType.FixedTimePerMove;    tc.MoveTimeMs  = (int)numMoveTime.Value;    break;
-                case 2: tc.Type = TimeControlType.TotalPlusIncrement;
-                        tc.TotalTimeMs = (int)numTotalTime.Value * 1000;
-                        tc.IncrementMs = (int)numIncrement.Value * 1000;                                            break;
-                case 3: tc.Type = TimeControlType.RepeatingPeriod;
-                        tc.TotalTimeMs  = (int)numTotalTime.Value * 1000;
-                        tc.MovesPerPeriod = (int)numIncrement.Value;                                                break;
-            }
-
-            // Random Chess960 series: a new position after each pair of games (same position,
-            // colours swapped, then the next one).
-            if (_series960Random && _seriesPlayed % 2 == 0)
-            {
-                _match960Position = Chess960Service.GetRandomPosition();
-                _seriesStartFen = Chess960Service.GetStartFen(_match960Position);
-            }
-
-            string startFen = _seriesStartFen;
-            boardControl.LoadFEN(startFen);
-            bool bookReady = chkUseBook.Checked && !chkFromPosition.Checked && !_chess960Active &&
-                             (rbBookChoose.Checked ? _matchBookOpening != null : openingBookService?.IsLoaded == true);
-            bool chooseMode = bookReady && rbBookChoose.Checked && _matchBookOpening != null;
-            if (bookReady) startFen = GetBookStartFen(startFen);
-
-            CancelClassification();
-            if (!chooseMode)
-                moveTree.Clear(startFen);
             moveListBox.ClearMoves();
             _analysisCache.Clear();
             boardControl.ClearBookArrows();
             _bookArrowsActive = false;
-            if (chooseMode)
+            if (refillMoveList)
             {
                 isNavigating = true;
                 try { UpdateMoveList(); }
                 finally { isNavigating = false; }
             }
-
-            string whiteName = GetEngineLabel(whiteFile, true);
-            string blackName = GetEngineLabel(blackFile, true);
-            string position960 = _match960Position >= 0 ? $"Chess960 position {_match960Position}\n" : "";
-            string gameHeader = $"\n— Game {_seriesPlayed + 1}/{_seriesTotal}: {whiteName} (W) vs {blackName} (B) —\n{position960}\n";
-            analysisOutput.AppendText(gameHeader);
-            _matchTranscript.Append(gameHeader);
-
-            matchService?.Dispose();
-            matchService = new EngineMatchService(config);
-            _previousMatchEval = null;
-            matchService.OnMovePlayed          += MatchService_OnMovePlayed;
-            matchService.OnClockUpdated        += MatchService_OnClockUpdated;
-            matchService.OnMatchEnded          += MatchService_OnMatchEnded;
-            matchService.OnStatusChanged       += MatchService_OnStatusChanged;
-            matchService.OnAnnotatorEvalUpdated += MatchService_OnAnnotatorEvalUpdated;
-            matchService.WaitForAnimation      = config.ShowAnimations;
-            matchService.AnnotatorEngine       = engineService;
-            matchService.AnnotatorDepth        = config.EngineDepth;
-            matchService.AdjudicationEnabled   = chkAdjudicate.Checked;
-            boardControl.AnimationCompleted    += MatchBoard_AnimationCompleted;
-
-            if (tc.Type == TimeControlType.TotalPlusIncrement || tc.Type == TimeControlType.RepeatingPeriod)
-                UpdateClockDisplay(tc.TotalTimeMs, tc.TotalTimeMs, true);
-            else
-            { lblWhiteClock.Text = "W: --:--"; lblBlackClock.Text = "B: --:--"; }
-
-            clockTimer.Start();
-            _matchLiveAnchor = moveTree.CurrentNode;
-            _matchLiveEval = null;
-            await matchService.StartMatchAsync(whitePath, blackPath, _matchWhiteName, _matchBlackName, tc, startFen, chess960: _chess960Active);
         }
 
-        private string GetBookStartFen(string startFen)
+        void IMatchHost.PlayLiveMove(string uciMove, string san)
         {
-            // Choose mode: replay ECO opening moves, populate move tree from move 1
-            if (rbBookChoose.Checked && _matchBookOpening != null)
-                return PopulateOpeningMovesToTree(_matchBookOpening.Moves);
+            PlayMoveSound(san.Contains('x'), san);
+            boardControl.MakeMove(uciMove);
+        }
 
-            // Random mode: 2 Polyglot plies
-            const int BookPlies = 2;
-            var board = ChessBoard.FromFEN(startFen);
-            string castling = "KQkq";
-            string ep = "-";
-            bool whiteToMove = true;
-            string fenRnd = startFen;
-            for (int i = 0; i < BookPlies; i++)
+        void IMatchHost.AnimateMove(string uciMove) => boardControl.StartAnimation(uciMove);
+
+        void IMatchHost.ShowLivePosition(string? eval)
+        {
+            UpdateFenDisplay();
+            UpdateTurnLabel();
+            if (!string.IsNullOrEmpty(eval))
+                UpdateEvalBar(eval);
+        }
+
+        void IMatchHost.RefreshMoveList(bool followLive)
+        {
+            // Rebuilding the list resets its scroll and selecting a row scrolls it into view,
+            // which would fight the viewer's own scrolling on every move: keep following the
+            // bottom while on the live game, or restore where the viewer had scrolled to.
+            int savedTopIndex = moveListBox.TopIndex;
+            UpdateMoveList();
+            if (followLive)
             {
-                var move = openingBookService!.GetBestBookMove(fenRnd);
-                if (move == null) break;
-                ChessRulesService.ApplyUciMove(board, move.UciMove, ref castling, ref ep);
-                whiteToMove = !whiteToMove;
-                fenRnd = $"{board.ToFEN()} {(whiteToMove ? "w" : "b")} {castling} {ep} 0 1";
+                if (moveListBox.Items.Count > 0)
+                    moveListBox.TopIndex = moveListBox.Items.Count - 1;
             }
-            boardControl.LoadFEN(fenRnd);
-            return fenRnd;
+            else
+            {
+                moveListBox.TopIndex = savedTopIndex;
+            }
+        }
+
+        void IMatchHost.ShowResult(MatchOutcome outcome)
+        {
+            // The arbiter reports "Mate in 0" for the final position, which SetMate can't
+            // place on a side: show the winner directly.
+            if (outcome == MatchOutcome.WhiteWins)
+            {
+                evalBar?.SetTerminalMate(true);
+                boardControl.TriggerParticles();
+            }
+            else if (outcome == MatchOutcome.BlackWins)
+            {
+                evalBar?.SetTerminalMate(false);
+                boardControl.TriggerParticles();
+            }
+            PlayGameEndSound();
+        }
+
+        void IMatchHost.WatchFinished()
+        {
+            SetDrillControlsEnabled(true);
+            if (_trainingPanel._btnDrillWatchEngines != null) { _trainingPanel._btnDrillWatchEngines.Text = "⚙ Watch engines"; _trainingPanel._btnDrillWatchEngines.Enabled = true; }
+            if (CurrentModeController is TrainingModeController) CurrentModeController = null;
+        }
+
+        private void UpdateClockDisplay(long whiteMs, long blackMs, bool whiteToMove)
+        {
+            lblWhiteClock.Text = $"W: {MatchController.FormatClock(whiteMs)}";
+            lblBlackClock.Text = $"B: {MatchController.FormatClock(blackMs)}";
+
+            // Highlight active side using theme colors
+            if (matchRunning)
+            {
+                var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
+                lblWhiteClock.BackColor = whiteToMove ? scheme.ClockActiveBackColor : scheme.ClockBackColor;
+                lblBlackClock.BackColor = !whiteToMove ? scheme.ClockActiveBackColor : scheme.ClockBackColor;
+            }
         }
 
         private string PopulateOpeningMovesToTree(string sanMoves)
@@ -887,78 +408,16 @@ namespace ChessDroid
             return currentFen;
         }
 
-        private void MatchService_OnStatusChanged(string status)
-        {
-            if (InvokeRequired)
-            {
-                Invoke(() => MatchService_OnStatusChanged(status));
-                return;
-            }
-
-            lblStatus.Text = status;
-        }
-
-        private void MatchService_OnAnnotatorEvalUpdated(string eval)
-        {
-            if (InvokeRequired)
-            {
-                Invoke(() => MatchService_OnAnnotatorEvalUpdated(eval));
-                return;
-            }
-
-            // The annotator always evaluates the live position. While the viewer browses an
-            // earlier move or their own variation, the bar shows that position instead (from
-            // its analysis); the live eval is kept and shown again on returning to live.
-            _matchLiveEval = eval;
-            if (moveTree.CurrentNode == _matchLiveAnchor)
-                UpdateEvalBar(eval);
-        }
-
-        private void ClockTimer_Tick(object? sender, EventArgs e)
-        {
-            if (matchService?.IsRunning != true) return;
-
-            UpdateClockDisplay(
-                matchService.WhiteRemainingMs,
-                matchService.BlackRemainingMs,
-                matchService.WhiteToMove);
-        }
-
-        private void UpdateClockDisplay(long whiteMs, long blackMs, bool whiteToMove)
-        {
-            lblWhiteClock.Text = $"W: {FormatClock(whiteMs)}";
-            lblBlackClock.Text = $"B: {FormatClock(blackMs)}";
-
-            // Highlight active side using theme colors
-            if (matchRunning)
-            {
-                var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
-                lblWhiteClock.BackColor = whiteToMove ? scheme.ClockActiveBackColor : scheme.ClockBackColor;
-                lblBlackClock.BackColor = !whiteToMove ? scheme.ClockActiveBackColor : scheme.ClockBackColor;
-            }
-        }
-
-        private static string FormatClock(long ms)
-        {
-            if (ms <= 0) return "0:00.0";
-            int totalSeconds = (int)(ms / 1000);
-            int minutes = totalSeconds / 60;
-            int seconds = totalSeconds % 60;
-            int tenths = (int)((ms % 1000) / 100);
-            return $"{minutes}:{seconds:D2}.{tenths}";
-        }
-
         /// <summary>Thin IModeController wrapper around StopMatch — see Modes/IModeController.cs.</summary>
         private sealed class MatchModeController : Modes.IModeController
         {
             private readonly AnalysisBoardForm _form;
             public MatchModeController(AnalysisBoardForm form) => _form = form;
-            public void ExitMode() => _form.matchService?.StopMatch();
+            public void ExitMode() => _form._match.Stop();
         }
 
         private void SetMatchControlsEnabled(bool running)
         {
-            matchRunning = running;
             if (running) CurrentModeController = new MatchModeController(this);
             else if (CurrentModeController is MatchModeController) CurrentModeController = null;
 

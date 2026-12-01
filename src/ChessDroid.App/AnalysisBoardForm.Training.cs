@@ -239,12 +239,12 @@ namespace ChessDroid
         /// the pre-Training Chess960 position and mode are then not brought back.</param>
         internal void StopTraining(bool backToAnalysisPosition = true)
         {
-            // Drill Watch Engines runs via matchService independently of the training
+            // Drill Watch Engines runs via the match controller independently of the training
             // timers below — stopping it here (same path as the "Stop Watch" button and
             // TrainingStartRound's guard) is required or the engines keep playing after
             // the training panel closes. MatchService_OnMatchEnded does the rest of the
-            // cleanup (_drillWatchActive, matchRunning) once the match actually stops.
-            if (_drillWatchActive) { matchService?.StopMatch(); return; }
+            // cleanup (DrillWatchActive, matchRunning) once the match actually stops.
+            if (DrillWatchActive) { StopEngineMatch(); return; }
 
             // Drill vs Bot deliberately keeps the training panel visible while the bot game
             // is live (see DrillPracticeAsync's "no StopTraining — we keep the training panel
@@ -396,7 +396,7 @@ namespace ChessDroid
         internal void TrainingStartRound()
         {
             boardControl.InteractionEnabled = true;
-            if (_drillWatchActive) { matchService?.StopMatch(); return; }
+            if (DrillWatchActive) { StopEngineMatch(); return; }
             var trainingController = new TrainingModeController(this);
             trainingController.Enter(_trainingSubMode);
             CurrentModeController = trainingController;
@@ -1281,7 +1281,7 @@ namespace ChessDroid
 
             // Lock drill controls
             SetDrillControlsEnabled(false);
-            _drillWatchActive = true;
+            _match.BeginWatch();
             var drillWatchController = new TrainingModeController(this);
             drillWatchController.Enter(TrainingSubMode.Drill);
             CurrentModeController = drillWatchController;
@@ -1302,66 +1302,7 @@ namespace ChessDroid
             if (!chapter.WhiteToMove && !boardControl.IsFlipped) boardControl.FlipBoard();
             else if (chapter.WhiteToMove && boardControl.IsFlipped) boardControl.FlipBoard();
 
-            // Engine names for display
-            config.EngineProfiles.TryGetValue(dlg.WhiteEngine, out var wProf);
-            config.EngineProfiles.TryGetValue(dlg.BlackEngine, out var bProf);
-            _matchWhiteName     = !string.IsNullOrEmpty(wProf?.DisplayName) ? wProf!.DisplayName : Path.GetFileNameWithoutExtension(dlg.WhiteEngine);
-            _matchBlackName     = !string.IsNullOrEmpty(bProf?.DisplayName) ? bProf!.DisplayName : Path.GetFileNameWithoutExtension(dlg.BlackEngine);
-            _matchWhiteElo      = wProf?.Elo ?? 0;
-            _matchBlackElo      = bProf?.Elo ?? 0;
-            _matchWhiteFileName = dlg.WhiteEngine;
-            _matchBlackFileName = dlg.BlackEngine;
-
-            // Series init (single game)
-            _seriesTotal            = 1;
-            _seriesPlayed           = 0;
-            _seriesEng1Score        = 0;
-            _seriesEng2Score        = 0;
-            _seriesEng1File         = dlg.WhiteEngine;
-            _seriesEng2File         = dlg.BlackEngine;
-            _seriesCurrentWhiteFile = dlg.WhiteEngine;
-            lblSeriesScore.Text     = "";
-
-            // Seed position counts for threefold detection
-            _watchRepetitions.Reset(chapter.Fen);
-
-            // Output header
-            analysisOutput.AppendText($"Engine Watch — {chapter.ChapterName}\n");
-            analysisOutput.AppendText($"{_matchWhiteName} vs {_matchBlackName}  |  60+0\n\n");
-            _matchTranscript.Clear();
-            _matchTranscript.Append(analysisOutput.Text);
-
-            // Set up match service
-            matchService?.Dispose();
-            matchService = new Services.EngineMatchService(config);
-            _previousMatchEval = null;
-            matchService.OnMovePlayed           += MatchService_OnMovePlayed;
-            matchService.OnClockUpdated         += MatchService_OnClockUpdated;
-            matchService.OnMatchEnded           += MatchService_OnMatchEnded;
-            matchService.OnStatusChanged        += MatchService_OnStatusChanged;
-            matchService.OnAnnotatorEvalUpdated += MatchService_OnAnnotatorEvalUpdated;
-            boardControl.AnimationCompleted     += MatchBoard_AnimationCompleted;
-
-            // Set annotator engine for eval bar
-            matchService.AnnotatorEngine = engineService;
-            matchService.AnnotatorDepth  = config.EngineDepth;
-            SetEngineInfoLabels(wProf, bProf, dlg.WhiteEngine, dlg.BlackEngine);
-
-            // 60+0 time control
-            var tc = new EngineMatchTimeControl
-            {
-                Type        = TimeControlType.TotalPlusIncrement,
-                TotalTimeMs = 60_000,
-                IncrementMs = 0
-            };
-
-            clockTimer.Start();
-            matchRunning = true;
-            ApplyModeGating();
-            _matchLiveAnchor = moveTree.CurrentNode;
-            _matchLiveEval = null;
-
-            await matchService.StartMatchAsync(whitePath, blackPath, _matchWhiteName, _matchBlackName, tc, chapter.Fen);
+            await _match.StartWatchAsync(chapter.ChapterName, chapter.Fen, dlg.WhiteEngine, dlg.BlackEngine);
         }
 
         internal static readonly (string Label, string? Theme)[] _puzzleThemeOptions =

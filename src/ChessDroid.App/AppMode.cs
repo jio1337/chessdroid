@@ -12,7 +12,7 @@ namespace ChessDroid
     ///
     /// Deliberately NOT included: Chess960 (_chess960Active) is an orthogonal board-variant
     /// setting that combines with any mode, not a mode itself; _bookArrowsActive/_autoPlaying
-    /// are transient display toggles; DrillBotActive/_drillWatchActive are sub-flavors of
+    /// are transient display toggles; DrillBotActive/DrillWatchActive are sub-flavors of
     /// Bot/Match, not separate modes; _trainingUiVisible (panel open) is not the same as
     /// Training (a game actively running) — you can browse the panel with no game active.
     /// </summary>

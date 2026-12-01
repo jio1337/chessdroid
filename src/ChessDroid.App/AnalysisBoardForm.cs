@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using ChessDroid.Controls;
 using ChessDroid.Models;
+using ChessDroid.Modes;
 using ChessDroid.Services;
 using ChessDroid.Views;
 
@@ -59,48 +60,32 @@ namespace ChessDroid
             => node != null && lookup != null && lookup.TryGetValue(node, out var r) && !string.IsNullOrEmpty(r.Symbol)
                 ? r.Symbol : null;
 
-        // Engine match
-        internal EngineMatchService? matchService;
-        private System.Windows.Forms.Timer clockTimer = null!;
-        private bool matchRunning;
-        private double? _previousMatchEval; // Track previous eval for brilliant move detection
-
-        // Tracks the actual tip of a live engine match (Engine Match / Drill Watch Engines),
-        // independent of moveTree.CurrentNode — lets the viewer navigate/browse the game
-        // history while the match keeps playing in the background without corrupting the
-        // live game line or desyncing the board. Null when no match is running.
-        private MoveNode? _matchLiveAnchor;
-        // Latest annotator eval of the live position, restored on returning to the live tip.
-        private string? _matchLiveEval;
+        // Engine match and drill Watch Engines (Modes/MatchController.cs).
+        private readonly MatchController _match;
+        private bool matchRunning => _match.Running;
+        // A drill's Watch Engines game is running (it keeps the Training panel open).
+        internal bool DrillWatchActive => _match.Watching;
+        /// <summary>Stops the engine match or Watch Engines game being played.</summary>
+        internal void StopEngineMatch() => _match.Stop();
 
         /// <summary>True when auto-analysis should run on the currently browsed position:
         /// always outside a match, or during a match only while browsing away from the
         /// live tip (the live tip's eval already comes from the match's own annotator).</summary>
-        private bool ShouldAutoAnalyzeDuringNav() => !matchRunning || moveTree.CurrentNode != _matchLiveAnchor;
+        private bool ShouldAutoAnalyzeDuringNav() => !matchRunning || moveTree.CurrentNode != _match.LiveAnchor;
 
-        // analysisOutput doubles as both the running match transcript (built incrementally
-        // by MatchService_OnMovePlayed) and the single-position analysis report (rebuilt
-        // from scratch by RenderAnalysisReport whenever TriggerAutoAnalysis fires on a
-        // browsed position). _matchTranscript is the match log's own persistent copy, so
-        // browsing can safely let analysisOutput get overwritten with an analysis report
-        // without losing the match transcript — RestoreMatchTranscriptIfBackOnLiveTip puts
-        // it back once the viewer returns to following the live game.
-        private readonly System.Text.StringBuilder _matchTranscript = new();
-
-        private bool IsOnLiveLine(MoveNode node)
-        {
-            for (var n = _matchLiveAnchor; n != null; n = n.Parent)
-                if (n == node) return true;
-            return false;
-        }
+        // analysisOutput doubles as both the running match log and the single-position
+        // analysis report (rebuilt whenever TriggerAutoAnalysis fires on a browsed position).
+        // The match keeps its own copy of the log (MatchController.Transcript), which
+        // RestoreMatchTranscriptIfBackOnLiveTip puts back once the viewer returns to the
+        // live game.
 
         private void RestoreMatchTranscriptIfBackOnLiveTip()
         {
-            if (!matchRunning || moveTree.CurrentNode != _matchLiveAnchor) return;
+            if (!matchRunning || moveTree.CurrentNode != _match.LiveAnchor) return;
             analysisOutput.Clear();
-            analysisOutput.AppendText(_matchTranscript.ToString());
+            analysisOutput.AppendText(_match.Transcript.ToString());
             analysisOutput.ScrollToCaret();
-            if (!string.IsNullOrEmpty(_matchLiveEval)) UpdateEvalBar(_matchLiveEval);
+            if (!string.IsNullOrEmpty(_match.LiveEval)) UpdateEvalBar(_match.LiveEval);
 
             // Same leak as the Training panel's arrow bug: analysis of a browsed position
             // draws engine/book arrows, but landing back on the live tip skips analysis
@@ -111,21 +96,7 @@ namespace ChessDroid
             _bookArrowsActive = false;
         }
 
-        private bool _awaitingMatchAnimation;
-        private int _matchWhiteElo;
-        private int _matchBlackElo;
-        private string _matchWhiteFileName = "";
-        private string _matchBlackFileName = "";
         private string[] _matchEngineFiles = [];
-        // Series tracking
-        private int    _seriesTotal    = 1;
-        private int    _seriesPlayed;
-        private double _seriesEng1Score;
-        private double _seriesEng2Score;
-        private string _seriesEng1File = "";
-        private string _seriesEng2File = "";
-        private string _seriesCurrentWhiteFile = "";
-        private string _seriesStartFen = "";
         private OpeningEntry? _matchBookOpening;
         // Chess960 matches: variant picker, optional start-position number (empty = random)
         // and a re-roll button, right of the Auto-adjudicate / Auto-save PGN checkboxes.
@@ -135,7 +106,6 @@ namespace ChessDroid
         private readonly TextBox  txtMatch960Pos    = new() { Font = new Font("Courier New", 9F), Location = new Point(222, 288), Size = new Size(56, 23), PlaceholderText = "random", Visible = false };
         private readonly Button   btnMatch960Roll   = new() { Text = "🎲", Font = new Font("Segoe UI Emoji", 9F), Location = new Point(282, 285), Size = new Size(40, 29), Visible = false };
         // A random Chess960 series gets a new position every 2 games (each played with both colours).
-        private bool _series960Random;
         // Always-visible sign that the board plays Chess960 rules (next to "White to move");
         // shown/hidden only by SetChess960Mode, the single switch for the mode.
         private readonly Label lblChess960Badge = new()
@@ -145,7 +115,6 @@ namespace ChessDroid
             ForeColor = Color.White, BackColor = Color.FromArgb(0, 137, 123),
             Padding = new Padding(4, 1, 4, 1)
         };
-        private int _match960Position = -1;
         // Overlay labels on top/bottom material strips showing engine name + ELO during a match
         private Label _lblBlackEngineInfo = null!;
         private Label _lblWhiteEngineInfo = null!;
@@ -262,8 +231,6 @@ namespace ChessDroid
         private Modes.IModeController? CurrentModeController;
 
         private bool _chess960Active;
-        internal bool _drillWatchActive; // true while a drill Watch Engines session is running
-        private readonly RepetitionTracker _watchRepetitions = new();
         private bool _matchPanelActive;
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
         private bool _bookArrowsActive; // true when book arrows are shown (suppress engine arrows)
@@ -294,8 +261,6 @@ namespace ChessDroid
         // Game library
         private GameLibraryService? _libraryService;
         private Dictionary<string, string> _pgnHeaders = new();
-        private string _matchWhiteName = "";
-        private string _matchBlackName = "";
         private string _libraryGameId = "";
 
         private EvalGraphControl? _evalGraph;
@@ -307,6 +272,8 @@ namespace ChessDroid
 
             InitializeComponent();
             AssignThemeRoles();
+            _match = new MatchController(this);
+            boardControl.AnimationCompleted += (_, _) => _match.AnimationCompleted();
 
             // Engine info labels — overlay right side of material strips during engine matches
             var infoLabelFont = new Font("Consolas", 8F);
@@ -384,7 +351,7 @@ namespace ChessDroid
 
         // Stockfish exits cleanly on stdin EOF, but other bundled UCI engines (and any
         // hung/unresponsive process) may not — none of engineService/the bot engine/
-        // matchService were ever disposed on close, leaving orphaned engine processes
+        // the match engines were ever disposed on close, leaving orphaned engine processes
         // behind after the app exits.
         private void AnalysisBoardForm_FormClosing(object? sender, FormClosingEventArgs e)
         {
@@ -409,7 +376,7 @@ namespace ChessDroid
             _bot?.Dispose();
             _sideEngineClosed = true;
             _sideEngine?.Dispose();
-            matchService?.Dispose();
+            _match.Dispose();
         }
 
         private async Task InitializeEngineAsync()
@@ -869,10 +836,6 @@ namespace ChessDroid
             lblChess960Badge.BringToFront();
             toolTip.SetToolTip(lblChess960Badge, "Chess960 rules: castle by moving the king onto its rook.\nLoading a normal position (FEN, PGN, New Game) switches back to standard chess.");
 
-            // Initialize clock timer
-            clockTimer = new System.Windows.Forms.Timer();
-            clockTimer.Interval = 100;
-            clockTimer.Tick += ClockTimer_Tick;
 
             _autoPlayTimer = new System.Windows.Forms.Timer();
             _autoPlayTimer.Interval = 400;
@@ -1280,10 +1243,7 @@ namespace ChessDroid
             _classificationLookup = null;
             consoleFormatter?.SetActiveClassification(null);
             _pgnHeaders = new(); _importedFinalFen = null;
-            _matchWhiteName = "";
-            _matchBlackName = "";
-            _matchWhiteFileName = "";
-            _matchBlackFileName = "";
+            _match.ClearPlayers();
             _lblBlackEngineInfo.Visible = false;
             _lblWhiteEngineInfo.Visible = false;
             _libraryGameId = "";
@@ -1347,8 +1307,7 @@ namespace ChessDroid
             _classificationLookup = null;
             consoleFormatter?.SetActiveClassification(null);
             _pgnHeaders = new(); _importedFinalFen = null;
-            _matchWhiteName = ""; _matchBlackName = "";
-            _matchWhiteFileName = ""; _matchBlackFileName = "";
+            _match.ClearPlayers();
             _lblBlackEngineInfo.Visible = false;
             _lblWhiteEngineInfo.Visible = false;
             _libraryGameId = "";
@@ -1441,7 +1400,7 @@ namespace ChessDroid
 
             // During a match only the viewer's own variation moves can be taken back: the
             // live game's moves (the anchor and everything before it) belong to the engines.
-            if (matchRunning && _matchLiveAnchor != null && IsOnLiveLine(moveTree.CurrentNode))
+            if (matchRunning && _match.LiveAnchor != null && _match.IsOnLiveLine(moveTree.CurrentNode))
             {
                 lblStatus.Text = "Can't take back the engines' moves during a match";
                 return;
@@ -1581,7 +1540,7 @@ namespace ChessDroid
             // Was a silent no-op — clicking Auto-Play while an engine match is live did
             // nothing with zero status feedback ("phantom clicks"), whether the match was
             // currently at the live position or the user had navigated back in history.
-            if (matchService?.IsRunning == true)
+            if (_match.ServiceRunning)
             {
                 lblStatus.Text = "Stop the match first";
                 return;
@@ -1753,7 +1712,7 @@ namespace ChessDroid
             // Intercept arrow keys before they're used for control navigation.
             // Navigation keys are allowed during a running match — they browse the move
             // tree (safe: live moves always extend the match's own anchor, not wherever
-            // the viewer navigated, see _matchLiveAnchor) — but Ctrl+N would start a brand
+            // the viewer navigated, see MatchController.LiveAnchor) — but Ctrl+N would start a brand
             // new game out from under a running match, so that one still needs the guard.
             // Each shortcut works only while its button does: the modes grey buttons out
             // (Bot, Match, the Training panel), and the keys used to bypass that, e.g. Ctrl+N

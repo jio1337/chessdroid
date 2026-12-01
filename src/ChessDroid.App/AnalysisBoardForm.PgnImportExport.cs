@@ -168,8 +168,8 @@ namespace ChessDroid
                 if (!string.IsNullOrEmpty(o)) opening = o;
             }
 
-            string white = !string.IsNullOrEmpty(_matchWhiteName) ? _matchWhiteName : _pgnHeaders.GetValueOrDefault("White", "?");
-            string black = !string.IsNullOrEmpty(_matchBlackName) ? _matchBlackName : _pgnHeaders.GetValueOrDefault("Black", "?");
+            string white = !string.IsNullOrEmpty(_match.WhiteName) ? _match.WhiteName : _pgnHeaders.GetValueOrDefault("White", "?");
+            string black = !string.IsNullOrEmpty(_match.BlackName) ? _match.BlackName : _pgnHeaders.GetValueOrDefault("Black", "?");
 
             // If re-saving a library game and names are still unknown, use whatever was last saved
             if (!string.IsNullOrEmpty(_libraryGameId) && _libraryService != null)
@@ -268,8 +268,8 @@ namespace ChessDroid
 
         private string GeneratePgn(string? white = null, string? black = null)
         {
-            white ??= !string.IsNullOrEmpty(_matchWhiteName) ? _matchWhiteName : _pgnHeaders.GetValueOrDefault("White", "?");
-            black ??= !string.IsNullOrEmpty(_matchBlackName) ? _matchBlackName : _pgnHeaders.GetValueOrDefault("Black", "?");
+            white ??= !string.IsNullOrEmpty(_match.WhiteName) ? _match.WhiteName : _pgnHeaders.GetValueOrDefault("White", "?");
+            black ??= !string.IsNullOrEmpty(_match.BlackName) ? _match.BlackName : _pgnHeaders.GetValueOrDefault("Black", "?");
 
             var sb = new System.Text.StringBuilder();
 
@@ -277,10 +277,10 @@ namespace ChessDroid
             // otherwise the loaded PGN's headers are kept (they used to be replaced by "Chess
             // Analysis" and today's date, so an 1874 game saved from the board lost its event,
             // date and ratings).
-            bool fromMatch = !string.IsNullOrEmpty(_matchWhiteName) || !string.IsNullOrEmpty(_matchBlackName);
+            bool fromMatch = !string.IsNullOrEmpty(_match.WhiteName) || !string.IsNullOrEmpty(_match.BlackName);
             string result = CurrentGameResult();
             foreach (string header in PgnWriter.HeaderLines(fromMatch ? new Dictionary<string, string>() : _pgnHeaders,
-                         white, black, fromMatch ? _matchWhiteElo : 0, fromMatch ? _matchBlackElo : 0, DateTime.Now, result))
+                         white, black, fromMatch ? _match.WhiteElo : 0, fromMatch ? _match.BlackElo : 0, DateTime.Now, result))
                 sb.AppendLine(header);
             if (_classificationLookup != null)
             {
@@ -325,10 +325,7 @@ namespace ChessDroid
                 var headers = game.Headers;
 
                 _pgnHeaders = headers;
-                _matchWhiteName = "";
-                _matchBlackName = "";
-                _matchWhiteFileName = "";
-                _matchBlackFileName = "";
+                _match.ClearPlayers();
                 ShowPgnPlayerLabels();
                 _libraryGameId = "";
 
