@@ -1447,12 +1447,18 @@ namespace ChessDroid
                 return;
             }
 
-            // Cancel any pending bot move, then issue a fresh CTS so the next
-            // MakeBotMoveAsync call doesn't immediately see a cancelled token.
-            _bot?.CancelPendingMove();
+            int movesToTakeBack = 1;
+            if (_bot != null)
+            {
+                // Back to before the user's last move: that move, plus the bot's reply if it
+                // came. (Always taking back two removed the bot's previous move too when it
+                // hadn't replied yet, leaving the user moving the bot's pieces.)
+                movesToTakeBack = _bot.MovesToTakeBack(PathFromRoot(moveTree.CurrentNode));
+                if (movesToTakeBack == 0) { lblStatus.Text = "No move of yours to take back"; return; }
+            }
 
-            // In bot mode, take back 2 moves (bot's move + user's move)
-            int movesToTakeBack = BotActive ? 2 : 1;
+            // Abandon the bot's move in progress; its later moves still play.
+            _bot?.CancelPendingMove();
 
             for (int i = 0; i < movesToTakeBack; i++)
             {
@@ -1476,6 +1482,15 @@ namespace ChessDroid
             boardControl.InteractionEnabled = true;
             lblStatus.Text = BotActive ? "Your turn — move taken back" : "Move taken back";
             RestoreMatchTranscriptIfBackOnLiveTip(); // no-op unless back on a live match's tip
+        }
+
+        /// <summary>The positions (FENs) from the game's start to <paramref name="node"/>.</summary>
+        private static List<string> PathFromRoot(MoveNode node)
+        {
+            var fens = new List<string>();
+            for (var n = node; n != null; n = n.Parent) fens.Add(n.FEN);
+            fens.Reverse();
+            return fens;
         }
 
         private void BtnPrevMove_Click(object? sender, EventArgs e)

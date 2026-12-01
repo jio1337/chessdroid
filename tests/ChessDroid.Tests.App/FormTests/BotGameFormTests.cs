@@ -11,6 +11,7 @@ namespace ChessDroid.Tests.App.FormTests;
 [Collection("Form")]
 public class BotGameFormTests
 {
+    private static readonly string[] FirstMoves = { "e2e4", "d2d4", "c2c4", "g1f3", "b1c3" };
     private const string BackRankMate = "7k/6pp/8/8/8/8/8/R5K1 w - - 0 1";   // Ra8#
 
     [EngineFact]
@@ -127,5 +128,41 @@ public class BotGameFormTests
         Assert.True(d.BotActive, "the game ended: " + d.Status);
         Assert.Equal("d4", d.MainLine()[0]);
         Assert.StartsWith("Your turn", d.Status, StringComparison.Ordinal);
+    });
+
+    // Take back always removed two moves (the bot's reply and the user's move). Taken back
+    // before the bot replied, it removed the user's move and the bot's previous one: the bot
+    // was left to move, nothing asked it to, and the user moved the bot's pieces.
+    [EngineFact]
+    public void TakingBackBeforeTheBotRepliesReturnsToTheUsersTurn() => FormTestHost.Run(async d =>
+    {
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false });
+        d.UserMove("e2e4");
+        await FormDriver.WaitUntil(() => d.MoveCount == 2 && d.BoardInteractive, "the bot's reply");
+        string afterBotReply = d.Fen;
+
+        d.UserMove("d2d4");
+        d.Click("Take Back");                                  // at once: the bot hasn't replied
+        Assert.Equal(2, d.MoveCount);
+        Assert.Equal(afterBotReply, d.Fen);                    // White (the user) to move
+        Assert.Equal("Your turn — move taken back", d.Status);
+
+        d.UserMove("g1f3");
+        await FormDriver.WaitUntil(() => d.MoveCount == 4 || !d.BotActive, "the bot's reply", seconds: 30);
+        Assert.True(d.BotActive, "the game ended: " + d.Status);
+        Assert.Equal(" w ", d.Fen.Substring(d.Fen.IndexOf(' '), 3));   // the bot played Black
+    });
+
+    // Taking back the bot's first move when the user has not moved yet: nothing of the
+    // user's to take back, so the game stays as it is.
+    [EngineFact]
+    public void TakeBackWithNoUserMoveLeavesTheGameAlone() => FormTestHost.Run(async d =>
+    {
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = true });
+        await FormDriver.WaitUntil(() => d.MoveCount == 1 && d.BoardInteractive, "the bot's first move");
+        string fen = d.Fen;
+        d.Click("Take Back");
+        Assert.Equal(1, d.MoveCount);
+        Assert.Equal(fen, d.Fen);
     });
 }

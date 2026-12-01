@@ -123,6 +123,23 @@ namespace ChessDroid.Modes
             RequestBotMove();
         }
 
+        /// <summary>
+        /// How many moves Take Back removes from the end of <paramref name="fensFromStart"/>
+        /// (the game's positions, first to current): back to before the user's last move, so
+        /// it is the user's turn again. That is the user's move plus the bot's reply, or just
+        /// the user's move when the bot hasn't replied yet; 0 when the user hasn't moved.
+        /// </summary>
+        public int MovesToTakeBack(IReadOnlyList<string> fensFromStart)
+        {
+            for (int i = fensFromStart.Count - 1, moves = 1; i > 0; i--, moves++)
+            {
+                // The move into position i was the user's if the bot is to move there.
+                bool botToMove = SideToMoveIsWhite(fensFromStart[i]) == Settings.BotPlaysWhite;
+                if (botToMove) return moves;
+            }
+            return 0;
+        }
+
         /// <summary>Abandons the bot's move in progress (take back); later moves still play.</summary>
         public void CancelPendingMove()
         {
@@ -153,8 +170,9 @@ namespace ChessDroid.Modes
         private async Task BotMoveAsync()
         {
             if (_engine == null) return;   // stopped or over
+            var token = _moveCts.Token;    // this move's: a take back cancels it
 
-            try { await Task.Delay(_replyDelayMs, _moveCts.Token); }
+            try { await Task.Delay(_replyDelayMs, token); }
             catch (OperationCanceledException) { return; }
 
             _host.SetBoardInteraction(false);
@@ -164,7 +182,7 @@ namespace ChessDroid.Modes
             {
                 string fen = _host.Fen;
                 int moveTimeMs = Settings.GetMoveTimeMs();
-                var (bestMove, eval) = await _engine.GetMoveAsync(fen, $"go movetime {moveTimeMs}", moveTimeMs + 5000, _moveCts.Token);
+                var (bestMove, eval) = await _engine.GetMoveAsync(fen, $"go movetime {moveTimeMs}", moveTimeMs + 5000, token);
 
                 if (_engine == null) return;   // stopped while the engine was thinking
                 if (string.IsNullOrEmpty(bestMove))

@@ -209,6 +209,22 @@ public class BotSessionTests
         Assert.Equal("~3650 CCRL", bot.DifficultyLabel());
     }
 
+    // Positions from the start; the user plays White against the bot (Black) unless stated.
+    private const string W1 = "8/8/8/8/8/8/8/8 w - - 0 1", B1 = "8/8/8/8/8/8/8/8 b - - 0 1";
+
+    [Theory]
+    [InlineData(false, new[] { W1, B1, W1 }, 2)]       // the bot replied: its move and the user's
+    [InlineData(false, new[] { W1, B1, W1, B1 }, 1)]   // the bot hasn't replied: the user's move only
+    [InlineData(false, new[] { W1 }, 0)]               // the user hasn't moved
+    [InlineData(true, new[] { W1, B1 }, 0)]            // only the bot's (White's) first move
+    [InlineData(true, new[] { W1, B1, W1 }, 1)]        // the user (Black) moved, no reply yet
+    [InlineData(true, new[] { W1, B1, W1, B1 }, 2)]
+    public void TakeBackGoesBackToBeforeTheUsersLastMove(bool botPlaysWhite, string[] fens, int expected)
+    {
+        var (bot, _, _) = NewGame(botPlaysWhite);
+        Assert.Equal(expected, bot.MovesToTakeBack(fens));
+    }
+
     [Theory]
     [InlineData("7k/6pp/8/8/8/8/8/R5K1 w - - 0 1", true)]
     [InlineData(BlackMated, false)]
