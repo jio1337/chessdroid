@@ -11,6 +11,7 @@ namespace ChessDroid.Modes
         MatchRunning  = 1 << 2,
         TrainingPanel = 1 << 3,
         Reviewing     = 1 << 4,   // game review (move classification) in progress
+        TrainingGame  = 1 << 5,   // a puzzle / vision / opening / square round is being played
     }
 
     /// <summary>The toolbar actions whose availability depends on the mode.</summary>
@@ -58,7 +59,9 @@ namespace ChessDroid.Modes
             ToolbarAction.StartMatch    => Bot | Match | Review,
             // Board controls
             ToolbarAction.TakeBack      => ActiveModes.BotChallenge | Training,   // match: variations only (handler)
-            ToolbarAction.Navigate      => Training,
+            // Browsing moves only waits for a training round, not for the panel itself: a drill's
+            // game (Watch engines, Practice vs Bot) is browsed with the panel open.
+            ToolbarAction.Navigate      => ActiveModes.TrainingGame,
             ToolbarAction.AutoPlay      => Training,
             ToolbarAction.FlipBoard     => Training,
             _ => ActiveModes.None,

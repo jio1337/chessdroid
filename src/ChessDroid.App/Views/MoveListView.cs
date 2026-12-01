@@ -231,6 +231,23 @@ namespace ChessDroid.Views
 
         // ── Input ────────────────────────────────────────────────────────────
 
+        /// <summary>
+        /// Arrow/Home/End/Page keys always go through the form's move-by-move navigation (or do
+        /// nothing where navigation is blocked). Left to the list, they moved row by row, and each
+        /// row selects its white move, so Right skipped every black move.
+        /// </summary>
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            switch (keyData & Keys.KeyCode)
+            {
+                case Keys.Left: case Keys.Right: case Keys.Up: case Keys.Down:
+                case Keys.Home: case Keys.End: case Keys.PageUp: case Keys.PageDown:
+                    base.ProcessCmdKey(ref msg, keyData);   // parents first: the form navigates if allowed
+                    return true;                             // never the list's own row-by-row movement
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
         protected override void OnMouseDown(MouseEventArgs e)
         {
             int idx = IndexFromPoint(e.Location);

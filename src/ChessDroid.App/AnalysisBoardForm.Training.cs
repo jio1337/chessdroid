@@ -22,7 +22,13 @@ namespace ChessDroid
         private static readonly Color TrainingOkColor    = Color.FromArgb(175, 50, 205, 50);
 
         private bool _trainingUiVisible;
-        internal bool _trainingGameActive;
+        // A training round is being played. Setting it refreshes the toolbar (ModeGate).
+        private bool _trainingGameActiveValue;
+        internal bool _trainingGameActive
+        {
+            get => _trainingGameActiveValue;
+            set { _trainingGameActiveValue = value; ApplyModeGating(); }
+        }
         private string? _trainingPreFen;
         // The analysis position when Training opened, if the board was in Chess960 mode
         // (saved in that mode, so its castling rook files survive). Training is standard

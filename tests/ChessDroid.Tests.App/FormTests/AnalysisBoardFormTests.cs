@@ -27,6 +27,8 @@ public class AnalysisBoardFormTests
     private static readonly string[] KingsGambitRows =
         { "1. e4 | e5", "2. f4 | exf4", "3. Bc4 | Qh4+", "4. Kf1", "(2...d5", "3. exd5" };
 
+    private static readonly string[] MainLineStart = { "e4", "e5", "f4", "exf4" };
+
     private static readonly string[] PositionButtons =
         { "New Game", "Load FEN", "Import PGN", "Library", "Openings", "Settings", "Analyze" };
 
@@ -109,6 +111,24 @@ public class AnalysisBoardFormTests
         Assert.Equal(("d5", 4), (d.CurrentSan, d.SelectedRow));
         d.ClickMoveListRow(0, blackHalf: true);
         Assert.Equal(("e5", 0), (d.CurrentSan, d.SelectedRow));
+    });
+
+    // With the Training panel open (e.g. browsing a drill's game), arrow keys in the move list
+    // went row by row and selected each row's white move, skipping every black move.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ArrowKeysInTheMoveListGoMoveByMove(bool trainingPanelOpen) => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        if (trainingPanelOpen) d.Click("Training");
+        var seen = new List<string>();
+        for (int i = 0; i < 4; i++) { d.PressKeyInMoveList(Keys.Right); seen.Add(d.CurrentSan); }
+        Assert.Equal(MainLineStart, seen);
+        d.PressKeyInMoveList(Keys.Left);
+        Assert.Equal("f4", d.CurrentSan);
+        d.PressKeyInMoveList(Keys.Home);
+        Assert.Equal(StartFen, d.Fen);
     });
 
     [Fact]

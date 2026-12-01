@@ -182,6 +182,7 @@ namespace ChessDroid
             if (matchRunning) m |= Modes.ActiveModes.MatchRunning;
             if (_trainingUiVisible) m |= Modes.ActiveModes.TrainingPanel;
             if (_reviewRunning) m |= Modes.ActiveModes.Reviewing;
+            if (_trainingGameActive) m |= Modes.ActiveModes.TrainingGame;
             return m;
         }
 

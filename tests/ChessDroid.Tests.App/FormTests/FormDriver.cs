@@ -58,8 +58,26 @@ internal sealed class FormDriver
         Application.DoEvents();
     }
 
+    /// <summary>
+    /// Presses a key with the move list focused, through the real message loop (the same path
+    /// as a keyboard press: the list, then the form, get to process it).
+    /// </summary>
+    public void PressKeyInMoveList(Keys key)
+    {
+        var list = Get<ListBox>("moveListBox");
+        list.Focus();
+        PostMessage(list.Handle, 0x0100, (IntPtr)(int)key, IntPtr.Zero);   // WM_KEYDOWN
+        PostMessage(list.Handle, 0x0101, (IntPtr)(int)key, IntPtr.Zero);   // WM_KEYUP
+        Application.DoEvents();
+    }
+
+    public bool MoveListFocused => Get<ListBox>("moveListBox").Focused;
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
     // ── Internals ────────────────────────────────────────────────────────
     private ChessBoardControl Board => Get<ChessBoardControl>("boardControl");

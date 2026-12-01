@@ -45,10 +45,16 @@ public class ModeGateTests
             OpenLibrary, Openings, Analyze, Settings, Training, Tournament, Chess960, StartMatch);
 
     [Fact]
-    public void TrainingPanelMatchesTheOldTrainingList()
+    public void TrainingPanelMatchesTheOldTrainingListExceptBrowsing()
+        // Browsing moves stays allowed with the panel open (a drill's game is browsed there);
+        // blocking it sent the arrow keys to the list, which moved row by row, skipping black.
         => AssertDisabledExactly(ActiveModes.TrainingPanel,
-            NewGame, FlipBoard, TakeBack, Navigate, AutoPlay, PlayBot, EditPosition, Settings,
+            NewGame, FlipBoard, TakeBack, AutoPlay, PlayBot, EditPosition, Settings,
             LoadFen, ImportPgn, OpenLibrary, Openings, Analyze);
+
+    [Fact]
+    public void ATrainingRoundBlocksBrowsing()
+        => AssertDisabledExactly(ActiveModes.TrainingGame, Navigate);
 
     [Fact]
     public void ReviewMatchesTheOldReviewListPlusThe960Browser()
@@ -62,7 +68,7 @@ public class ModeGateTests
     public void OverlappingModesBlockEverythingTheirPartsBlock()
     {
         var single = new[] { ActiveModes.BotGame, ActiveModes.BotChallenge, ActiveModes.MatchRunning,
-                             ActiveModes.TrainingPanel, ActiveModes.Reviewing };
+                             ActiveModes.TrainingPanel, ActiveModes.Reviewing, ActiveModes.TrainingGame };
         for (int mask = 0; mask < 1 << single.Length; mask++)
         {
             var combo = ActiveModes.None;
