@@ -485,7 +485,6 @@ namespace ChessDroid
             Theming.SetRole(btnStopMatch, ThemeRole.StopButton);
             Theming.SetRole(lblChess960Badge, ThemeRole.Untouched);   // fixed teal badge
             Theming.SetRole(lblMatchOpening, ThemeRole.Untouched);    // grey hint text
-            Theming.SetRole(numGames, ThemeRole.Untouched);
         }
 
         private void ApplyConsoleFont()

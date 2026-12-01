@@ -121,6 +121,37 @@ internal sealed class FormDriver
         }
     }
 
+    /// <summary>Switches the colour theme, as Settings does when closed with OK.</summary>
+    public void SetTheme(string theme)
+    {
+        Get<AppConfig>("config").Theme = theme;
+        Invoke("ApplyTheme");
+    }
+
+    /// <summary>Every control in the window, the hidden ones (Match, Training panels) included.</summary>
+    public IEnumerable<Control> AllControls()
+    {
+        var stack = new Stack<Control>(new[] { (Control)_form });
+        while (stack.Count > 0)
+        {
+            var c = stack.Pop();
+            yield return c;
+            foreach (Control child in c.Controls) stack.Push(child);
+        }
+    }
+
+    public Control MatchGamesBox => Get<Control>("numGames");
+    public Control MatchDepthBox => Get<Control>("numDepth");
+
+    /// <summary>Shows a drill description in the Training panel's Drill mode; returns the box showing it.</summary>
+    public Control ShowDrillDescription(string text)
+    {
+        Invoke("SetTrainingMode", TrainingSubMode.Drill);
+        Invoke("SetDrillDescription", text);
+        var panel = Get<object>("_trainingPanel");
+        return (Control)panel.GetType().GetField("_lblDrillDesc", Flags)!.GetValue(panel)!;
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
