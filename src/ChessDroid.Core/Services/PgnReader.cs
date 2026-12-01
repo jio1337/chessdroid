@@ -72,7 +72,9 @@ namespace ChessDroid.Services
             var game = new PgnGame { Headers = headers, StartFen = startFen, Chess960 = chess960, Tree = new MoveTree(startFen) };
             var tree = game.Tree;
 
-            string moveText = string.Join(" ", lines.Skip(moveTextStart)).Replace("\r", " ").Replace("\n", " ");
+            // Line breaks are kept: a ";" comment runs to the end of its line. (The lines used to
+            // be joined with spaces first, so one ";" comment swallowed the rest of the game.)
+            string moveText = string.Join("\n", lines.Skip(moveTextStart)).Replace("\r", " ");
             string currentFen = startFen;
             MoveNode? lastAppliedNode = null;
             // Variation stack: tree position when entering ( ... ) blocks

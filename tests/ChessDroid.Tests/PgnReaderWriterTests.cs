@@ -85,6 +85,22 @@ namespace ChessDroid.Tests
             Assert.Equal("e4 e5 Nf3 Nc6 Bb5 a6", Sans(game.Tree.GetMainLine()));
         }
 
+        // A ";" comment runs to the end of its line. The reader joined the lines first, so one
+        // ";" comment swallowed every move after it.
+        [Fact]
+        public void ASemicolonCommentEndsAtTheEndOfItsLine()
+        {
+            var game = PgnReader.Read("[Event \"x\"]\n\n1. e4 e5 2. Nf3 ; a line comment\nNc6 3. Bb5 ; another\r\na6 *");
+            Assert.Equal("e4 e5 Nf3 Nc6 Bb5 a6", Sans(game.Tree.GetMainLine()));
+        }
+
+        [Fact]
+        public void ACommentSpanningLinesReadsAsOneLine()
+        {
+            var game = PgnReader.Read("1. e4 { first line\r\nsecond line } e5 *");
+            Assert.Equal("first line  second line", game.Annotations[0].Comment);
+        }
+
         [Fact]
         public void CheckMarksComeFromThePosition()
         {

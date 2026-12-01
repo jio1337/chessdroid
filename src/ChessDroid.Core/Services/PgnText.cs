@@ -44,7 +44,8 @@ namespace ChessDroid.Services
                 {
                     int end = moveText.IndexOf('}', i + 1);
                     if (end < 0) end = len - 1;
-                    tokens.Add(('C', moveText.Substring(i + 1, end - i - 1).Trim()));
+                    // A comment can span lines; it reads as one line of text.
+                    tokens.Add(('C', moveText.Substring(i + 1, end - i - 1).Replace('\r', ' ').Replace('\n', ' ').Trim()));
                     i = end + 1;
                 }
                 else if (c == '(')
