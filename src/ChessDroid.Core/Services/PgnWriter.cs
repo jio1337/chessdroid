@@ -103,16 +103,11 @@ namespace ChessDroid.Services
                 : $"{varNode.MoveNumber}... {cleanSan}";
             WriteToken(sb, ref lineLength, token(varNode, moveStr));
 
-            bool hadVariations = varNode.Children.Count > 1;
-            for (int i = 1; i < varNode.Children.Count; i++)
-            {
-                WriteToken(sb, ref lineLength, "(");
-                AppendVariation(varNode.Children[i], sb, ref lineLength, token);
-                WriteToken(sb, ref lineLength, ")");
-            }
-
-            bool nextNeedsNum = hadVariations && varNode.Children.Count > 0 && !varNode.Children[0].IsWhiteMove;
-            AppendSubtree(varNode, sb, ref lineLength, nextNeedsNum, token);
+            // The rest of the variation, including alternatives to its next move, is written by
+            // AppendSubtree, after the move they replace. (This used to write those alternatives
+            // here too, before that move: "2... d5 ( 3. Nc3 ) 3. exd5 ( 3. Nc3 )". The first copy
+            // replaced the wrong move, so re-importing it skipped moves.)
+            AppendSubtree(varNode, sb, ref lineLength, showMoveNum: false, token);
         }
     }
 }

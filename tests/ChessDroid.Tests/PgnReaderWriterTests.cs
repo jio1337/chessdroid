@@ -122,6 +122,29 @@ namespace ChessDroid.Tests
                 PgnWriter.MoveText(game.Tree.Root, (_, move) => move));
         }
 
+        // A variation inside a variation was written twice, the first copy before the move it
+        // replaces ("2... d5 ( 3. Nc3 ) 3. exd5 ( 3. Nc3 )"); re-importing then skipped moves.
+        [Fact]
+        public void AVariationInsideAVariationIsWrittenOnceAfterTheMoveItReplaces()
+        {
+            var game = PgnReader.Read(Gambit);
+            string text = PgnWriter.MoveText(game.Tree.Root, (_, move) => move);
+            Assert.Equal("1. e4 e5 2. f4 exf4 ( 2... d5 3. exd5 ( 3. Nc3 ) 3... Qxd5 ) 3. Bc4 Qh4+ 4. Kf1", text);
+            Assert.Equal(0, PgnReader.Read(text + " 1-0").SkippedMoves);
+        }
+
+        [Fact]
+        public void DeeplyNestedVariationsRoundTripWithoutSkippedMoves()
+        {
+            const string pgn = "1. e4 e5 2. Nf3 Nc6 (2... d6 3. d4 (3. Bc4 Be7 (3... h6 4. d4)) 3... exd4) (2... Nf6) 3. Bb5 *";
+            var first = PgnReader.Read(pgn);
+            string text = PgnWriter.MoveText(first.Tree.Root, (_, m) => m);
+            var again = PgnReader.Read(text + " *");
+            Assert.Equal(0, again.SkippedMoves);
+            static IEnumerable<string> All(MoveNode n) => n.Children.SelectMany(c => new[] { c.UciMove }.Concat(All(c)));
+            Assert.Equal(All(first.Tree.Root), All(again.Tree.Root));
+        }
+
         [Fact]
         public void TheTokenCallbackAddsAnnotations()
         {
