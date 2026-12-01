@@ -158,6 +158,31 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
+        /// A book move picked at random, each move as likely as its weight (how often the book
+        /// plays it): varied openings that still favour the main lines. Null when out of book.
+        /// </summary>
+        public PolyglotMove? GetWeightedRandomBookMove(string fen, Random random)
+            => PickWeighted(GetBookMovesForPosition(fen), random);
+
+        /// <summary>
+        /// Picks one of <paramref name="moves"/> with probability proportional to its weight
+        /// (all equally likely when no move has weight). Null for an empty list.
+        /// </summary>
+        public static PolyglotMove? PickWeighted(IReadOnlyList<PolyglotMove> moves, Random random)
+        {
+            if (moves.Count == 0) return null;
+            long total = moves.Sum(m => (long)Math.Max(0, m.Weight));
+            if (total == 0) return moves[random.Next(moves.Count)];
+            long roll = random.NextInt64(total);
+            foreach (var move in moves)
+            {
+                roll -= Math.Max(0, move.Weight);
+                if (roll < 0) return move;
+            }
+            return moves[^1];
+        }
+
+        /// <summary>
         /// Checks if a position is in any loaded book.
         /// </summary>
         public bool IsInBook(string fen)

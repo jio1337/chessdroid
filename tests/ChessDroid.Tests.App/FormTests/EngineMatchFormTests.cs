@@ -113,4 +113,21 @@ public class EngineMatchFormTests
         Assert.True(d.TrainingOpen);                           // still in the drill panel
         Assert.False(d.Enabled("New Game"));                   // Training's own restrictions
     });
+
+    // "Random" book openings took the book's top move every time: every game opened 1.e4 c5.
+    [EngineFact]
+    public void RandomBookOpeningsVary() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 8, useBook: true);
+        var openings = new HashSet<string>();
+        for (int i = 0; i < 8; i++)
+        {
+            d.StartMatch();
+            await FormDriver.WaitUntil(() => d.MatchOn, "the match to start", 30);
+            openings.Add(d.AnalysisText.Split('\n').Single(l => l.StartsWith("Book: ", StringComparison.Ordinal)));
+            d.StopMatch();
+            await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+        }
+        Assert.True(openings.Count >= 3, "only " + string.Join(" | ", openings));
+    });
 }
