@@ -152,7 +152,7 @@ namespace ChessDroid
 
         /// <summary>See AppMode.cs for what this does and doesn't cover.</summary>
         private AppMode CurrentAppMode =>
-            _botModeActive ? AppMode.Bot :
+            BotActive      ? AppMode.Bot :
             matchRunning   ? AppMode.Match :
             _trainingGameActive ? AppMode.Training :
             AppMode.Analysis;
@@ -177,8 +177,8 @@ namespace ChessDroid
         private Modes.ActiveModes CurrentActiveModes()
         {
             var m = Modes.ActiveModes.None;
-            if (_botModeActive) m |= Modes.ActiveModes.BotGame;
-            if (_botModeActive && _botSettings?.ChallengeMode == true) m |= Modes.ActiveModes.BotChallenge;
+            if (BotActive) m |= Modes.ActiveModes.BotGame;
+            if (_bot?.Settings.ChallengeMode == true) m |= Modes.ActiveModes.BotChallenge;
             if (matchRunning) m |= Modes.ActiveModes.MatchRunning;
             if (_trainingUiVisible) m |= Modes.ActiveModes.TrainingPanel;
             if (_reviewRunning) m |= Modes.ActiveModes.Reviewing;
@@ -245,7 +245,7 @@ namespace ChessDroid
 
         /// <summary>
         /// CHESSDROID_AUDIT.md §4, third slice: BtnStartMatch_Click and
-        /// DrillWatchEnginesAsync each had their own copy of "if (_botModeActive) {
+        /// DrillWatchEnginesAsync each had their own copy of "if (bot game active) {
         /// lblStatus.Text = "Stop bot mode first"; return; }" — a smaller duplicated family
         /// than RequireAnalysisMode/RequireMatchNotRunning (2 sites, not 4 or 7), same shape
         /// and same zero-behavior-change consolidation. Not merged into either of those: this
@@ -253,7 +253,7 @@ namespace ChessDroid
         /// </summary>
         private bool RequireBotModeNotActive(string blockedMessage)
         {
-            if (!_botModeActive) return true;
+            if (!BotActive) return true;
             lblStatus.Text = blockedMessage;
             return false;
         }
@@ -261,18 +261,10 @@ namespace ChessDroid
         /// <summary>See Modes/IModeController.cs for scope and why this is Exit-only.</summary>
         private Modes.IModeController? CurrentModeController;
 
-        // Bot mode
-        private bool _botModeActive;
         private bool _chess960Active;
-        private bool _drillBotActive; // true while a drill Practice vs Bot session is running
         internal bool _drillWatchActive; // true while a drill Watch Engines session is running
         private readonly RepetitionTracker _watchRepetitions = new();
         private bool _matchPanelActive;
-        private BotSettings? _botSettings;
-        private ChessEngineService? _botEngine;
-        private readonly RepetitionTracker _botRepetitions = new();
-        private CancellationTokenSource? _botMoveCts;
-        private Task? _botMoveTask; // in-flight MakeBotMoveAsync, awaited before disposing _botEngine
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
         private bool _bookArrowsActive; // true when book arrows are shown (suppress engine arrows)
         private System.Windows.Forms.Timer _autoPlayTimer = null!;
@@ -391,7 +383,7 @@ namespace ChessDroid
         }
 
         // Stockfish exits cleanly on stdin EOF, but other bundled UCI engines (and any
-        // hung/unresponsive process) may not — none of engineService/_botEngine/
+        // hung/unresponsive process) may not — none of engineService/the bot engine/
         // matchService were ever disposed on close, leaving orphaned engine processes
         // behind after the app exits.
         private void AnalysisBoardForm_FormClosing(object? sender, FormClosingEventArgs e)
@@ -414,7 +406,7 @@ namespace ChessDroid
             consoleFormatter?.Dispose();
             openingBookService?.Dispose();
             engineService?.Dispose();
-            _botEngine?.Dispose();
+            _bot?.Dispose();
             _sideEngineClosed = true;
             _sideEngine?.Dispose();
             matchService?.Dispose();
@@ -1155,19 +1147,14 @@ namespace ChessDroid
 
             // Auto-analyze if enabled (skip in bot mode — analysis runs after bot responds).
             // During a match, a viewer's own move (a variation) is analysed like browsing.
-            if (ShouldAutoAnalyzeDuringNav() && !_botModeActive)
+            if (ShouldAutoAnalyzeDuringNav() && !BotActive)
             {
                 _ = TriggerAutoAnalysis();
             }
 
             // Bot mode: trigger bot's response after user's move
-            if (_botModeActive && !matchRunning)
-            {
-                string userFen = boardControl.GetFEN();
-                string? draw = CheckBotDrawConditions(userFen);
-                if (draw != null) { HandleBotGameEnd(userFen, draw); return; }
-                _botMoveTask = MakeBotMoveAsync();
-            }
+            if (BotActive && !matchRunning)
+                _bot!.UserMoved(boardControl.GetFEN());
         }
 
         // Veto a legal-but-wrong puzzle/opening-training move before it commits to the board,
@@ -1211,7 +1198,7 @@ namespace ChessDroid
             // was open. Suppress it there too, except when a bot/match session is actively
             // running inside Training (drill-vs-bot, drill-watch) — those still want live
             // analysis assistance even though the panel stays visible throughout.
-            if (_trainingUiVisible && !_botModeActive && !matchRunning) return;
+            if (_trainingUiVisible && !BotActive && !matchRunning) return;
             // Classification is a long-running GetBestMoveAsync loop holding the engine's
             // analysis semaphore. GetBestMoveAsync sends "stop" to whatever is currently
             // analyzing BEFORE it waits for that semaphore — so if navigation fired another
@@ -1280,7 +1267,7 @@ namespace ChessDroid
         {
             CancelClassification();
             StopAutoPlay();
-            if (_botModeActive) StopBotMode();
+            if (BotActive) StopBotMode();
             boardControl.ClearEngineArrows();
             boardControl.ClearMoveAnnotation();
 
@@ -1329,15 +1316,11 @@ namespace ChessDroid
                     lblStatus.Text = "No engine configured — click ⚙ to set up";
                     return;
                 }
-                string[] engines = Directory.Exists(config.GetEnginesPath())
-                    ? Directory.GetFiles(config.GetEnginesPath(), "*.exe").Select(Path.GetFileName).Where(f => f != null).Cast<string>().ToArray()
-                    : Array.Empty<string>();
-                using var botDlg = new BotSettingsDialog(ThemeService.IsDarkTheme(config?.Theme),
-                    engines, config?.EngineProfiles ?? new(), config?.SelectedEngine ?? "");
-                if (botDlg.ShowDialog(this) != DialogResult.OK) return;
+                var settings = AskBotSettings(owner: this);
+                if (settings == null) return;
                 var controller = new BotModeController(this);
                 CurrentModeController = controller;
-                await controller.Enter(botDlg.Settings, resetBoard: false);
+                await controller.Enter(settings, resetBoard: false);
             }
         }
 
@@ -1345,7 +1328,7 @@ namespace ChessDroid
         {
             CancelClassification();
             StopAutoPlay();
-            if (_botModeActive) StopBotMode();
+            if (BotActive) StopBotMode();
             // Was missing — Training has no equivalent toolbar-button block like Match's
             // "Stop the match first", so without this a Chess960 position could be loaded
             // out from under an active drill/puzzle/opening round, leaving _trainingGameActive
@@ -1454,7 +1437,7 @@ namespace ChessDroid
             StopAutoPlay();
 
             // No takebacks in challenge mode
-            if (_botModeActive && _botSettings?.ChallengeMode == true) return;
+            if (_bot?.Settings.ChallengeMode == true) return;
 
             // During a match only the viewer's own variation moves can be taken back: the
             // live game's moves (the anchor and everything before it) belong to the engines.
@@ -1466,12 +1449,10 @@ namespace ChessDroid
 
             // Cancel any pending bot move, then issue a fresh CTS so the next
             // MakeBotMoveAsync call doesn't immediately see a cancelled token.
-            _botMoveCts?.Cancel();
-            if (_botModeActive)
-                _botMoveCts = new CancellationTokenSource();
+            _bot?.CancelPendingMove();
 
             // In bot mode, take back 2 moves (bot's move + user's move)
-            int movesToTakeBack = _botModeActive ? 2 : 1;
+            int movesToTakeBack = BotActive ? 2 : 1;
 
             for (int i = 0; i < movesToTakeBack; i++)
             {
@@ -1493,7 +1474,7 @@ namespace ChessDroid
             UpdateFenDisplay();
             UpdateTurnLabel();
             boardControl.InteractionEnabled = true;
-            lblStatus.Text = _botModeActive ? "Your turn — move taken back" : "Move taken back";
+            lblStatus.Text = BotActive ? "Your turn — move taken back" : "Move taken back";
             RestoreMatchTranscriptIfBackOnLiveTip(); // no-op unless back on a live match's tip
         }
 

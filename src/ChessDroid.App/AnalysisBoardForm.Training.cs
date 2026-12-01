@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 using ChessDroid.Controls;
 using ChessDroid.Models;
+using ChessDroid.Modes;
 using ChessDroid.Services;
 using ChessDroid.Views;
 
@@ -253,7 +254,7 @@ namespace ChessDroid
             // locked (New Game, mode switchers, etc.) while the bot engine keeps playing
             // underneath, unseen. Block instead; StopBotMode() (the drill's own Stop Practice
             // button, or the general bot toggle) is the only way out of a running drill.
-            if (_drillBotActive) { lblStatus.Text = "Stop the drill first"; return; }
+            if (DrillBotActive) { lblStatus.Text = "Stop the drill first"; return; }
 
             _trainingClockTimer?.Stop();
             _trainingFlashTimer?.Stop();
@@ -1182,22 +1183,15 @@ namespace ChessDroid
             if (chapter == null) { lblStatus.Text = "Select a position first."; return; }
 
             // Button acts as toggle — stop if already running
-            if (_botModeActive) { StopBotMode(); return; }
+            if (BotActive) { StopBotMode(); return; }
 
             if (!RequireMatchNotRunning("Stop the engine match first")) return;
             if (string.IsNullOrEmpty(config?.SelectedEngine)) { lblStatus.Text = "No engine configured — click ⚙ to set up"; return; }
 
-            string[] availableEngines = Directory.Exists(config.GetEnginesPath())
-                ? Directory.GetFiles(config.GetEnginesPath(), "*.exe").Select(Path.GetFileName).Where(f => f != null).Cast<string>().ToArray()
-                : Array.Empty<string>();
-            using var dialog = new BotSettingsDialog(ThemeService.IsDarkTheme(config?.Theme),
-                availableEngines, config?.EngineProfiles ?? new(), config?.SelectedEngine ?? "",
-                drillMode: true);
-            if (dialog.ShowDialog() != DialogResult.OK) return;
-
-            _botSettings = dialog.Settings;
+            var settings = AskBotSettings(drillMode: true);
+            if (settings == null) return;
             // User always plays the active side in the drill position
-            _botSettings.BotPlaysWhite = !chapter.WhiteToMove;
+            settings.BotPlaysWhite = !chapter.WhiteToMove;
 
             // Lock down drill controls — training panel stays visible the whole session
             SetDrillControlsEnabled(false);
@@ -1210,7 +1204,8 @@ namespace ChessDroid
             _bookArrowsActive = false;
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
-            _botRepetitions.Reset(chapter.Fen);
+            var bot = new BotSession(this, config!, settings, isDrill: true);
+            bot.Begin(chapter.Fen);
             moveListBox.ClearMoves();
             _analysisCache.Clear();
             _currentClassification = null;
@@ -1223,54 +1218,21 @@ namespace ChessDroid
             UpdateTurnLabel();
 
             // Flip board so user plays the active side
-            bool userPlaysBlack = _botSettings.BotPlaysWhite;
-            if (userPlaysBlack && !boardControl.IsFlipped) boardControl.FlipBoard();
-            else if (!userPlaysBlack && boardControl.IsFlipped) boardControl.FlipBoard();
+            bool userPlaysBlack = settings.BotPlaysWhite;
+            if (userPlaysBlack != boardControl.IsFlipped) boardControl.FlipBoard();
 
-            // Start bot engine
-            try
+            lblStatus.Text = "Starting bot engine...";
+            var (error, eloUnsupported) = await bot.StartEngineAsync(chess960: false);
+            if (error != null)
             {
-                lblStatus.Text = "Starting bot engine...";
-                string enginesPath = config!.GetEnginesPath();
-                string engineFile  = !string.IsNullOrEmpty(_botSettings.EngineFileName)
-                    ? _botSettings.EngineFileName : config.SelectedEngine;
-                string enginePath  = Path.Combine(enginesPath, engineFile);
-
-                _botEngine = new ChessEngineService(config);
-                await _botEngine.InitializeAsync(enginePath);
-
-                if (_botEngine.State != EngineState.Ready)
-                {
-                    lblStatus.Text = "Failed to start bot engine";
-                    _botEngine.Dispose();
-                    _botEngine = null;
-                    SetDrillControlsEnabled(true);
-                    if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
-                    return;
-                }
-
-                await _botEngine.SetEloTargetAsync(_botSettings.EloTarget, _botSettings.GetSkillLevel());
-
-                if (!_botEngine.SupportsEloTargeting)
-                    MessageBox.Show(
-                        $"{_botEngine.EngineName} doesn't support Elo targeting (UCI_LimitStrength).\n" +
-                        "The engine will play at full strength regardless of the Elo setting.",
-                        "Elo Targeting Not Supported",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            catch (Exception ex)
-            {
-                lblStatus.Text = $"Bot engine error: {ex.Message}";
-                _botEngine?.Dispose();
-                _botEngine = null;
+                lblStatus.Text = error;
                 SetDrillControlsEnabled(true);
                 if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
                 return;
             }
+            if (eloUnsupported != null) WarnEloUnsupported(eloUnsupported);
 
-            _drillBotActive = true;
-            _botModeActive  = true;
-            _botMoveCts     = new CancellationTokenSource();
+            _bot = bot;
             var drillBotController = new TrainingModeController(this);
             drillBotController.Enter(TrainingSubMode.Drill);
             CurrentModeController = drillBotController;
@@ -1283,12 +1245,12 @@ namespace ChessDroid
             ApplyChallengeMode();
 
             string colorLabel = userPlaysBlack ? "Black" : "White";
-            lblStatus.Text = $"Drill — {chapter.ChapterName}  |  {GetBotDifficultyLabel()}  |  You play {colorLabel}";
+            lblStatus.Text = $"Drill — {chapter.ChapterName}  |  {bot.DifficultyLabel()}  |  You play {colorLabel}";
 
             // Bot moves first only if it's their turn in the drill starting position
-            bool botMovesFirst = _botSettings.BotPlaysWhite == chapter.WhiteToMove;
+            bool botMovesFirst = settings.BotPlaysWhite == chapter.WhiteToMove;
             if (botMovesFirst)
-                _botMoveTask = MakeBotMoveAsync();
+                bot.RequestBotMove();
             // No TriggerAutoAnalysis — challenge mode suppresses analysis anyway
         }
 

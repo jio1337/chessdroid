@@ -1,16 +1,22 @@
-using ChessDroid.Controls;
 using ChessDroid.Models;
+using ChessDroid.Modes;
 using ChessDroid.Services;
 
 namespace ChessDroid
 {
-    public partial class AnalysisBoardForm : Form
+    public partial class AnalysisBoardForm : Form, IBotHost
     {
         #region Bot Mode
 
+        // The game against the bot (Modes/BotSession.cs); null when none is being played.
+        private BotSession? _bot;
+        private bool BotActive => _bot != null;
+        // A drill's Practice vs Bot is running (it keeps the Training panel open).
+        private bool DrillBotActive => _bot?.IsDrill == true;
+
         private async void BtnPlayBot_Click(object? sender, EventArgs e)
         {
-            if (_botModeActive) { StopBotMode(); return; }
+            if (BotActive) { StopBotMode(); return; }
             if (!RequireMatchNotRunning("Stop the engine match first")) return;
             if (string.IsNullOrEmpty(config?.SelectedEngine))
             {
@@ -18,26 +24,33 @@ namespace ChessDroid
                 return;
             }
 
+            var settings = AskBotSettings();
+            if (settings == null) return;
+
+            var controller = new BotModeController(this);
+            CurrentModeController = controller;
+            await controller.Enter(settings, resetBoard: true);
+        }
+
+        /// <summary>The Play vs Bot dialog; null when cancelled.</summary>
+        private BotSettings? AskBotSettings(IWin32Window? owner = null, bool drillMode = false)
+        {
             string[] availableEngines = Directory.Exists(config.GetEnginesPath())
                 ? Directory.GetFiles(config.GetEnginesPath(), "*.exe").Select(Path.GetFileName).Where(f => f != null).Cast<string>().ToArray()
                 : Array.Empty<string>();
             using var dialog = new BotSettingsDialog(ThemeService.IsDarkTheme(config?.Theme),
-                availableEngines, config?.EngineProfiles ?? new(), config?.SelectedEngine ?? "");
-            if (dialog.ShowDialog() != DialogResult.OK) return;
-
-            var controller = new BotModeController(this);
-            CurrentModeController = controller;
-            await controller.Enter(dialog.Settings, resetBoard: true);
+                availableEngines, config?.EngineProfiles ?? new(), config?.SelectedEngine ?? "", drillMode);
+            return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.Settings : null;
         }
 
         // Called by BtnPlayBot_Click (resetBoard=true) and Chess960 browser (resetBoard=false).
         internal async Task StartBotEngineAsync(BotSettings settings, bool resetBoard)
         {
-            _botSettings = settings;
             CancelClassification();
             autoAnalysisCts?.Cancel();
 
-            _botModeActive = true;
+            var bot = new BotSession(this, config!, settings, isDrill: false);
+            _bot = bot;
             if (CurrentModeController is not BotModeController) CurrentModeController = new BotModeController(this);
             ApplyModeGating();
             boardControl.ClearEngineArrows();
@@ -55,60 +68,30 @@ namespace ChessDroid
                 consoleFormatter?.SetActiveClassification(null);
             }
 
-            _botRepetitions.Reset(boardControl.GetFEN());
+            bot.Begin(boardControl.GetFEN());
 
             bool userPlaysBlack = settings.BotPlaysWhite;
-            if (userPlaysBlack && !boardControl.IsFlipped)
-                boardControl.FlipBoard();
-            else if (!userPlaysBlack && boardControl.IsFlipped)
+            if (userPlaysBlack != boardControl.IsFlipped)
                 boardControl.FlipBoard();
 
-            try
+            lblStatus.Text = "Starting bot engine...";
+            var (error, eloUnsupported) = await bot.StartEngineAsync(_chess960Active);
+            if (error != null)
             {
-                lblStatus.Text = "Starting bot engine...";
-                string enginesPath = config!.GetEnginesPath();
-                string engineFile = !string.IsNullOrEmpty(settings.EngineFileName)
-                    ? settings.EngineFileName : config.SelectedEngine;
-
-                _botEngine = new ChessEngineService(config);
-                await _botEngine.InitializeAsync(Path.Combine(enginesPath, engineFile));
-
-                if (_botEngine.State != EngineState.Ready)
-                {
-                    lblStatus.Text = "Failed to start bot engine";
-                    _botEngine.Dispose(); _botEngine = null;
-                    _botModeActive = false; ApplyModeGating();
-                    return;
-                }
-
-                await _botEngine.SetEloTargetAsync(settings.EloTarget, settings.GetSkillLevel());
-
-                if (!_botEngine.SupportsEloTargeting)
-                    MessageBox.Show(
-                        $"{_botEngine.EngineName} doesn't support Elo targeting (UCI_LimitStrength).\n" +
-                        "The engine will play at full strength regardless of the Elo setting.",
-                        "Elo Targeting Not Supported",
-                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
-
-                if (_chess960Active)
-                    await _botEngine.SetChess960Async(true);
-            }
-            catch (Exception ex)
-            {
-                lblStatus.Text = $"Bot engine error: {ex.Message}";
-                _botEngine?.Dispose(); _botEngine = null;
-                _botModeActive = false; ApplyModeGating();
+                lblStatus.Text = error;
+                _bot = null;
+                ApplyModeGating();
                 return;
             }
+            if (eloUnsupported != null) WarnEloUnsupported(eloUnsupported);
 
-            _botMoveCts = new CancellationTokenSource();
             btnPlayBot.Text = "⏹";
             toolTip.SetToolTip(btnPlayBot, "Stop Bot");
             boardControl.InteractionEnabled = true;
 
             if (settings.ChallengeMode) ApplyChallengeMode();
 
-            string diffLabel  = GetBotDifficultyLabel();
+            string diffLabel  = bot.DifficultyLabel();
             string colorLabel = userPlaysBlack ? "Black" : "White";
             string typeLabel  = settings.ChallengeMode ? "Challenge" : "Friendly";
             analysisOutput.AppendText($"Bot Mode: You play {colorLabel}\n");
@@ -116,218 +99,68 @@ namespace ChessDroid
             lblStatus.Text = $"Bot mode — {diffLabel}";
 
             if (settings.BotPlaysWhite)
-                _botMoveTask = MakeBotMoveAsync();
+                bot.RequestBotMove();
             else
                 _ = TriggerAutoAnalysis();
         }
 
-        private async Task MakeBotMoveAsync()
+        private static void WarnEloUnsupported(string engineName)
+            => MessageBox.Show(
+                $"{engineName} doesn't support Elo targeting (UCI_LimitStrength).\n" +
+                "The engine will play at full strength regardless of the Elo setting.",
+                "Elo Targeting Not Supported",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+
+        // ── IBotHost: how the bot game shows on this window ─────────────────
+        string IBotHost.Fen => boardControl.GetFEN();
+        void IBotHost.SetStatus(string text) => lblStatus.Text = text;
+        void IBotHost.SetBoardInteraction(bool enabled) => boardControl.InteractionEnabled = enabled;
+        void IBotHost.BotMoved() => _ = TriggerAutoAnalysis();
+
+        void IBotHost.PlayBotMove(string uciMove, string? eval)
         {
-            if (!_botModeActive || _botEngine == null || _botSettings == null)
-                return;
-
-            // Brief delay so user can see their move before bot responds
+            isNavigating = true;
             try
             {
-                await Task.Delay(300, _botMoveCts?.Token ?? CancellationToken.None);
+                string fenBeforeMove = moveTree.CurrentNode.FEN;
+                boardControl.MakeMove(uciMove);
+                string san = ConvertUciToSan(uciMove, fenBeforeMove);
+                if (config?.ShowAnimations == true)
+                    boardControl.StartAnimation(uciMove);
+                PlayMoveSound(san.Contains('x'), san);
+                moveTree.AddMove(uciMove, san, boardControl.GetFEN());
+
+                UpdateMoveList();
+                UpdateFenDisplay();
+                UpdateTurnLabel();
+
+                if (!string.IsNullOrEmpty(eval))
+                    UpdateEvalBar(eval);
             }
-            catch (OperationCanceledException) { return; }
-
-            boardControl.InteractionEnabled = false;
-            lblStatus.Text = "Bot thinking...";
-
-            try
+            finally
             {
-                string fen = boardControl.GetFEN();
-                string goCommand = $"go movetime {_botSettings.GetMoveTimeMs()}";
-                int timeoutMs = _botSettings.GetMoveTimeMs() + 5000;
-                var token = _botMoveCts?.Token ?? CancellationToken.None;
-
-                var (bestMove, eval) = await _botEngine.GetMoveForMatchAsync(fen, goCommand, timeoutMs, token);
-
-                if (string.IsNullOrEmpty(bestMove))
-                {
-                    // A timed-out or crashed engine also returns a null move, but that is
-                    // not the same thing as "no legal move" — don't let a hung bot score
-                    // itself a stalemate/checkmate it never actually reached on the board.
-                    if (_botEngine.State == EngineState.Error || !_botEngine.IsEngineAlive())
-                    {
-                        HandleBotGameEnd(fen, "Bot error — engine timed out or crashed");
-                        return;
-                    }
-
-                    // No legal moves — game over
-                    HandleBotGameEnd(fen);
-                    return;
-                }
-
-                // Apply bot's move to the board
-                isNavigating = true;
-                try
-                {
-                    string fenBeforeMove = moveTree.CurrentNode.FEN;
-                    boardControl.MakeMove(bestMove);
-                    string san = ConvertUciToSan(bestMove, fenBeforeMove);
-                    if (config?.ShowAnimations == true)
-                        boardControl.StartAnimation(bestMove);
-                    PlayMoveSound(san.Contains('x'), san);
-                    string newFen = boardControl.GetFEN();
-                    moveTree.AddMove(bestMove, san, newFen);
-
-                    UpdateMoveList();
-                    UpdateFenDisplay();
-                    UpdateTurnLabel();
-
-                    if (!string.IsNullOrEmpty(eval))
-                        UpdateEvalBar(eval);
-                }
-                finally
-                {
-                    isNavigating = false;
-                }
-
-                // Check if user has any legal moves after bot's move
-                string currentFen = boardControl.GetFEN();
-                if (!HasAnyLegalMoveFromFen(currentFen))
-                {
-                    HandleBotGameEnd(currentFen);
-                    return;
-                }
-
-                string? draw = CheckBotDrawConditions(currentFen);
-                if (draw != null) { HandleBotGameEnd(currentFen, draw); return; }
-
-                boardControl.InteractionEnabled = true;
-                lblStatus.Text = $"Your turn — {GetBotDifficultyLabel()}";
-
-                // Trigger analysis for the new position (human's turn)
-                _ = TriggerAutoAnalysis();
-            }
-            catch (OperationCanceledException)
-            {
-                // Bot move was cancelled (take back, stop, etc.)
-            }
-            catch (Exception ex)
-            {
-                System.Diagnostics.Debug.WriteLine($"BotMove error: {ex.Message}");
-                lblStatus.Text = "Bot error — try again";
-                boardControl.InteractionEnabled = true;
+                isNavigating = false;
             }
         }
 
-        private string? CheckBotDrawConditions(string fen)
+        void IBotHost.BotGameOver(string result, bool checkmate)
         {
-            var parts = fen.Split(' ');
-            if (parts.Length >= 1 && ChessRulesService.IsInsufficientMaterial(parts[0]))
-                return "Draw — insufficient material";
-            if (parts.Length >= 5 && int.TryParse(parts[4], out int halfMoves) && halfMoves >= 100)
-                return "Draw — 50-move rule";
-            if (_botRepetitions.Record(fen) >= 3)
-                return "Draw — threefold repetition";
-            return null;
-        }
-
-        private void HandleBotGameEnd(string fen, string? forcedResult = null)
-        {
-            _botModeActive = false;
-            _botMoveCts?.Cancel();
-
-            // Determine result by checking if king is in check
-            var fenParts = fen.Split(' ');
-            bool whiteToMove = fenParts.Length >= 2 && fenParts[1] == "w";
-
-            bool inCheck = false;
-            string result;
-            if (forcedResult != null)
-            {
-                result = forcedResult;
-            }
-            else
-            {
-                try { inCheck = IsSideInCheck(whiteToMove); } catch { }
-                if (inCheck)
-                {
-                    bool botWins = (_botSettings?.BotPlaysWhite == true && !whiteToMove) ||
-                                   (_botSettings?.BotPlaysWhite == false && whiteToMove);
-                    result = botWins ? "Checkmate — Bot wins!" : "Checkmate — You win!";
-                }
-                else
-                {
-                    result = "Stalemate — Draw!";
-                }
-            }
+            bool drill = DrillBotActive;
+            _bot = null;
 
             analysisOutput.AppendText($"\n{result}\n");
-            if (inCheck) boardControl.TriggerParticles();
+            if (checkmate) boardControl.TriggerParticles();
             PlayGameEndSound();
             boardControl.InteractionEnabled = false;
             btnPlayBot.Text = "♞";
             toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
             ApplyModeGating();
 
-            _botEngine?.Dispose();
-            _botEngine = null;
-
-            if (_drillBotActive)
-            {
-                _drillBotActive = false;
-                RestoreChallengeSnapshot(triggerAnalysis: false);
-                SetDrillControlsEnabled(true);
-                if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
-                if (CurrentModeController is TrainingModeController) CurrentModeController = null;
-            }
+            if (drill)
+                FinishDrillPractice();
             else
-            {
                 RestoreChallengeSnapshot();
-            }
             lblStatus.Text = result;
-        }
-
-        private bool IsSideInCheck(bool whiteKing)
-        {
-            var board = boardControl.GetBoardState();
-            return board != null && ChessRulesService.IsKingInCheck(board, whiteKing);
-        }
-
-        private bool HasAnyLegalMoveFromFen(string fen)
-        {
-            var board = boardControl.GetBoardState();
-            if (board == null) return true;
-
-            // ChessRulesService.HasAnyLegalMove never generates castling moves and its
-            // en-passant handling is broken, so a position whose only escape is a castle or
-            // an en-passant capture was misreported as stalemate/checkmate. MoveGenerator
-            // (Phase 4 slice 1) is the complete, perft-verified implementation — use it here
-            // instead of fixing HasAnyLegalMove itself, which has no other callers left.
-            var fenParts = fen.Split(' ');
-            bool whiteToMove = fenParts.Length >= 2 && fenParts[1] == "w";
-            string castlingStr = fenParts.Length >= 3 ? fenParts[2] : "-";
-            string epStr = fenParts.Length >= 4 ? fenParts[3] : "-";
-
-            var castling = new CastlingState(
-                WhiteKingside: castlingStr.Contains('K'),
-                WhiteQueenside: castlingStr.Contains('Q'),
-                BlackKingside: castlingStr.Contains('k'),
-                BlackQueenside: castlingStr.Contains('q'));
-
-            (int Row, int Col)? enPassant = (epStr != "-" && epStr.Length == 2)
-                ? (8 - (epStr[1] - '0'), epStr[0] - 'a')
-                : null;
-
-            return MoveGenerator.GetAllLegalMovesUci(board, whiteToMove, castling, enPassant).Count > 0;
-        }
-
-        private string GetBotDifficultyLabel()
-        {
-            if (_botEngine?.SupportsEloTargeting == true)
-                return _botSettings?.GetDifficultyLabel() ?? "Unknown";
-
-            // Engine plays at full strength — show its CCRL rating instead of the Elo target
-            string engineKey = !string.IsNullOrEmpty(_botSettings?.EngineFileName)
-                ? _botSettings!.EngineFileName : config!.SelectedEngine;
-            if (config?.EngineProfiles.TryGetValue(engineKey, out var profile) == true && profile.Elo > 0)
-                return $"~{profile.Elo} CCRL";
-            return "full strength";
         }
 
         /// <summary>
@@ -347,34 +180,19 @@ namespace ChessDroid
 
         private void StopBotMode()
         {
-            _botMoveCts?.Cancel();
-            _botModeActive = false;
+            bool drill = DrillBotActive;
+            _bot?.Stop();
+            _bot = null;
             if (CurrentModeController is BotModeController) CurrentModeController = null;
-
-            // MakeBotMoveAsync may still be mid-await on _botEngine.GetMoveForMatchAsync
-            // when this runs. Disposing the engine immediately races that read loop —
-            // Dispose() closing the process/streams can surface as ObjectDisposedException
-            // instead of a clean OperationCanceledException. Null the field out now so
-            // nothing new picks this engine up, but defer actually disposing it until the
-            // in-flight task (if any) has unwound from the cancellation.
-            var engineToDispose = _botEngine;
-            var moveTaskToAwait = _botMoveTask;
-            _botEngine = null;
-            _botSettings = null;
-            _ = DisposeBotEngineAsync(engineToDispose, moveTaskToAwait);
 
             btnPlayBot.Text = "♞";
             toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
             ApplyModeGating();
             boardControl.InteractionEnabled = true;
 
-            if (_drillBotActive)
+            if (drill)
             {
-                _drillBotActive = false;
-                RestoreChallengeSnapshot(triggerAnalysis: false);
-                SetDrillControlsEnabled(true);
-                if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
-                if (CurrentModeController is TrainingModeController) CurrentModeController = null;
+                FinishDrillPractice();
                 lblStatus.Text = "Drill stopped";
             }
             else
@@ -383,14 +201,13 @@ namespace ChessDroid
             }
         }
 
-        private static async Task DisposeBotEngineAsync(ChessEngineService? engine, Task? moveTask)
+        /// <summary>A drill's Practice vs Bot has ended or been stopped: back to the drill panel.</summary>
+        private void FinishDrillPractice()
         {
-            if (moveTask != null)
-            {
-                try { await moveTask; }
-                catch { /* expected: cancellation or an engine fault we already logged */ }
-            }
-            engine?.Dispose();
+            RestoreChallengeSnapshot(triggerAnalysis: false);
+            SetDrillControlsEnabled(true);
+            if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
+            if (CurrentModeController is TrainingModeController) CurrentModeController = null;
         }
 
         private void RestoreChallengeSnapshot(bool triggerAnalysis = true)

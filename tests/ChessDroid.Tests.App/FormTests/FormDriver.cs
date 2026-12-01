@@ -166,7 +166,7 @@ internal sealed class FormDriver
         return (Task)Invoke("StartBotEngineAsync", settings, !fromCurrentPosition)!;
     }
 
-    public bool BotActive => Read<bool>("_botModeActive");
+    public bool BotActive => Read<bool>("BotActive");
     public bool BoardInteractive => Board.InteractionEnabled;
     public bool BoardFlipped => Board.IsFlipped;
     public string PlayBotButton => Get<Button>("btnPlayBot").Text;

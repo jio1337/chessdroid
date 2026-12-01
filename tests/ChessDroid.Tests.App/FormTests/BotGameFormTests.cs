@@ -71,7 +71,7 @@ public class BotGameFormTests
         d.LoadFen(BackRankMate);
         await d.StartBotAsync(new BotSettings { EloTarget = 2500, BotPlaysWhite = true }, fromCurrentPosition: true);
         await FormDriver.WaitUntil(() => !d.BotActive, "the game to end");
-        Assert.Equal(new[] { "Ra8#" }, d.MainLine());
+        Assert.Equal("Ra8#", Assert.Single(d.MainLine()));
         Assert.Equal("Checkmate — Bot wins!", d.Status);
         Assert.Equal("♞", d.PlayBotButton);
         Assert.False(d.BoardInteractive);
