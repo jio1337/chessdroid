@@ -1534,11 +1534,15 @@ namespace ChessDroid
             boardControl.ClearSelection();
             _puzzleLocked      = false;
             _wrongThisPuzzle   = false;
+
+            // The daily puzzle is done: keep it as the current puzzle so "Analyze" can load it.
+            // (It used to be cleared first, so Analyze found no puzzle and did nothing.)
+            if (_puzzleQueue.Count == 0 && _puzzleSubMode == "daily") { DailyPuzzleCompleted(); return; }
+
             _currentPuzzle     = null;
 
             if (_puzzleQueue.Count == 0)
             {
-                if (_puzzleSubMode == "daily") { DailyPuzzleCompleted(); return; }
 
                 // GetRandomBatch reads from one randomly chosen file/offset, so a narrow
                 // combination of theme + rating + opening filters can legitimately come

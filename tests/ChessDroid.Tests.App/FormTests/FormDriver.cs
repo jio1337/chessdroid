@@ -73,6 +73,54 @@ internal sealed class FormDriver
 
     public bool MoveListFocused => Get<ListBox>("moveListBox").Focused;
 
+    /// <summary>Makes <paramref name="puzzle"/> the training's current (solved) puzzle.</summary>
+    public void SetCurrentPuzzle(ChessDroid.Services.LichessPuzzle puzzle)
+        => typeof(AnalysisBoardForm).GetField("_currentPuzzle", Flags)!.SetValue(_form, puzzle);
+
+    /// <summary>Presses the puzzle panel's "Analyze" button (shown after solving a puzzle).</summary>
+    public void ClickPuzzleAnalyze()
+    {
+        var panel = Get<object>("_trainingPanel");
+        var button = (Button)panel.GetType().GetField("_btnPuzzleAnalyze", Flags)!.GetValue(panel)!;
+        typeof(Button).GetMethod("OnClick", Flags)!.Invoke(button, new object[] { EventArgs.Empty });
+        Application.DoEvents();
+    }
+
+    public bool TrainingPanelVisible => ((Control)Get<object>("_trainingPanel")).Visible;
+
+    /// <summary>Opens Training and starts the Daily puzzle from <paramref name="puzzlesFolder"/>.</summary>
+    public async Task StartDailyPuzzleAsync(string puzzlesFolder)
+    {
+        Click("Training");
+        typeof(AnalysisBoardForm).GetField("_puzzlesFolder", Flags)!.SetValue(_form, puzzlesFolder);
+        Invoke("SetTrainingMode", TrainingSubMode.Puzzle);
+        Invoke("SetPuzzleSubMode", "daily");
+        Invoke("PuzzleDailyStart");
+        await Task.Delay(1500);   // the opponent's first move plays after a short delay
+    }
+
+    /// <summary>Plays the player's solution moves on the board, waiting for each reply.</summary>
+    public async Task SolveCurrentPuzzleAsync()
+    {
+        for (int guard = 0; guard < 20; guard++)
+        {
+            var puzzle = Get<ChessDroid.Services.LichessPuzzle?>("_currentPuzzle");
+            int next = Get<int>("_puzzleMoveIndex");
+            if (puzzle == null || Get<bool>("_puzzleLocked") || next >= puzzle.Moves.Length) return;
+            Board.MakeMove(puzzle.Moves[next]);
+            await Task.Delay(1500);
+        }
+    }
+
+    public bool PuzzleAnalyzeVisible
+    {
+        get
+        {
+            var panel = Get<object>("_trainingPanel");
+            return ((Button)panel.GetType().GetField("_btnPuzzleAnalyze", Flags)!.GetValue(panel)!).Visible;
+        }
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
