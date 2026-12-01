@@ -1,0 +1,112 @@
+using ChessDroid.Models;
+
+namespace ChessDroid.Tests.App.FormTests;
+
+/// <summary>
+/// Bot games in the real main window against Stockfish 18 (skipped where the engine is
+/// absent, e.g. CI). Written against the code before the bot game was moved out of the form
+/// (BotSession), and passing on both: the bot's replies, take-backs, stopping, challenge
+/// mode, and how each kind of game end is reported.
+/// </summary>
+[Collection("Form")]
+public class BotGameFormTests
+{
+    private const string BackRankMate = "7k/6pp/8/8/8/8/8/R5K1 w - - 0 1";   // Ra8#
+
+    [EngineFact]
+    public void TheBotRepliesTakeBackUndoesBothMovesAndStopEndsTheGame() => FormTestHost.Run(async d =>
+    {
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = true });
+        Assert.True(d.BotActive);
+        Assert.True(d.BoardFlipped);                          // the user plays Black
+        Assert.Equal("⏹", d.PlayBotButton);
+        Assert.False(d.Enabled("New Game"));
+        Assert.True(d.Enabled("Take Back"));                  // friendly game
+
+        await FormDriver.WaitUntil(() => d.MoveCount == 1 && d.BoardInteractive, "the bot's first move");
+        Assert.Equal("Your turn — 1500 Elo", d.Status);
+
+        d.UserMove(d.LegalMoves[0]);
+        await FormDriver.WaitUntil(() => d.MoveCount == 3 && d.BoardInteractive, "the bot's reply");
+        Assert.Equal("Your turn — 1500 Elo", d.Status);
+
+        d.Click("Take Back");
+        Assert.Equal(1, d.MoveCount);
+        Assert.Equal("Your turn — move taken back", d.Status);
+        Assert.True(d.BoardInteractive);
+
+        d.Click("Play Bot");                                  // ⏹ stops the game
+        Assert.False(d.BotActive);
+        Assert.Equal("♞", d.PlayBotButton);
+        Assert.True(d.Enabled("New Game"));
+        Assert.True(d.BoardInteractive);
+        await Task.Delay(1500);
+        Assert.Equal(1, d.MoveCount);                          // nothing more from the bot
+    });
+
+    [EngineFact]
+    public void ChallengeModeHidesTheAidsAndBlocksTakeBackUntilTheGameEnds() => FormTestHost.Run(async d =>
+    {
+        Assert.True(d.Config.ShowEvalBar && d.Config.ShowBestLine);
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false, ChallengeMode = true });
+        Assert.False(d.BoardFlipped);
+        Assert.Equal("Bot mode — 1500 Elo", d.Status);
+        Assert.False(d.Config.ShowEvalBar || d.Config.ShowBestLine);
+        Assert.False(d.Enabled("Take Back"));
+
+        d.UserMove("e2e4");
+        await FormDriver.WaitUntil(() => d.MoveCount == 2 && d.BoardInteractive, "the bot's reply");
+        d.Click("Take Back");                                 // ignored in challenge mode
+        Assert.Equal(2, d.MoveCount);
+
+        d.Click("Play Bot");
+        Assert.True(d.Config.ShowEvalBar && d.Config.ShowBestLine);   // settings restored
+        Assert.Equal("Bot mode stopped — analysis restored", d.Status);
+        Assert.True(d.Enabled("Take Back"));
+    });
+
+    [EngineFact]
+    public void TheBotMatingTheUserEndsTheGame() => FormTestHost.Run(async d =>
+    {
+        d.LoadFen(BackRankMate);
+        await d.StartBotAsync(new BotSettings { EloTarget = 2500, BotPlaysWhite = true }, fromCurrentPosition: true);
+        await FormDriver.WaitUntil(() => !d.BotActive, "the game to end");
+        Assert.Equal(new[] { "Ra8#" }, d.MainLine());
+        Assert.Equal("Checkmate — Bot wins!", d.Status);
+        Assert.Equal("♞", d.PlayBotButton);
+        Assert.False(d.BoardInteractive);
+        Assert.True(d.Enabled("New Game"));
+    });
+
+    [EngineFact]
+    public void TheUserMatingTheBotEndsTheGame() => FormTestHost.Run(async d =>
+    {
+        d.LoadFen(BackRankMate);
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false }, fromCurrentPosition: true);
+        d.UserMove("a1a8");
+        await FormDriver.WaitUntil(() => !d.BotActive, "the game to end");
+        Assert.Equal("Checkmate — You win!", d.Status);
+        Assert.False(d.BoardInteractive);
+    });
+
+    [EngineFact]
+    public void StalematingTheBotIsADraw() => FormTestHost.Run(async d =>
+    {
+        d.LoadFen("7k/5K2/8/6Q1/8/8/8/8 w - - 0 1");
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false }, fromCurrentPosition: true);
+        d.UserMove("g5g6");
+        await FormDriver.WaitUntil(() => !d.BotActive, "the game to end");
+        Assert.Equal("Stalemate — Draw!", d.Status);
+    });
+
+    [EngineFact]
+    public void TakingTheLastPieceIsADrawByInsufficientMaterial() => FormTestHost.Run(async d =>
+    {
+        d.LoadFen("4k3/8/8/8/8/8/3n4/4K3 w - - 0 1");
+        await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false }, fromCurrentPosition: true);
+        d.UserMove("e1d2");
+        Assert.False(d.BotActive);                             // decided on the user's move
+        Assert.Equal("Draw — insufficient material", d.Status);
+        Assert.Equal("♞", d.PlayBotButton);
+    });
+}

@@ -152,6 +152,59 @@ internal sealed class FormDriver
         return (Control)panel.GetType().GetField("_lblDrillDesc", Flags)!.GetValue(panel)!;
     }
 
+    // ── Bot games ────────────────────────────────────────────────────────
+    /// <summary>
+    /// Starts a bot game against Stockfish 18 as the Play vs Bot dialog's OK does, from the
+    /// standard start (or from the current position, as the Chess960 browser does).
+    /// </summary>
+    public Task StartBotAsync(ChessDroid.Models.BotSettings settings, bool fromCurrentPosition = false)
+    {
+        var config = Get<AppConfig>("config");
+        config.EnginesFolder = EngineFactAttribute.EnginesFolder;
+        config.SelectedEngine = "stockfish18.exe";
+        settings.EngineFileName = "stockfish18.exe";
+        return (Task)Invoke("StartBotEngineAsync", settings, !fromCurrentPosition)!;
+    }
+
+    public bool BotActive => Read<bool>("_botModeActive");
+    public bool BoardInteractive => Board.InteractionEnabled;
+    public bool BoardFlipped => Board.IsFlipped;
+    public string PlayBotButton => Get<Button>("btnPlayBot").Text;
+    public AppConfig Config => Get<AppConfig>("config");
+    public int MoveCount => MainLine().Count;
+
+    /// <summary>The main line's moves (SAN), first to last.</summary>
+    public List<string> MainLine()
+    {
+        var sans = new List<string>();
+        for (var n = Tree.Root; n.Children.Count > 0; n = n.Children[0]) sans.Add(n.Children[0].SanMove ?? "");
+        return sans;
+    }
+
+    /// <summary>Plays a move on the board as the user would (drag/click).</summary>
+    public void UserMove(string uci) { Board.MakeMove(uci); Application.DoEvents(); }
+
+    /// <summary>Waits (pumping messages) until <paramref name="done"/> holds; fails after <paramref name="seconds"/>.</summary>
+    public static async Task WaitUntil(Func<bool> done, string what, int seconds = 20)
+    {
+        var until = DateTime.UtcNow.AddSeconds(seconds);
+        while (!done())
+        {
+            if (DateTime.UtcNow > until) throw new TimeoutException("Timed out waiting for: " + what);
+            await Task.Delay(50);
+        }
+    }
+
+    // A field, or (after an extraction) a property of the same name.
+    private T Read<T>(string name)
+    {
+        var f = typeof(AnalysisBoardForm).GetField(name, Flags);
+        if (f != null) return (T)f.GetValue(_form)!;
+        var p = typeof(AnalysisBoardForm).GetProperty(name, Flags)
+                ?? throw new MissingMemberException(nameof(AnalysisBoardForm), name);
+        return (T)p.GetValue(_form)!;
+    }
+
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
