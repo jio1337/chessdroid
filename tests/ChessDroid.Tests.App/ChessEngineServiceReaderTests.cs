@@ -117,4 +117,32 @@ public class ChessEngineServiceReaderTests
             svc.Dispose();
         }
     }
+
+    // A bot game cancels the engine's move on take back, then asks it again. The cancelled
+    // request used to leave the engine marked Error (and still searching), so every later
+    // request returned no move at once and the bot game ended as a "Bot error".
+    [Fact]
+    public async Task GetMoveForMatchAsync_AfterACancelledRequest_TheEngineAnswersTheNextOne()
+    {
+        var svc = new ChessEngineService(new AppConfig { EngineResponseTimeoutMs = 5000, MaxEngineRetries = 1 });
+        try
+        {
+            await svc.InitializeAsync(FakeEngineFixture.HangPath);   // searches until told to stop
+
+            using (var first = new CancellationTokenSource(200))
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                    () => svc.GetMoveForMatchAsync(Fen, "go movetime 10000", 15000, first.Token));
+            Assert.Equal(EngineState.Ready, svc.State);
+
+            // The next request really runs (and is cancelled in turn), instead of returning
+            // "no move" straight away.
+            using var second = new CancellationTokenSource(200);
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(
+                () => svc.GetMoveForMatchAsync(Fen, "go movetime 10000", 15000, second.Token));
+        }
+        finally
+        {
+            svc.Dispose();
+        }
+    }
 }

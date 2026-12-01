@@ -109,4 +109,23 @@ public class BotGameFormTests
         Assert.Equal("Draw — insufficient material", d.Status);
         Assert.Equal("♞", d.PlayBotButton);
     });
+
+    // Taking back while the bot was thinking cancelled its engine read, which leaves the
+    // engine marked as failed: the bot's next move then ended the game as a "Bot error".
+    [EngineFact]
+    public void TakingBackWhileTheBotThinksLetsTheGameGoOn() => FormTestHost.Run(async d =>
+    {
+        await d.StartBotAsync(new BotSettings { EloTarget = 2500, BotPlaysWhite = false });   // 2 s per move
+        d.UserMove("e2e4");
+        await FormDriver.WaitUntil(() => d.Status == "Bot thinking...", "the bot to start thinking");
+        await Task.Delay(300);
+        d.Click("Take Back");
+        Assert.Equal(0, d.MoveCount);
+
+        d.UserMove("d2d4");
+        await FormDriver.WaitUntil(() => d.MoveCount == 2 || !d.BotActive, "the bot's reply", seconds: 30);
+        Assert.True(d.BotActive, "the game ended: " + d.Status);
+        Assert.Equal("d4", d.MainLine()[0]);
+        Assert.StartsWith("Your turn", d.Status, StringComparison.Ordinal);
+    });
 }

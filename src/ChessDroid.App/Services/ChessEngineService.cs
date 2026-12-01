@@ -1054,9 +1054,15 @@ namespace ChessDroid.Services
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested)
             {
-                // User stopped the match — propagate so the caller records UserStopped, not stalemate
-                LogM("CANCELLED: match stop requested by user");
-                State = EngineState.Error;
+                // The caller abandoned this move (match stopped, bot move taken back) —
+                // propagate so it isn't read as stalemate. Stop the search and drain its
+                // bestmove first, like the other searches do: a bot game asks this engine
+                // for its next move after a take back, and an engine left marked Error (or
+                // still searching, with a stale bestmove queued) ended that game as a
+                // "Bot error".
+                LogM("CANCELLED: move request abandoned by caller");
+                await StopAndDrainAsync().ConfigureAwait(false);
+                State = EngineState.Ready;
                 throw;
             }
             catch (OperationCanceledException)
