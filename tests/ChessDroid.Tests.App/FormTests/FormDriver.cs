@@ -264,7 +264,10 @@ internal sealed class FormDriver
         config.SelectedEngine = "stockfish18.exe";
         config.EngineDepth = depth;
         await (Task)Invoke("InitializeEngineAsync")!;
-        await WaitForAnalysisAsync();
+        if (config.ContinuousAnalysis)   // live lines never complete: wait for the first depth
+            await WaitUntil(() => Status.StartsWith("depth ", StringComparison.Ordinal), "the live analysis", 30);
+        else
+            await WaitForAnalysisAsync();
     }
 
     /// <summary>Does <paramref name="action"/> (a move, a key, loading a position) and waits for the new position's analysis.</summary>

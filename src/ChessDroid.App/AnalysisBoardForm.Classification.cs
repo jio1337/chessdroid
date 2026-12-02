@@ -132,6 +132,11 @@ namespace ChessDroid
             _classifyCts = new CancellationTokenSource();
             var ct = _classifyCts.Token;
 
+            // The review's first search stops the position's analysis. Cancel it too: a live
+            // ("go infinite") search would otherwise still post its last lines and arrows,
+            // landing on whatever position the user has stepped to by then.
+            autoAnalysisCts?.Cancel();
+
             _reviewRunning = true;
             ApplyModeGating();
             _analysisCache.Clear();

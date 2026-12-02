@@ -1132,8 +1132,17 @@ namespace ChessDroid
             // analysis request while classification is running, it would truncate
             // classification's in-flight search and cause it to read a shallow eval as
             // final (see AnalysisBoardForm.Classification.cs). Suspend auto-analysis for
-            // the duration instead of racing it.
-            if (_classifyCts != null) return;
+            // the duration instead of racing it. The arrows on the board belong to the
+            // position before this move or step, so they go (they used to stay, drawn on
+            // every position browsed during the review).
+            if (_classifyCts != null)
+            {
+                boardControl.ClearEngineArrows();
+                boardControl.ClearBookArrows();
+                boardControl.ClearThreatArrows();
+                _bookArrowsActive = false;
+                return;
+            }
 
             // Cancel previous analysis if still running
             autoAnalysisCts?.Cancel();

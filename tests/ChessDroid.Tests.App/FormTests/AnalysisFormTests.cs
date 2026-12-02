@@ -80,4 +80,49 @@ public class AnalysisFormTests
         Assert.Equal("Classification cancelled", d.Status);
         Assert.Null(d.ReviewSymbol(9));
     });
+
+    [EngineFact]
+    public void BrowsingDuringAnalyzeLeavesNoArrowsOfAnotherPosition() => FormTestHost.Run(async d =>
+    {
+        d.Config.ShowThreatArrows = true;
+        await d.StartAnalysisEngineAsync(10);
+        await d.AnalyseAfter(() => d.LoadFen(Middlegame));
+        await d.AnalyseAfter(() => d.UserMove(d.EngineArrows[0]));
+        Assert.Single(d.EngineArrows);
+        string fenWithArrows = d.Fen;
+
+        var review = d.StartReview(16);                      // long enough to browse while it runs
+        await Task.Delay(300);
+        Assert.True(d.ReviewRunning);
+        Assert.True(d.Key(Keys.Left));                       // back to the position before that move
+        await Task.Delay(500);
+        Assert.NotEqual(fenWithArrows, d.Fen);
+        Assert.Empty(d.EngineArrows);                        // the arrows were the other position's
+        Assert.Empty(d.ThreatArrows);
+        Assert.Empty(d.BookArrows);
+
+        d.CancelReview();
+        await review;
+    });
+
+    [EngineFact]
+    public void BrowsingRightAfterStartingAnalyzeInLiveModeLeavesNoArrowsOfAnotherPosition() => FormTestHost.Run(async d =>
+    {
+        d.Config.ContinuousAnalysis = true;                  // "go infinite" lines, live
+        await d.StartAnalysisEngineAsync(10);
+        d.LoadFen(Middlegame);
+        await FormDriver.WaitUntil(() => d.EngineArrows.Count == 1, "the live arrow");
+        string played = d.EngineArrows[0];
+        d.UserMove(played);
+        await FormDriver.WaitUntil(() => d.EngineArrows.Count == 1 && d.EngineArrows[0] != played, "Black's live arrow");
+        await Task.Delay(400);                               // the live search is deep in a depth
+
+        var review = d.StartReview(16);                      // stops the live search
+        Assert.True(d.Key(Keys.Left));                       // and the user steps back at once
+        await Task.Delay(800);
+        Assert.Empty(d.EngineArrows);                        // the live search's last update was the other position's
+
+        d.CancelReview();
+        await review;
+    });
 }
