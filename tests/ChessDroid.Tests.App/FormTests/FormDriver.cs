@@ -301,6 +301,32 @@ internal sealed class FormDriver
         return result;
     }
 
+    /// <summary>
+    /// Clicks Analyze, sets the depth in its dialog and presses Analyze there, as a user
+    /// does; returns once the review is running.
+    /// </summary>
+    public async Task ClickAnalyzeAsync(int depth)
+    {
+        var pick = new System.Windows.Forms.Timer { Interval = 50 };
+        pick.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == "Analyze Game");
+            if (dialog == null) return;
+            pick.Stop();
+            dialog.Controls.OfType<NumericUpDown>().Single().Value = depth;
+            ((Button)dialog.AcceptButton!).PerformClick();
+        };
+        pick.Start();
+        try
+        {
+            Click("Analyze");
+            await WaitUntil(() => ReviewRunning, "the review to start");
+        }
+        finally { pick.Dispose(); }
+    }
+
+    public string ButtonText(string button) => Get<Button>(ButtonField(button)).Text;
+
     /// <summary>Starts Analyze (game review) of the main line at <paramref name="depth"/>, as its dialog's OK does.</summary>
     public Task StartReview(int depth) => (Task)Invoke("ClassifyMoves", Tree.GetMainLine(), depth)!;
     public bool ReviewRunning => Analysis.ReviewRunning;

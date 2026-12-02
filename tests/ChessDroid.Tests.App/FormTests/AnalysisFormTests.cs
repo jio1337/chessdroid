@@ -126,6 +126,24 @@ public class AnalysisFormTests
     });
 
     [EngineFact]
+    public void TheAnalyzeButtonStopsARunningReview() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(8);
+        d.ImportPgn(ShillingGame);
+        await d.ClickAnalyzeAsync(18);                      // deep enough to still be running
+        Assert.Equal("Stop", d.ButtonText("Analyze"));
+        Assert.True(d.Enabled("Analyze"));
+        Assert.False(d.Enabled("Import PGN"));               // the rest stays locked meanwhile
+
+        d.Click("Analyze");
+        await FormDriver.WaitUntil(() => !d.ReviewRunning, "the review to stop");
+        Assert.Equal("Classification cancelled", d.Status);
+        Assert.Equal("Analyze", d.ButtonText("Analyze"));
+        Assert.True(d.Enabled("Import PGN"));
+        Assert.Null(d.ReviewSymbol(9));
+    });
+
+    [EngineFact]
     public void AnalyzeCanBeCancelled() => FormTestHost.Run(async d =>
     {
         await d.StartAnalysisEngineAsync(8);

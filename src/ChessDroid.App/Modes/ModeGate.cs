@@ -51,7 +51,7 @@ namespace ChessDroid.Modes
             ToolbarAction.ExportPgn     => Bot | Match | Review,
             ToolbarAction.SaveToLibrary => Bot | Match | Review,
             // Engine use and mode switches
-            ToolbarAction.Analyze       => Bot | Match | Training | Review,
+            ToolbarAction.Analyze       => Bot | Match | Training,        // stays on in a review: it stops it
             ToolbarAction.Settings      => Bot | Match | Training | Review,
             ToolbarAction.Training      => Bot | Match | Review,          // the button that closes it stays on
             ToolbarAction.Tournament    => Bot | Match | Review,

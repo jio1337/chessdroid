@@ -157,6 +157,9 @@ namespace ChessDroid
                 (grpEngineMatch.btnStartMatch,    Modes.ToolbarAction.StartMatch),
             })
                 button.Enabled = Modes.ModeGate.IsEnabled(action, active);
+
+            // During a review the Analyze button stops it (as Play Bot stops a bot game).
+            btnClassifyMoves.Text = _analysis.Reviewing ? "Stop" : "Analyze";
         }
 
         private bool RequireAnalysisMode(string blockedMessage)

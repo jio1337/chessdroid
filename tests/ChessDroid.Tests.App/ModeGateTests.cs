@@ -60,9 +60,10 @@ public class ModeGateTests
     public void ReviewMatchesTheOldReviewListPlusThe960Browser()
         // Old list + Chess960: the browser loads a new game, which a running review must not
         // have pulled out from under it (the other position-replacing actions were blocked).
+        // Analyze stays on: during a review it is the button that stops it.
         => AssertDisabledExactly(ActiveModes.Reviewing,
             NewGame, LoadFen, EditPosition, ImportPgn, ExportPgn, SaveToLibrary, OpenLibrary,
-            Openings, Settings, Training, Tournament, PlayBot, StartMatch, Analyze, Chess960);
+            Openings, Settings, Training, Tournament, PlayBot, StartMatch, Chess960);
 
     [Fact]
     public void OverlappingModesBlockEverythingTheirPartsBlock()

@@ -10,6 +10,13 @@ namespace ChessDroid
 
         private async void BtnClassifyMoves_Click(object? sender, EventArgs e)
         {
+            // While a review runs this is its Stop button.
+            if (_analysis.ReviewRunning)
+            {
+                CancelClassification();
+                return;
+            }
+
             var mainLine = moveTree.GetMainLine();
             if (mainLine.Count == 0)
             {
