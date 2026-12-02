@@ -307,8 +307,8 @@ namespace ChessDroid
             // The dice is the "random positions" switch: it clears the box, and stays lit while
             // the box is empty. Typing a number plays that one position in every game.
             _btn960Roll.Click += (_, _) => _txt960Pos.Text = "";
-            _txt960Pos.TextChanged += (_, _) => AnalysisBoardForm.ShowChess960RandomMode(_btn960Roll, _txt960Pos);
-            AnalysisBoardForm.ShowChess960RandomMode(_btn960Roll, _txt960Pos);
+            _txt960Pos.TextChanged += (_, _) => Views.MatchPanel.ShowChess960RandomMode(_btn960Roll, _txt960Pos);
+            Views.MatchPanel.ShowChess960RandomMode(_btn960Roll, _txt960Pos);
             var tip = new ToolTip();
             tip.SetToolTip(_txt960Pos, "Chess960 position number (0-959) to play in every game.\nEmpty (dice lit) = random positions, a new one every 2 games (each played with both colours), the same for every pairing.");
             tip.SetToolTip(_btn960Roll, "Random positions: a new one every 2 games (clears the position number)");

@@ -12,160 +12,30 @@ namespace ChessDroid
     {
         #region Engine Match
 
-        private void CmbTimeControlType_SelectedIndexChanged(object? sender, EventArgs e)
+        /// <summary>Connects the Engine Match panel (Views/MatchPanel.cs) to the match.</summary>
+        private void InitializeMatchPanel()
         {
-            UpdateTimeControlParams();
-        }
-
-        private void UpdateTimeControlParams()
-        {
-            int idx = cmbTimeControlType.SelectedIndex;
-
-            // Fixed Depth
-            lblDepth.Visible = idx == 0;
-            numDepth.Visible = idx == 0;
-
-            // Time per Move
-            lblMoveTime.Visible = idx == 1;
-            numMoveTime.Visible = idx == 1;
-
-            // Total + Increment and CCRL Period both show the two time/count fields,
-            // but with different labels and ranges.
-            lblTotalTime.Visible = idx == 2 || idx == 3;
-            numTotalTime.Visible = idx == 2 || idx == 3;
-            lblIncrement.Visible = idx == 2 || idx == 3;
-            numIncrement.Visible = idx == 2 || idx == 3;
-
-            if (idx == 3)
-            {
-                lblTotalTime.Text = "Period(s):";
-                lblIncrement.Text = "Moves/p: ";
-                numIncrement.Maximum = 200;
-                if (numTotalTime.Value == 300) numTotalTime.Value = 900;   // sensible default for CCRL
-                if (numIncrement.Value <= 60)  numIncrement.Value = 40;
-            }
-            else
-            {
-                lblTotalTime.Text = "Time(s): ";
-                lblIncrement.Text = "Inc(s):  ";
-                numIncrement.Maximum = 60;
-            }
-        }
-
-        private void InitializeMatchVariantControls()
-        {
-            cmbMatchVariant.Items.AddRange(new object[] { "Standard", "Chess960" });
-            cmbMatchVariant.SelectedIndex = 0;
-            cmbMatchVariant.SelectedIndexChanged += (_, _) => UpdateMatchVariantControls();
-            // The dice is the "random positions" switch: it clears the box, and stays lit while
-            // the box is empty. Typing a number plays that one position in every game.
-            btnMatch960Roll.Click += (_, _) => txtMatch960Pos.Text = "";
-            btnMatch960Roll.FlatStyle = FlatStyle.Flat;
-            txtMatch960Pos.TextChanged += (_, _) => ShowChess960RandomMode(btnMatch960Roll, txtMatch960Pos);
-            ShowChess960RandomMode(btnMatch960Roll, txtMatch960Pos);
-            toolTip.SetToolTip(cmbMatchVariant, "Standard chess or Chess960 (Fischer Random)");
-            toolTip.SetToolTip(txtMatch960Pos, "Chess960 position number (0-959) to play in every game.\nEmpty (dice lit) = random positions, a new one every 2 games (each played with both colours).");
-            toolTip.SetToolTip(btnMatch960Roll, "Random positions: a new one every 2 games (clears the position number)");
-            grpEngineMatch.Controls.AddRange(new Control[] { lblMatchVariant, cmbMatchVariant, lblMatch960Pos, txtMatch960Pos, btnMatch960Roll });
-            // Added after the window was themed: theme them now.
-            var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
-            foreach (var c in new Control[] { lblMatchVariant, cmbMatchVariant, lblMatch960Pos, txtMatch960Pos, btnMatch960Roll })
-                Theming.Apply(c, scheme);
-        }
-
-        private bool Match960Selected => cmbMatchVariant.SelectedIndex == 1;
-
-        /// <summary>Lights the Chess960 dice (green border) while random positions are on, i.e. the box is empty.</summary>
-        internal static void ShowChess960RandomMode(Button dice, TextBox position)
-        {
-            bool random = position.Text.Trim().Length == 0;
-            dice.FlatAppearance.BorderColor = random ? Color.FromArgb(76, 175, 80) : Color.FromArgb(100, 100, 105);
-            dice.FlatAppearance.BorderSize  = random ? 2 : 1;
-        }
-
-        private void UpdateMatchVariantControls()
-        {
-            bool is960 = Match960Selected;
-            lblMatch960Pos.Visible = txtMatch960Pos.Visible = btnMatch960Roll.Visible = is960;
-            // The books hold standard-chess openings only.
-            chkUseBook.Enabled = !is960 && !matchRunning;
-            if (is960 && chkUseBook.Checked) chkUseBook.Checked = false;
+            var panel = grpEngineMatch;
+            panel.SetEngines(new EnginePathResolver(config).GetAvailableEngines(), config.EngineProfiles);
+            panel.AddChess960Options(toolTip, ThemeService.GetColorScheme(config?.Theme ?? "Dark"));
+            panel.IsMatchRunning = () => matchRunning;
+            panel.StartClicked += BtnStartMatch_Click;
+            panel.StopClicked += (_, _) => _match.Stop();
+            panel.ProfilesClicked += BtnEngineProfiles_Click;
+            panel.ChooseOpeningRequested += (_, _) => SelectMatchOpening();
         }
 
         private async void BtnStartMatch_Click(object? sender, EventArgs e)
         {
             if (!RequireBotModeNotActive("Stop bot mode first")) return;
 
-            if (cmbWhiteEngine.SelectedIndex < 0 || cmbBlackEngine.SelectedIndex < 0 ||
-                cmbWhiteEngine.SelectedIndex >= _matchEngineFiles.Length ||
-                cmbBlackEngine.SelectedIndex >= _matchEngineFiles.Length)
+            var setup = grpEngineMatch.ReadSetup();
+            if (setup == null)
             {
                 lblStatus.Text = "Select both engines first";
                 return;
             }
-
-            await _match.StartAsync(new MatchSetup(
-                WhiteFile: _matchEngineFiles[cmbWhiteEngine.SelectedIndex],
-                BlackFile: _matchEngineFiles[cmbBlackEngine.SelectedIndex],
-                TimeControl: ReadTimeControl(),
-                Games: (int)numGames.Value,
-                Adjudicate: chkAdjudicate.Checked,
-                FromPosition: chkFromPosition.Checked,
-                Chess960: Match960Selected,
-                Chess960PositionText: txtMatch960Pos.Text,
-                UseBook: chkUseBook.Checked,
-                BookChoose: rbBookChoose.Checked,
-                Opening: _matchBookOpening));
-        }
-
-        /// <summary>The time control chosen in the Engine Match panel.</summary>
-        private EngineMatchTimeControl ReadTimeControl()
-        {
-            var tc = new EngineMatchTimeControl();
-            switch (cmbTimeControlType.SelectedIndex)
-            {
-                case 0: // Fixed Depth
-                    tc.Type = TimeControlType.FixedDepth;
-                    tc.Depth = (int)numDepth.Value;
-                    break;
-                case 1: // Time per Move
-                    tc.Type = TimeControlType.FixedTimePerMove;
-                    tc.MoveTimeMs = (int)numMoveTime.Value;
-                    break;
-                case 2: // Total + Increment
-                    tc.Type = TimeControlType.TotalPlusIncrement;
-                    tc.TotalTimeMs = (int)numTotalTime.Value * 1000;
-                    tc.IncrementMs = (int)numIncrement.Value * 1000;
-                    break;
-                case 3: // CCRL Period (N moves / T seconds, repeating)
-                    tc.Type = TimeControlType.RepeatingPeriod;
-                    tc.TotalTimeMs = (int)numTotalTime.Value * 1000;
-                    tc.MovesPerPeriod = (int)numIncrement.Value;
-                    break;
-            }
-            return tc;
-        }
-
-        private void BtnStopMatch_Click(object? sender, EventArgs e)
-        {
-            _match.Stop();
-        }
-
-        private void ChkUseBook_CheckedChanged(object? sender, EventArgs e)
-        {
-            bool on = chkUseBook.Checked;
-            rbBookRandom.Enabled = on;
-            rbBookChoose.Enabled = on;
-            if (!on) lblMatchOpening.Visible = false;
-            // Opening book and "start from current position" are mutually exclusive
-            chkFromPosition.Enabled = !on;
-            if (on) chkFromPosition.Checked = false;
-        }
-
-        private void RbBookChoose_CheckedChanged(object? sender, EventArgs e)
-        {
-            if (!rbBookChoose.Checked) { lblMatchOpening.Visible = false; return; }
-            SelectMatchOpening();
+            await _match.StartAsync(setup);
         }
 
         private void SelectMatchOpening()
@@ -175,7 +45,7 @@ namespace ChessDroid
             if (entries.Count == 0)
             {
                 lblStatus.Text = "No openings found in Books folder";
-                rbBookRandom.Checked = true;
+                grpEngineMatch.ChooseRandomOpening();
                 return;
             }
 
@@ -188,18 +58,13 @@ namespace ChessDroid
                 if (dash < 0) return;
                 string eco = tag[..dash];
                 string name = tag[(dash + 3)..];
-                _matchBookOpening = entries.FirstOrDefault(e => e.Eco == eco && e.Name == name)
-                                 ?? entries.FirstOrDefault(e => e.Eco == eco);
-                if (_matchBookOpening != null)
-                {
-                    lblMatchOpening.Text = $"{_matchBookOpening.Eco}  {_matchBookOpening.Name}";
-                    lblMatchOpening.Visible = true;
-                }
+                grpEngineMatch.SetChosenOpening(entries.FirstOrDefault(e => e.Eco == eco && e.Name == name)
+                                                ?? entries.FirstOrDefault(e => e.Eco == eco));
             }, ThemeService.IsDarkTheme(config?.Theme));
             dlg.ShowDialog(this);
 
-            if (_matchBookOpening == null)
-                rbBookRandom.Checked = true;
+            if (grpEngineMatch.ChosenOpening == null)
+                grpEngineMatch.ChooseRandomOpening();
         }
 
         private void BtnEngineProfiles_Click(object? sender, EventArgs e)
@@ -267,7 +132,7 @@ namespace ChessDroid
         private List<OpeningEntry>? _openingCatalog;
         bool IMatchHost.Chess960Active => _chess960Active;
         string IMatchHost.BoardFen => boardControl.GetFEN();
-        bool IMatchHost.AutoSavePgnChecked => chkAutoSavePgn.Checked;
+        bool IMatchHost.AutoSavePgnChecked => grpEngineMatch.AutoSavePgn;
 
         void IMatchHost.RunOnUi(Action action)
         {
@@ -284,18 +149,14 @@ namespace ChessDroid
         void IMatchHost.ShowPlayers(EngineProfile? white, EngineProfile? black, string whiteFile, string blackFile)
             => SetEngineInfoLabels(white, black, whiteFile, blackFile);
         void IMatchHost.ShowClocks(long whiteMs, long blackMs, bool whiteToMove) => UpdateClockDisplay(whiteMs, blackMs, whiteToMove);
-        void IMatchHost.ShowSeriesScore(string text) => lblSeriesScore.Text = text;
+        void IMatchHost.ShowSeriesScore(string text) => grpEngineMatch.SeriesScore = text;
         void IMatchHost.ShowMatchRunning(bool running) => SetMatchControlsEnabled(running);
         void IMatchHost.UpdateModeGating() => ApplyModeGating();
         string IMatchHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
         string IMatchHost.ExportPgn() => GeneratePgn();
         string IMatchHost.PlayOpeningIntoTree(string sanMoves) => PopulateOpeningMovesToTree(sanMoves);
 
-        void IMatchHost.ShowNoClocks()
-        {
-            lblWhiteClock.Text = "W: --:--";
-            lblBlackClock.Text = "B: --:--";
-        }
+        void IMatchHost.ShowNoClocks() => grpEngineMatch.ShowNoClocks();
 
         void IMatchHost.ClearForNewGame(bool refillMoveList)
         {
@@ -370,18 +231,9 @@ namespace ChessDroid
         }
 
         private void UpdateClockDisplay(long whiteMs, long blackMs, bool whiteToMove)
-        {
-            lblWhiteClock.Text = $"W: {MatchController.FormatClock(whiteMs)}";
-            lblBlackClock.Text = $"B: {MatchController.FormatClock(blackMs)}";
-
-            // Highlight active side using theme colors
-            if (matchRunning)
-            {
-                var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
-                lblWhiteClock.BackColor = whiteToMove ? scheme.ClockActiveBackColor : scheme.ClockBackColor;
-                lblBlackClock.BackColor = !whiteToMove ? scheme.ClockActiveBackColor : scheme.ClockBackColor;
-            }
-        }
+            // The side to move is highlighted while a match runs.
+            => grpEngineMatch.ShowClocks(whiteMs, blackMs, whiteToMove,
+                matchRunning ? ThemeService.GetColorScheme(config?.Theme ?? "Dark") : null);
 
         private string PopulateOpeningMovesToTree(string sanMoves)
         {
@@ -430,27 +282,8 @@ namespace ChessDroid
             // see MoveTree.AddMoveAt), like analysing a live game on Lichess or Chess.com.
             boardControl.InteractionEnabled = true;
 
-            // Match controls
-            cmbWhiteEngine.Enabled   = !running;
-            cmbBlackEngine.Enabled   = !running;
-            cmbTimeControlType.Enabled = !running;
-            numDepth.Enabled         = !running;
-            numMoveTime.Enabled      = !running;
-            numTotalTime.Enabled     = !running;
-            numIncrement.Enabled     = !running;
-            numGames.Enabled         = !running;
-            chkAdjudicate.Enabled    = !running;
-            chkAutoSavePgn.Enabled   = !running;
-            chkUseBook.Enabled       = !running && !Match960Selected;
-            cmbMatchVariant.Enabled  = !running;
-            txtMatch960Pos.Enabled   = !running;
-            btnMatch960Roll.Enabled  = !running;
-            rbBookRandom.Enabled     = !running && chkUseBook.Checked;
-            rbBookChoose.Enabled     = !running && chkUseBook.Checked;
-
-            // Toggle start/stop buttons
-            btnStartMatch.Visible = !running;
-            btnStopMatch.Visible = running;
+            // The panel's options lock while a match runs; Stop shows instead of Start.
+            grpEngineMatch.SetRunning(running);
 
             // Cancel auto-analysis during match
             if (running)

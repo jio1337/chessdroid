@@ -96,15 +96,6 @@ namespace ChessDroid
             _bookArrowsActive = false;
         }
 
-        private string[] _matchEngineFiles = [];
-        private OpeningEntry? _matchBookOpening;
-        // Chess960 matches: variant picker, optional start-position number (empty = random)
-        // and a re-roll button, right of the Auto-adjudicate / Auto-save PGN checkboxes.
-        private readonly Label    lblMatchVariant   = new() { Text = "Variant:", AutoSize = true, Font = new Font("Courier New", 9F), Location = new Point(150, 267) };
-        private readonly ComboBox cmbMatchVariant   = new() { DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Courier New", 9F), Location = new Point(222, 263), Size = new Size(100, 23) };
-        private readonly Label    lblMatch960Pos    = new() { Text = "SP:", AutoSize = true, Font = new Font("Courier New", 9F), Location = new Point(150, 291), Visible = false };
-        private readonly TextBox  txtMatch960Pos    = new() { Font = new Font("Courier New", 9F), Location = new Point(222, 288), Size = new Size(56, 23), PlaceholderText = "random", Visible = false };
-        private readonly Button   btnMatch960Roll   = new() { Text = "🎲", Font = new Font("Segoe UI Emoji", 9F), Location = new Point(282, 285), Size = new Size(40, 29), Visible = false };
         // A random Chess960 series gets a new position every 2 games (each played with both colours).
         // Always-visible sign that the board plays Chess960 rules (next to "White to move");
         // shown/hidden only by SetChess960Mode, the single switch for the mode.
@@ -184,7 +175,7 @@ namespace ChessDroid
                 (btnTraining,      Modes.ToolbarAction.Training),
                 (btnTournament,    Modes.ToolbarAction.Tournament),
                 (btnChess960,      Modes.ToolbarAction.Chess960),
-                (btnStartMatch,    Modes.ToolbarAction.StartMatch),
+                (grpEngineMatch.btnStartMatch,    Modes.ToolbarAction.StartMatch),
             })
                 button.Enabled = Modes.ModeGate.IsEnabled(action, active);
         }
@@ -438,12 +429,7 @@ namespace ChessDroid
             Theming.SetRole(lblStatus, ThemeRole.StatusText);
             Theming.SetRole(cmbPieces, ThemeRole.ButtonSurface);
             Theming.SetRole(cmbBoardColor, ThemeRole.ButtonSurface);
-            Theming.SetRole(lblWhiteClock, ThemeRole.WhiteClock);
-            Theming.SetRole(lblBlackClock, ThemeRole.BlackClock);
-            Theming.SetRole(btnStartMatch, ThemeRole.StartButton);
-            Theming.SetRole(btnStopMatch, ThemeRole.StopButton);
             Theming.SetRole(lblChess960Badge, ThemeRole.Untouched);   // fixed teal badge
-            Theming.SetRole(lblMatchOpening, ThemeRole.Untouched);    // grey hint text
         }
 
         private void ApplyConsoleFont()
@@ -801,29 +787,7 @@ namespace ChessDroid
 
         private void InitializeMatchControls()
         {
-            // Populate engine combo boxes
-            var resolver = new EnginePathResolver(config);
-            _matchEngineFiles = resolver.GetAvailableEngines();
-            cmbWhiteEngine.Items.Clear();
-            cmbBlackEngine.Items.Clear();
-            foreach (var eng in _matchEngineFiles)
-            {
-                config.EngineProfiles.TryGetValue(eng, out var prof);
-                string label = !string.IsNullOrEmpty(prof?.DisplayName)
-                    ? prof.DisplayName : Path.GetFileNameWithoutExtension(eng);
-                if (prof?.Elo > 0) label += $" ({prof.Elo})";
-                cmbWhiteEngine.Items.Add(label);
-                cmbBlackEngine.Items.Add(label);
-            }
-            if (_matchEngineFiles.Length > 0) cmbWhiteEngine.SelectedIndex = 0;
-            if (_matchEngineFiles.Length > 1) cmbBlackEngine.SelectedIndex = 1;
-            else if (_matchEngineFiles.Length > 0) cmbBlackEngine.SelectedIndex = 0;
-
-            // Default time control selection
-            cmbTimeControlType.SelectedIndex = 0; // Fixed Depth
-            UpdateTimeControlParams();
-
-            InitializeMatchVariantControls();
+            InitializeMatchPanel();
 
             // Move list (Views/MoveListView): rows, drawing and clicks live there.
             moveListBox.NodeSelected    += NavigateToNode;

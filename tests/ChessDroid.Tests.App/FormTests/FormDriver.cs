@@ -140,8 +140,8 @@ internal sealed class FormDriver
         }
     }
 
-    public Control MatchGamesBox => Get<Control>("numGames");
-    public Control MatchDepthBox => Get<Control>("numDepth");
+    public Control MatchGamesBox => Panel.numGames;
+    public Control MatchDepthBox => Panel.numDepth;
 
     /// <summary>Shows a drill description in the Training panel's Drill mode; returns the box showing it.</summary>
     public Control ShowDrillDescription(string text)
@@ -158,28 +158,30 @@ internal sealed class FormDriver
         bool adjudicate = true, bool chess960 = false, string chess960Position = "",
         bool useBook = false, bool fromPosition = false)
     {
-        var files = Get<string[]>("_matchEngineFiles");
-        Get<ComboBox>("cmbWhiteEngine").SelectedIndex = Array.IndexOf(files, whiteEngine);
-        Get<ComboBox>("cmbBlackEngine").SelectedIndex = Array.IndexOf(files, blackEngine);
-        Get<ComboBox>("cmbTimeControlType").SelectedIndex = 0;   // fixed depth
-        Get<NumericUpDown>("numDepth").Value = depth;
-        Get<NumericUpDown>("numGames").Value = games;
-        Get<CheckBox>("chkAdjudicate").Checked = adjudicate;
-        Get<ComboBox>("cmbMatchVariant").SelectedIndex = chess960 ? 1 : 0;
-        Get<TextBox>("txtMatch960Pos").Text = chess960Position;
-        Get<CheckBox>("chkUseBook").Checked = useBook;
-        Get<CheckBox>("chkFromPosition").Checked = fromPosition;
+        var files = Panel.EngineFiles.ToArray();
+        Panel.cmbWhiteEngine.SelectedIndex = Array.IndexOf(files, whiteEngine);
+        Panel.cmbBlackEngine.SelectedIndex = Array.IndexOf(files, blackEngine);
+        Panel.cmbTimeControlType.SelectedIndex = 0;   // fixed depth
+        Panel.numDepth.Value = depth;
+        Panel.numGames.Value = games;
+        Panel.chkAdjudicate.Checked = adjudicate;
+        Panel.cmbMatchVariant.SelectedIndex = chess960 ? 1 : 0;
+        Panel.txtMatch960Pos.Text = chess960Position;
+        Panel.chkUseBook.Checked = useBook;
+        Panel.chkFromPosition.Checked = fromPosition;
     }
 
-    public void StartMatch() => Get<Button>("btnStartMatch").PerformClick();
-    public void StopMatch() => Get<Button>("btnStopMatch").PerformClick();
+    private ChessDroid.Views.MatchPanel Panel => Get<ChessDroid.Views.MatchPanel>("grpEngineMatch");
+
+    public void StartMatch() => Panel.btnStartMatch.PerformClick();
+    public void StopMatch() => Panel.btnStopMatch.PerformClick();
     /// <summary>A match is on (the panel shows Stop instead of Start).</summary>
-    public bool MatchOn => Get<Button>("btnStopMatch").Visible;
+    public bool MatchOn => Panel.btnStopMatch.Visible;
     public bool MatchPanelVisible => Get<Control>("grpEngineMatch").Visible;
-    public string SeriesScore => Get<Label>("lblSeriesScore").Text;
+    public string SeriesScore => Panel.lblSeriesScore.Text;
     public string AnalysisText => Get<RichTextBox>("analysisOutput").Text;
-    public Color WhiteClockBack => Get<Label>("lblWhiteClock").BackColor;
-    public Color BlackClockBack => Get<Label>("lblBlackClock").BackColor;
+    public Color WhiteClockBack => Panel.lblWhiteClock.BackColor;
+    public Color BlackClockBack => Panel.lblBlackClock.BackColor;
 
     /// <summary>Waits for the match (or series) to start and then to finish.</summary>
     public async Task WaitForMatchEndAsync(int seconds = 240)
