@@ -5,11 +5,12 @@ using ChessDroid.Controls;
 using ChessDroid.Models;
 using ChessDroid.Modes;
 using ChessDroid.Services;
+using ChessDroid.Modes.Training;
 using ChessDroid.Views;
 
 namespace ChessDroid
 {
-    public partial class AnalysisBoardForm : Form
+    public partial class AnalysisBoardForm : Form, IPuzzleHost
     {
         #region Square Training
 
@@ -17,10 +18,6 @@ namespace ChessDroid
         private const int TRAINING_CORRECT_MS = 380;
         private const string TRAINING_EMPTY_FEN = "8/8/8/8/8/8/8/8 w - - 0 1";
         private static readonly Random _trainingRng = new();
-
-        private static readonly Color TrainingHintColor  = Color.FromArgb(120, 255, 235, 80);
-        private static readonly Color TrainingErrorColor = Color.FromArgb(175, 215, 50, 50);
-        private static readonly Color TrainingOkColor    = Color.FromArgb(175, 50, 205, 50);
 
         private bool _trainingUiVisible;
         // A training round is being played. Setting it refreshes the toolbar (ModeGate).
@@ -76,35 +73,8 @@ namespace ChessDroid
         private int     _openingSessionRuns;
         private int     _openingSessionPerfect;
 
-        // Puzzle Training state
-        private bool   _puzzleActive;
-        private bool   _puzzleLocked;
-        internal LichessPuzzle? _currentPuzzle;
-        private int    _puzzleMoveIndex;   // index into Moves[] the player must play next
-        private readonly List<LichessPuzzle> _puzzleQueue = new();
-        private int    _puzzlesClean;      // solved with zero wrong moves and zero hints
-        private int    _puzzlesStruggled;  // solved but used hints or wrong moves
-        private int    _puzzlesAttempted;
-        private bool   _wrongThisPuzzle;   // any wrong move or hint used this puzzle
-        private DateTime _puzzleStartTime; // when player first got control (after trigger)
-        private string?  _puzzlesFolder;
-        internal string?  _puzzleThemeFilter;
-
-        // Puzzle sub-mode: "training" | "rush" | "gauntlet"
-        internal string _puzzleSubMode = "training";
-        internal string? _puzzleOpeningFilter;
-        private int     _puzzleRatingMin;
-        private int     _puzzleRatingMax = int.MaxValue;
-        private int     _rushDurationSeconds = 180;
-        private System.Windows.Forms.Timer? _puzzleRushTimer;
-        private int     _rushSecondsRemaining;
-        private int     _gauntletStreak;
-        internal int     _gauntletBestStreak;
-        private int     _puzzleStreak;
-        internal int     _puzzleStreakBest;
-
-        // Puzzle Training UI refs
-        private int     _puzzleHintsUsed;
+        // Training's Puzzles (Modes/Training/PuzzleController.cs).
+        internal readonly PuzzleController _puzzles;
 
         // Board Vision state
         // Endgame Drills state
@@ -134,12 +104,8 @@ namespace ChessDroid
         {
             if (_trainingUiVisible)
             {
-                bool puzzleTrainingActive = _trainingPanel._pnlPuzzleGame?.Visible == true
-                    && _puzzleSubMode == "training"
-                    && (_puzzlesClean + _puzzlesStruggled) > 0
-                    && _puzzleSubMode != "daily";
-                if (puzzleTrainingActive)
-                    PuzzleTrainingShowResults();
+                if (_puzzles.HasTrainingResults)
+                    _puzzles.ShowTrainingResults();
                 else
                     StopTraining();
             }
@@ -156,42 +122,9 @@ namespace ChessDroid
             }
         }
 
-        private void PuzzleTrainingShowResults()
-        {
-            _puzzleActive = false;
-            _puzzleLocked = false;
-            boardControl.ClearTrainingHighlight();
-            boardControl.ClearSelection();
-            if (_trainingPanel._btnPuzzleNext    != null) _trainingPanel._btnPuzzleNext.Visible    = false;
-            if (_trainingPanel._btnPuzzleAnalyze != null) _trainingPanel._btnPuzzleAnalyze.Visible = false;
-
-            int total = _puzzlesClean + _puzzlesStruggled;
-            int acc   = total > 0 ? _puzzlesClean * 100 / total : 0;
-
-            if (config != null && total > 0)
-            {
-                config.PuzzleTrainingTotalAttempted += total;
-                config.PuzzleTrainingTotalClean     += _puzzlesClean;
-                config.Save();
-            }
-
-            if (_trainingPanel._lblTrainingFinalScore != null)
-                _trainingPanel._lblTrainingFinalScore.Text = $"Solved: {total}   ·   {acc}% clean   ·   {_puzzlesClean} perfect";
-            if (_trainingPanel._lblTrainingPB != null)
-                _trainingPanel._lblTrainingPB.Text = _puzzleStreakBest > 0 ? $"Best streak: {_puzzleStreakBest}" : "";
-            if (_trainingPanel._lblOpMissedMoves != null) _trainingPanel._lblOpMissedMoves.Visible = false;
-
-            RestoreBoardAfterTraining();
-
-            _trainingPanel._pnlPuzzleGame!.Visible     = false;
-            _trainingPanel._pnlTrainingResult!.Visible = true;
-        }
-
         private void StartTrainingUI()
         {
-            _puzzlesFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Puzzles");
-            if (_trainingPanel._btnPuzzleMode != null)
-                _trainingPanel._btnPuzzleMode.Visible = LichessPuzzleService.HasPuzzles(_puzzlesFolder);
+            _puzzles.UseFolder(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Puzzles"));
 
             _drillsFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Drills");
             if (EndgameDrillService.HasDrills(_drillsFolder))
@@ -257,19 +190,13 @@ namespace ChessDroid
             _trainingClockTimer?.Stop();
             _trainingFlashTimer?.Stop();
             _openingAutoplayTimer?.Stop();
-            _puzzleRushTimer?.Stop();
+            _puzzles.Halt(hideFinishedButtons: true);
             _visionQuestionTimer?.Stop();
             _visionGlobalTimer?.Stop();
             _openingRecreatePhase  = false;
             _openingRecreateLocked = false;
-            _puzzleActive = false;
-            _puzzleLocked = false;
             if (_trainingPanel._btnOpHint     != null) _trainingPanel._btnOpHint.Enabled     = false;
-            if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = false;
-            if (_trainingPanel._btnPuzzleNext    != null) _trainingPanel._btnPuzzleNext.Visible    = false;
-            if (_trainingPanel._btnPuzzleAnalyze != null) _trainingPanel._btnPuzzleAnalyze.Visible = false;
             if (_trainingPanel._btnVisionNext    != null) _trainingPanel._btnVisionNext.Visible    = false;
-            if (_trainingPanel._pnlPuzzleGame != null) _trainingPanel._pnlPuzzleGame.Visible = false;
             if (_trainingPanel._pnlVisionGame != null) _trainingPanel._pnlVisionGame.Visible = false;
             boardControl.MonochromeMode  = config?.MonochromeBoard == true;
             boardControl.HideCoordinates = false;
@@ -352,14 +279,10 @@ namespace ChessDroid
             _trainingClockTimer?.Stop();
             _trainingFlashTimer?.Stop();
             _openingAutoplayTimer?.Stop();
-            _puzzleRushTimer?.Stop();
+            _puzzles.Halt(hideFinishedButtons: false);
             _openingRecreatePhase  = false;
             _openingRecreateLocked = false;
-            _puzzleActive = false;
-            _puzzleLocked = false;
             if (_trainingPanel._btnOpHint     != null) _trainingPanel._btnOpHint.Enabled     = false;
-            if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = false;
-            if (_trainingPanel._pnlPuzzleGame != null) _trainingPanel._pnlPuzzleGame.Visible = false;
             if (_trainingPanel._pnlVisionGame != null) _trainingPanel._pnlVisionGame.Visible = false;
 
             if (_trainingGameActive)
@@ -402,10 +325,7 @@ namespace ChessDroid
             if (_trainingSubMode == TrainingSubMode.Vision)  { VisionTrainingStart();   return; }
             if (_trainingSubMode == TrainingSubMode.Puzzle)
             {
-                if (_puzzleSubMode == "rush")     { _ = PuzzleRushStart();     return; }
-                if (_puzzleSubMode == "gauntlet") { _ = PuzzleGauntletStart(); return; }
-                if (_puzzleSubMode == "daily")    { PuzzleDailyStart();    return; }
-                _ = PuzzleTrainingStart(); return;
+                _puzzles.Start(); return;
             }
             if (_trainingSubMode == TrainingSubMode.Drill) { DrillStart(); return; }
 
@@ -471,7 +391,7 @@ namespace ChessDroid
                 _trainingCorrect++;
                 _trainingInWrongFlash = false;
                 _trainingInCorrectFlash = true;
-                boardControl.SetTrainingHighlight(row, col, TrainingOkColor);
+                boardControl.SetTrainingHighlight(row, col, TrainingColors.Ok);
             }
             else
             {
@@ -480,7 +400,7 @@ namespace ChessDroid
                 _trainingInCorrectFlash = false;
                 _trainingCorrectRow = _trainingTargetRow;
                 _trainingCorrectCol = _trainingTargetCol;
-                boardControl.SetTrainingHighlight(row, col, TrainingErrorColor);
+                boardControl.SetTrainingHighlight(row, col, TrainingColors.Error);
             }
 
             TrainingUpdateStats();
@@ -497,7 +417,7 @@ namespace ChessDroid
                 _trainingInCorrectFlash = true;
                 _trainingFlashMs = 0;
                 boardControl.SetTrainingHighlight(_trainingCorrectRow, _trainingCorrectCol,
-                    TrainingOkColor);
+                    TrainingColors.Ok);
                 return;
             }
 
@@ -619,76 +539,11 @@ namespace ChessDroid
             if (_trainingPanel._btnTrainingStart != null)
                 _trainingPanel._btnTrainingStart.Text = mode == TrainingSubMode.Drill ? "Load position" : "Start";
             if (mode == TrainingSubMode.Square) UpdateSquarePBLabel();
-            if (mode == TrainingSubMode.Puzzle) SetPuzzleSubMode(_puzzleSubMode);
+            if (mode == TrainingSubMode.Puzzle) _puzzles.SetSubMode(_puzzles.SubMode);
             if (mode == TrainingSubMode.Vision) UpdateVisionPBLabel();
             // Re-measure description height now that the panel has its real width
             if (mode == TrainingSubMode.Drill && IsHandleCreated)
                 BeginInvoke(() => SetDrillDescription(_trainingPanel._lblDrillDesc?.Text ?? ""));
-        }
-
-        internal void SetPuzzleSubMode(string subMode) // "training" | "rush" | "gauntlet"
-        {
-            _puzzleSubMode = subMode;
-            bool isTraining = subMode == "training";
-            bool isDaily    = subMode == "daily";
-            if (_trainingPanel._pnlThemeFilterRow    != null) _trainingPanel._pnlThemeFilterRow.Visible    = isTraining;
-            if (_trainingPanel._pnlOpeningFilterRow  != null) _trainingPanel._pnlOpeningFilterRow.Visible  = isTraining;
-            if (_trainingPanel._pnlPuzzleAutoNextRow != null) _trainingPanel._pnlPuzzleAutoNextRow.Visible = isTraining;
-            if (_trainingPanel._pnlRushTimeRow       != null) _trainingPanel._pnlRushTimeRow.Visible       = subMode == "rush";
-            if (_trainingPanel._lblGauntletDesc      != null) _trainingPanel._lblGauntletDesc.Visible      = subMode == "gauntlet";
-            if (_trainingPanel._pnlRatingRow         != null) _trainingPanel._pnlRatingRow.Visible         = !isDaily;
-            HighlightButton(_trainingPanel._btnPuzzleSubTraining, isTraining);
-            HighlightButton(_trainingPanel._btnPuzzleSubRush,     subMode == "rush");
-            HighlightButton(_trainingPanel._btnPuzzleSubGauntlet, subMode == "gauntlet");
-            HighlightButton(_trainingPanel._btnPuzzleSubDaily,    isDaily);
-            if (_trainingPanel._pnlPuzzleSettings != null)
-                _trainingPanel._pnlPuzzleSettings.Height = subMode == "rush" ? 142 : subMode == "gauntlet" ? 132 : isDaily ? 110 : 242;
-            if (_trainingPanel._lblPuzzleSettingsPB != null)
-            {
-                if (isDaily)
-                {
-                    string today  = DateTime.Today.ToString("MMM d", CultureInfo.InvariantCulture);
-                    int streak    = config?.DailyPuzzleStreak ?? 0;
-                    string pb     = config?.DailyPuzzleBestStreak > 1 ? $"  ·  Best: {config.DailyPuzzleBestStreak}" : "";
-                    string solved = config?.DailyPuzzleLastSolvedDate == DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ? "  ·  Solved ✓" : "";
-                    _trainingPanel._lblPuzzleSettingsPB.Text = $"{today}  ·  Streak: {streak}{pb}{solved}";
-                }
-                else
-                {
-                    _trainingPanel._lblPuzzleSettingsPB.Text = subMode switch
-                    {
-                        "rush"     => config?.PuzzleRushBest > 0           ? $"Best: {config.PuzzleRushBest} puzzles" : "",
-                        "gauntlet" => config?.GauntletBestStreak > 0       ? $"Best streak: {config.GauntletBestStreak}" : "",
-                        _          => config?.PuzzleTrainingBestStreak > 0 ? $"Best streak: {config.PuzzleTrainingBestStreak}" : "",
-                    };
-                }
-            }
-        }
-
-        internal void SelectRushTime(int minutes)
-        {
-            _rushDurationSeconds = minutes * 60;
-            HighlightButton(_trainingPanel._rushTimeBtn1, minutes == 1);
-            HighlightButton(_trainingPanel._rushTimeBtn2, minutes == 2);
-            HighlightButton(_trainingPanel._rushTimeBtn3, minutes == 3);
-            HighlightButton(_trainingPanel._rushTimeBtn4, minutes == 4);
-            HighlightButton(_trainingPanel._rushTimeBtn5, minutes == 5);
-        }
-
-        internal void SelectPuzzleRating(int min, int max)
-        {
-            _puzzleRatingMin = min;
-            _puzzleRatingMax = max;
-            HighlightButton(_trainingPanel._ratingBtnAny,    min == 0 && max == int.MaxValue);
-            HighlightButton(_trainingPanel._ratingBtnBeg,    min == 0 && max == 1199);
-            HighlightButton(_trainingPanel._ratingBtnInt,    min == 1400 && max == 1799);
-            HighlightButton(_trainingPanel._ratingBtnAdv,    min == 1800 && max == 2199);
-            HighlightButton(_trainingPanel._ratingBtnMaster, min == 2200 && max == int.MaxValue);
-            if (_trainingPanel._lblRatingRange != null)
-                _trainingPanel._lblRatingRange.Text = (min == 0 && max == int.MaxValue) ? "" :
-                                       max == int.MaxValue                ? $"≥ {min}" :
-                                       min == 0                           ? $"< {max + 1}" :
-                                                                            $"{min} – {max + 1}";
         }
 
         internal void SelectOpeningForTraining()
@@ -726,11 +581,6 @@ namespace ChessDroid
         // re-checks this before mutating anything.
         private bool IsOpeningRoundActive() =>
             _trainingUiVisible && _trainingSubMode == TrainingSubMode.Opening && _trainingGameActive;
-
-        // Same reasoning as IsOpeningRoundActive, for Puzzle Training's delayed callbacks
-        // (opponent-response move, wrong-move flash-restore).
-        private bool IsPuzzleRoundActive() =>
-            _trainingUiVisible && _trainingSubMode == TrainingSubMode.Puzzle && _puzzleActive;
 
         private void PrepareOpeningLine(string sanMoves)
         {
@@ -969,7 +819,7 @@ namespace ChessDroid
             _openingPosMistakes[_openingRecreateIndex] =
                 _openingPosMistakes.GetValueOrDefault(_openingRecreateIndex) + 1;
             _openingRecreateLocked = true;
-            boardControl.SetTrainingHighlight(toRow, toCol, TrainingErrorColor);
+            boardControl.SetTrainingHighlight(toRow, toCol, TrainingColors.Error);
 
             Task.Delay(600).ContinueWith(_ =>
             {
@@ -1301,624 +1151,6 @@ namespace ChessDroid
             await _match.StartWatchAsync(chapter.ChapterName, chapter.Fen, dlg.WhiteEngine, dlg.BlackEngine);
         }
 
-        internal static readonly (string Label, string? Theme)[] _puzzleThemeOptions =
-        {
-            ("Any",                  null),
-            ("Mate in 1",            "mateIn1"),
-            ("Mate in 2",            "mateIn2"),
-            ("Mate in 3",            "mateIn3"),
-            ("Fork",                 "fork"),
-            ("Pin",                  "pin"),
-            ("Skewer",               "skewer"),
-            ("Sacrifice",            "sacrifice"),
-            ("Discovered Attack",    "discoveredAttack"),
-            ("Back Rank Mate",       "backRankMate"),
-            ("Endgame",              "endgame"),
-        };
-
-        internal static readonly (string Label, string? Opening)[] _puzzleOpeningOptions =
-        {
-            ("Any Opening",             null),
-            ("Sicilian Defense",        "Sicilian_Defense"),
-            ("French Defense",          "French_Defense"),
-            ("Ruy Lopez",               "Ruy_Lopez"),
-            ("Italian Game",            "Italian_Game"),
-            ("Caro-Kann Defense",       "Caro-Kann_Defense"),
-            ("King's Indian Defense",   "Kings_Indian_Defense"),
-            ("Queen's Gambit",          "Queens_Gambit"),
-            ("English Opening",         "English_Opening"),
-            ("Nimzo-Indian Defense",    "Nimzo-Indian_Defense"),
-            ("Slav Defense",            "Slav_Defense"),
-            ("Dutch Defense",           "Dutch_Defense"),
-            ("King's Gambit",           "Kings_Gambit"),
-            ("Scandinavian Defense",    "Scandinavian_Defense"),
-            ("Grunfeld Defense",        "Grunfeld_Defense"),
-            ("Scotch Game",             "Scotch_Game"),
-            ("Pirc Defense",            "Pirc_Defense"),
-            ("Modern Defense",          "Modern_Defense"),
-            ("Benoni Defense",          "Benoni_Defense"),
-            ("Four Knights Game",       "Four_Knights_Game"),
-            ("Petrov's Defense",        "Petrovs_Defense"),
-            ("Indian Defense",          "Indian_Defense"),
-        };
-
-        private void ResetPuzzleCounters()
-        {
-            _puzzlesClean     = 0;
-            _puzzlesStruggled = 0;
-            _puzzlesAttempted = 0;
-            _puzzleHintsUsed  = 0;
-            _puzzleQueue.Clear();
-        }
-
-        private async Task PuzzleTrainingStart()
-        {
-            if (string.IsNullOrEmpty(_puzzlesFolder)) return;
-            ResetPuzzleCounters();
-            _puzzleStreak    = 0;
-            _puzzleStreakBest = config?.PuzzleTrainingBestStreak ?? 0;
-            var batch = await Task.Run(() => LichessPuzzleService.GetRandomBatch(
-                _puzzlesFolder, 200, _puzzleThemeFilter, _puzzleRatingMin, _puzzleRatingMax, _puzzleOpeningFilter));
-            _puzzleQueue.AddRange(batch);
-
-            _trainingPreFen     = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            _trainingPanel._pnlTrainingStart!.Visible  = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlPuzzleGame!.Visible     = true;
-
-            await PuzzleLoadNext();
-        }
-
-        private void PuzzleDailyStart()
-        {
-            if (string.IsNullOrEmpty(_puzzlesFolder)) return;
-            var daily = LichessPuzzleService.GetDailyPuzzle(_puzzlesFolder);
-            if (daily == null) { lblStatus.Text = "No puzzles found."; return; }
-
-            ResetPuzzleCounters();
-            _puzzleStreak    = 0;
-            _puzzleStreakBest = 0;
-            _puzzleQueue.Add(daily);
-
-            _trainingPreFen     = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            _trainingPanel._pnlTrainingStart!.Visible  = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlPuzzleGame!.Visible     = true;
-
-            _ = PuzzleLoadNext();
-        }
-
-        private void DailyPuzzleCompleted()
-        {
-            string today = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-            if (config != null && config.DailyPuzzleLastSolvedDate != today)
-            {
-                // Update streak
-                bool consecutive = config.DailyPuzzleLastSolvedDate ==
-                                   DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                config.DailyPuzzleStreak = consecutive ? config.DailyPuzzleStreak + 1 : 1;
-                if (config.DailyPuzzleStreak > config.DailyPuzzleBestStreak)
-                    config.DailyPuzzleBestStreak = config.DailyPuzzleStreak;
-                config.DailyPuzzleLastSolvedDate = today;
-                config.Save();
-            }
-
-            bool clean = _puzzlesStruggled == 0 && _puzzleHintsUsed == 0;
-            if (clean && config != null) { config.DailyPuzzleCleanSolves++; config.Save(); }
-            string streakStr = (config?.DailyPuzzleStreak ?? 0) > 0
-                ? $"  ·  Streak: {config!.DailyPuzzleStreak}" : "";
-            string result = clean ? $"Solved clean!{streakStr}" : $"Solved{streakStr}";
-            SetText(_trainingPanel._lblPuzzleFeedback, result);
-
-            if (_trainingPanel._btnPuzzleAnalyze != null) _trainingPanel._btnPuzzleAnalyze.Visible = true;
-            if (_trainingPanel._btnPuzzleNext    != null) _trainingPanel._btnPuzzleNext.Visible    = false;
-            if (_trainingPanel._btnPuzzleSkip    != null) _trainingPanel._btnPuzzleSkip.Visible    = false;
-            _puzzleLocked = true;
-        }
-
-        internal async Task PuzzleLoadNext()
-        {
-            if (_trainingPanel._btnPuzzleNext    != null) _trainingPanel._btnPuzzleNext.Visible    = false;
-            if (_trainingPanel._btnPuzzleAnalyze != null) _trainingPanel._btnPuzzleAnalyze.Visible = false;
-            if (_trainingPanel._btnPuzzleSkip    != null) _trainingPanel._btnPuzzleSkip.Visible    = _puzzleSubMode == "training";
-            boardControl.ClearTrainingHighlight();
-            boardControl.ClearSelection();
-            _puzzleLocked      = false;
-            _wrongThisPuzzle   = false;
-
-            // The daily puzzle is done: keep it as the current puzzle so "Analyze" can load it.
-            // (It used to be cleared first, so Analyze found no puzzle and did nothing.)
-            if (_puzzleQueue.Count == 0 && _puzzleSubMode == "daily") { DailyPuzzleCompleted(); return; }
-
-            _currentPuzzle     = null;
-
-            if (_puzzleQueue.Count == 0)
-            {
-
-                // GetRandomBatch reads from one randomly chosen file/offset, so a narrow
-                // combination of theme + rating + opening filters can legitimately come
-                // back empty on a given attempt. Retry with fresh randomness a few times
-                // before giving up, instead of indexing into an empty queue below.
-                const int maxAttempts = 5;
-                string puzzlesFolder = _puzzlesFolder!;
-                string? themeFilter = _puzzleThemeFilter, openingFilter = _puzzleOpeningFilter;
-                int ratingMin = _puzzleRatingMin, ratingMax = _puzzleRatingMax;
-                for (int attempt = 0; attempt < maxAttempts && _puzzleQueue.Count == 0; attempt++)
-                {
-                    var batch = await Task.Run(() => LichessPuzzleService.GetRandomBatch(
-                        puzzlesFolder, 200, themeFilter, ratingMin, ratingMax, openingFilter));
-                    _puzzleQueue.AddRange(batch);
-                }
-
-                if (_puzzleQueue.Count == 0)
-                {
-                    SetText(_trainingPanel._lblPuzzleFeedback, "No puzzles match these filters — try widening theme/rating/opening.");
-                    if (_trainingPanel._btnPuzzleNext != null) _trainingPanel._btnPuzzleNext.Visible = false;
-                    if (_trainingPanel._btnPuzzleSkip != null) _trainingPanel._btnPuzzleSkip.Visible = false;
-                    _puzzleActive = false;
-                    return;
-                }
-            }
-
-            _currentPuzzle = _puzzleQueue[0];
-            _puzzleQueue.RemoveAt(0);
-            _puzzleMoveIndex  = 1;
-            _puzzlesAttempted++;
-            _puzzleActive     = true;
-
-            SetText(_trainingPanel._lblPuzzleFeedback, "");
-            if (_trainingPanel._lblPuzzleThemes  != null) _trainingPanel._lblPuzzleThemes.Text =
-                _puzzleThemeFilter != null ? $"▸ {_trainingPanel._cmbPuzzleTheme?.Text}" : "";
-            if (_trainingPanel._lblPuzzleRating  != null) _trainingPanel._lblPuzzleRating.Text =
-                $"Puzzle #{_puzzlesAttempted}  ·  Rating {_currentPuzzle.Rating}";
-            if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = false;  // enabled after trigger plays
-            UpdatePuzzleStats();
-
-            // Determine player side from FEN side-to-move (player is opposite of trigger mover)
-            bool fenWhiteToMove = _currentPuzzle.Fen.Contains(" w ");
-            isNavigating = true;
-            boardControl.LoadFEN(_currentPuzzle.Fen);
-            boardControl.IsFlipped = fenWhiteToMove; // fenWhiteToMove=true → opponent is white → player is black → flip
-            isNavigating = false;
-
-            // Short pause then play trigger move
-            _puzzleLocked = true;
-            ScheduleInvoke(500, PuzzlePlayTrigger);
-        }
-
-        private void PuzzlePlayTrigger()
-        {
-            if (_currentPuzzle == null) return;
-            string trigger = _currentPuzzle.Moves[0];
-            string preFen  = boardControl.GetFEN();
-
-            isNavigating = true;
-            boardControl.MakeMove(trigger);
-            isNavigating = false;
-
-            string san = ConvertUciToSan(trigger, preFen);
-            PlayMoveSound(san.Contains('x'), san);
-            if (config?.ShowAnimations == true)
-                boardControl.StartAnimation(trigger);
-
-            int delay = config?.ShowAnimations == true ? (config.AnimationDurationMs + 100) : 150;
-            Task.Delay(delay).ContinueWith(_ =>
-            {
-                if (!IsDisposed) Invoke(() =>
-                {
-                    _puzzleStartTime = DateTime.Now;
-                    _puzzleLocked    = false;
-                    if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = true;
-                });
-            });
-        }
-
-        internal void BtnPuzzleHint_Click(object? sender, EventArgs e)
-        {
-            if (!_puzzleActive || _puzzleLocked || _currentPuzzle == null) return;
-            if (_puzzleMoveIndex >= _currentPuzzle.Moves.Length) return;
-            _puzzleHintsUsed++;
-            _wrongThisPuzzle = true;
-            _puzzleStreak    = 0;
-            UpdatePuzzleStats();
-            string uci = _currentPuzzle.Moves[_puzzleMoveIndex];
-            ShowTrainingHint(uci, _trainingPanel._btnPuzzleHint, () =>
-            {
-                if (_puzzleActive && !_puzzleLocked && _trainingPanel._btnPuzzleHint != null)
-                    _trainingPanel._btnPuzzleHint.Enabled = true;
-            });
-        }
-
-        private void PuzzleValidateMove(string uciMove)
-        {
-            if (_currentPuzzle == null || _puzzleMoveIndex >= _currentPuzzle.Moves.Length) return;
-            string expected = _currentPuzzle.Moves[_puzzleMoveIndex];
-
-            if (uciMove == expected)
-            {
-                _puzzleMoveIndex++;
-                if (_puzzleMoveIndex >= _currentPuzzle.Moves.Length)
-                {
-                    // Puzzle solved
-                    if (_wrongThisPuzzle) { _puzzlesStruggled++; _puzzleStreak = 0; }
-                    else
-                    {
-                        _puzzlesClean++;
-                        if (_puzzleSubMode == "training")
-                        {
-                            _puzzleStreak++;
-                            if (_puzzleStreak > _puzzleStreakBest)
-                            {
-                                _puzzleStreakBest = _puzzleStreak;
-                                if (config != null)
-                                {
-                                    config.PuzzleTrainingBestStreak     = _puzzleStreakBest;
-                                    config.PuzzleTrainingBestStreakDate = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                                    config.Save();
-                                }
-                            }
-                        }
-                    }
-                    if (_puzzleSubMode == "gauntlet") _gauntletStreak++;
-                    _puzzleLocked = true;
-                    if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = false;
-                    double elapsed = (DateTime.Now - _puzzleStartTime).TotalSeconds;
-                    string timeStr = _puzzleSubMode == "gauntlet" ? "" : elapsed < 60
-                        ? $"  {elapsed:F1}s"
-                        : $"  {(int)(elapsed/60)}m {(int)(elapsed%60)}s";
-                    SetText(_trainingPanel._lblPuzzleFeedback, $"✓ Correct!{timeStr}");
-                    PuzzleRevealThemes();
-                    UpdatePuzzleStats();
-                    int solveDelay = _puzzleSubMode == "gauntlet" ? 700 : 1400;
-                    bool manualNext = _puzzleSubMode == "training" && _trainingPanel._chkPuzzleAutoNext?.Checked == false;
-                    if (manualNext)
-                        BeginInvoke(() =>
-                        {
-                            if (_trainingPanel._btnPuzzleNext    != null) _trainingPanel._btnPuzzleNext.Visible    = true;
-                            if (_trainingPanel._btnPuzzleAnalyze != null) _trainingPanel._btnPuzzleAnalyze.Visible = true;
-                            if (_trainingPanel._btnPuzzleSkip    != null) _trainingPanel._btnPuzzleSkip.Visible    = false;
-                        });
-                    else
-                        ScheduleInvoke(solveDelay, () => _ = PuzzleLoadNext());
-                }
-                else
-                {
-                    // Correct move, opponent responds
-                    _puzzleLocked = true;
-                    SetText(_trainingPanel._lblPuzzleFeedback, "");
-                    ScheduleInvoke(400, PuzzlePlayOpponentResponse);
-                }
-            }
-            else
-            {
-                _wrongThisPuzzle = true;
-                _puzzleLocked    = true;
-                int toRow = 7 - (uciMove[3] - '1');
-                int toCol = uciMove[2] - 'a';
-                boardControl.SetTrainingHighlight(toRow, toCol, TrainingErrorColor);
-                SetText(_trainingPanel._lblPuzzleFeedback, "✗ Wrong");
-
-                if (_puzzleSubMode == "gauntlet")
-                {
-                    // Restore correct position, then end after brief flash
-                    isNavigating = true;
-                    boardControl.LoadFEN(_currentPuzzle.Fen);
-                    for (int i = 0; i < _puzzleMoveIndex; i++)
-                        boardControl.MakeMove(_currentPuzzle.Moves[i]);
-                    isNavigating = false;
-                    ScheduleInvoke(900, GauntletEnd);
-                    return;
-                }
-
-                // Training / Rush: restore position and let player retry
-                isNavigating = true;
-                boardControl.LoadFEN(_currentPuzzle.Fen);
-                for (int i = 0; i < _puzzleMoveIndex; i++)
-                    boardControl.MakeMove(_currentPuzzle.Moves[i]);
-                isNavigating = false;
-
-                Task.Delay(800).ContinueWith(_ =>
-                {
-                    if (!IsDisposed) Invoke(() =>
-                    {
-                        if (!IsPuzzleRoundActive()) return;
-                        boardControl.ClearTrainingHighlight();
-                        SetText(_trainingPanel._lblPuzzleFeedback, "");
-                        _puzzleLocked = false;
-                        if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = true;
-                    });
-                });
-            }
-        }
-
-        // Called from BoardControl_MoveAttempted when a puzzle move is vetoed before it ever
-        // reaches the board — nothing to revert, only the wrong-move bookkeeping/feedback.
-        private void RejectPuzzleMove(int toRow, int toCol)
-        {
-            _wrongThisPuzzle = true;
-            _puzzleLocked    = true;
-            boardControl.SetTrainingHighlight(toRow, toCol, TrainingErrorColor);
-            SetText(_trainingPanel._lblPuzzleFeedback, "✗ Wrong");
-
-            if (_puzzleSubMode == "gauntlet")
-            {
-                ScheduleInvoke(900, GauntletEnd);
-                return;
-            }
-
-            // Training / Rush: let the player retry after a brief flash.
-            Task.Delay(800).ContinueWith(_ =>
-            {
-                if (!IsDisposed) Invoke(() =>
-                {
-                    if (!IsPuzzleRoundActive()) return;
-                    boardControl.ClearTrainingHighlight();
-                    SetText(_trainingPanel._lblPuzzleFeedback, "");
-                    _puzzleLocked = false;
-                    if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = true;
-                });
-            });
-        }
-
-        private void PuzzlePlayOpponentResponse()
-        {
-            if (!IsPuzzleRoundActive()) return;
-            if (_currentPuzzle == null || _puzzleMoveIndex >= _currentPuzzle.Moves.Length) return;
-            string response = _currentPuzzle.Moves[_puzzleMoveIndex];
-            string preFen   = boardControl.GetFEN();
-
-            isNavigating = true;
-            boardControl.MakeMove(response);
-            isNavigating = false;
-
-            string san = ConvertUciToSan(response, preFen);
-            PlayMoveSound(san.Contains('x'), san);
-            if (config?.ShowAnimations == true)
-                boardControl.StartAnimation(response);
-
-            _puzzleMoveIndex++;
-            int delay = config?.ShowAnimations == true ? (config.AnimationDurationMs + 100) : 150;
-            Task.Delay(delay).ContinueWith(_ =>
-            {
-                if (!IsDisposed) Invoke(() =>
-                {
-                    if (!IsPuzzleRoundActive()) return;
-                    _puzzleLocked = false;
-                    if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = true;
-                });
-            });
-        }
-
-        internal void PuzzleSkip()
-        {
-            if (!_puzzleActive) return;
-            _puzzlesAttempted = Math.Max(0, _puzzlesAttempted - 1); // don't count skips
-            _puzzleLocked = true;
-            if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = false;
-            PuzzleRevealThemes();
-            SetText(_trainingPanel._lblPuzzleFeedback, "");
-            bool manualNext = _puzzleSubMode == "training" && _trainingPanel._chkPuzzleAutoNext?.Checked == false;
-            if (manualNext)
-            {
-                if (_trainingPanel._btnPuzzleNext    != null) _trainingPanel._btnPuzzleNext.Visible    = true;
-                if (_trainingPanel._btnPuzzleAnalyze != null) _trainingPanel._btnPuzzleAnalyze.Visible = true;
-                if (_trainingPanel._btnPuzzleSkip    != null) _trainingPanel._btnPuzzleSkip.Visible    = false;
-            }
-            else
-                ScheduleInvoke(900, () => _ = PuzzleLoadNext());
-        }
-
-        private void PuzzleRevealThemes()
-        {
-            if (_trainingPanel._lblPuzzleThemes == null || _currentPuzzle == null) return;
-            string themes  = string.Join(" · ", _currentPuzzle.Themes.Take(5));
-            string opening = _currentPuzzle.OpeningTags.Replace('_', ' ').Trim();
-            _trainingPanel._lblPuzzleThemes.Text = string.IsNullOrEmpty(opening)
-                ? themes
-                : $"{themes}\n{opening}";
-        }
-
-        internal void UpdatePuzzleStats()
-        {
-            if (_trainingPanel._lblPuzzleStats == null) return;
-            string s;
-            if (_puzzleSubMode == "gauntlet")
-            {
-                s = $"Streak: {_gauntletStreak}   Best: {_gauntletBestStreak}";
-            }
-            else if (_puzzleSubMode == "rush")
-            {
-                int pb = config?.PuzzleRushBest ?? 0;
-                string pbStr = pb > 0 ? $"   ·   PB: {pb}" : "";
-                s = $"Solved: {_puzzlesClean + _puzzlesStruggled}   ~ Helped: {_puzzlesStruggled}{pbStr}";
-            }
-            else
-            {
-                int total = _puzzlesClean + _puzzlesStruggled;
-                string accStr = total > 0 ? $"   ·   {_puzzlesClean * 100 / total}% clean" : "";
-                string streakStr = _puzzleStreak > 0 ? $"   ·   Streak {_puzzleStreak}" : "";
-                string pbStr = _puzzleStreakBest > 1 ? $" (best {_puzzleStreakBest})" : "";
-                s = $"✓ {_puzzlesClean}   ~ {_puzzlesStruggled}{accStr}{streakStr}{pbStr}";
-            }
-            _trainingPanel._lblPuzzleStats.Text = s;
-        }
-
-        // ── Puzzle Rush ────────────────────────────────────────────────────────
-
-        private async Task PuzzleRushStart()
-        {
-            if (string.IsNullOrEmpty(_puzzlesFolder)) return;
-            ResetPuzzleCounters();
-            var batch = await Task.Run(() => LichessPuzzleService.GetRandomBatch(
-                _puzzlesFolder, 300, _puzzleThemeFilter, _puzzleRatingMin, _puzzleRatingMax, _puzzleOpeningFilter));
-            _puzzleQueue.AddRange(batch);
-
-            _trainingPreFen     = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            _trainingPanel._pnlTrainingStart!.Visible  = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlPuzzleGame!.Visible     = true;
-
-            // Show rush timer, hide skip (rushing = no time to skip)
-            if (_trainingPanel._lblRushTimer    != null) _trainingPanel._lblRushTimer.Visible    = true;
-            if (_trainingPanel._btnPuzzleSkip   != null) _trainingPanel._btnPuzzleSkip.Visible   = false;
-            if (_trainingPanel._btnPuzzleHint   != null) _trainingPanel._btnPuzzleHint.Visible   = true;
-
-            _rushSecondsRemaining = _rushDurationSeconds;
-            UpdateRushDisplay();
-
-            _puzzleRushTimer?.Dispose();
-            _puzzleRushTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _puzzleRushTimer.Tick += PuzzleRushTick;
-            _puzzleRushTimer.Start();
-
-            await PuzzleLoadNext();
-        }
-
-        private void PuzzleRushTick(object? sender, EventArgs e)
-        {
-            _rushSecondsRemaining--;
-            UpdateRushDisplay();
-            if (_rushSecondsRemaining <= 0)
-            {
-                _puzzleRushTimer?.Stop();
-                _puzzleLocked = true;
-                if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Enabled = false;
-                ScheduleInvoke(300, PuzzleRushEnd);
-            }
-        }
-
-        private void UpdateRushDisplay()
-        {
-            if (_trainingPanel._lblRushTimer == null) return;
-            int m = _rushSecondsRemaining / 60;
-            int s = _rushSecondsRemaining % 60;
-            _trainingPanel._lblRushTimer.Text = $"{m}:{s:D2}";
-            _trainingPanel._lblRushTimer.ForeColor = _rushSecondsRemaining <= 10
-                ? Color.FromArgb(220, 80, 80)
-                : ThemeService.GetColorScheme(config?.Theme ?? "Dark").TextColor;
-        }
-
-        private void PuzzleRushEnd()
-        {
-            _puzzleActive = false;
-            _puzzleRushTimer?.Stop();
-            boardControl.ClearTrainingHighlight();
-            boardControl.ClearSelection();
-            if (_trainingPanel._lblRushTimer  != null) _trainingPanel._lblRushTimer.Visible  = false;
-            if (_trainingPanel._btnPuzzleSkip != null) _trainingPanel._btnPuzzleSkip.Visible = true;
-
-            int solved = _puzzlesClean + _puzzlesStruggled;
-            if (_trainingPanel._lblTrainingFinalScore != null)
-                _trainingPanel._lblTrainingFinalScore.Text = $"Puzzles solved: {solved}  ({_puzzlesClean} clean)";
-            if (_trainingPanel._lblTrainingPB != null)
-            {
-                int durationMin = _rushDurationSeconds / 60;
-                int prevBest = 0;
-                config?.PuzzleRushBestByMinutes.TryGetValue(durationMin, out prevBest);
-                bool newPb = solved > prevBest;
-                if (newPb && config != null)
-                {
-                    config.PuzzleRushBestByMinutes[durationMin] = solved;
-                    config.PuzzleRushBest = Math.Max(config.PuzzleRushBest, solved);
-                    config.Save();
-                }
-                _trainingPanel._lblTrainingPB.Text = newPb ? $"New best!  {solved}" : prevBest > 0 ? $"Best ({durationMin} min): {prevBest}" : "";
-            }
-            if (_trainingPanel._lblOpMissedMoves != null) _trainingPanel._lblOpMissedMoves.Visible = false;
-
-            boardControl.IsFlipped = _trainingPreFlipped;
-            if (_trainingPreFen != null) boardControl.LoadFEN(_trainingPreFen);
-            _trainingPreFen    = null;
-            _trainingGameActive = false;
-
-            _trainingPanel._pnlPuzzleGame!.Visible    = false;
-            _trainingPanel._pnlTrainingResult!.Visible = true;
-        }
-
-        // ── Puzzle Gauntlet ────────────────────────────────────────────────────
-
-        private async Task PuzzleGauntletStart()
-        {
-            if (string.IsNullOrEmpty(_puzzlesFolder)) return;
-            ResetPuzzleCounters();
-            _gauntletStreak     = 0;
-            _gauntletBestStreak = config?.GauntletBestStreak ?? 0;
-            _puzzleQueue.Clear();
-            var batch = await Task.Run(() => LichessPuzzleService.GetRandomBatch(
-                _puzzlesFolder, 300, _puzzleThemeFilter, _puzzleRatingMin, _puzzleRatingMax, _puzzleOpeningFilter));
-            _puzzleQueue.AddRange(batch);
-
-            _trainingPreFen     = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            _trainingPanel._pnlTrainingStart!.Visible  = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlPuzzleGame!.Visible     = true;
-
-            if (_trainingPanel._lblRushTimer  != null) _trainingPanel._lblRushTimer.Visible  = false;
-            if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Visible = false; // no hints in gauntlet
-            if (_trainingPanel._btnPuzzleSkip != null) _trainingPanel._btnPuzzleSkip.Visible = false; // no skips in gauntlet
-
-            await PuzzleLoadNext();
-        }
-
-        private void GauntletEnd()
-        {
-            _puzzleActive = false;
-            boardControl.ClearTrainingHighlight();
-            boardControl.ClearSelection();
-
-            if (_gauntletStreak > _gauntletBestStreak)
-            {
-                _gauntletBestStreak = _gauntletStreak;
-                if (config != null)
-                {
-                    config.GauntletBestStreak     = _gauntletBestStreak;
-                    config.GauntletBestStreakDate  = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                }
-            }
-            if (config != null)
-            {
-                config.GauntletRecentScores.Add(_gauntletStreak);
-                if (config.GauntletRecentScores.Count > 5)
-                    config.GauntletRecentScores.RemoveAt(0);
-                config.Save();
-            }
-
-            if (_trainingPanel._btnPuzzleHint != null) _trainingPanel._btnPuzzleHint.Visible = true;
-            if (_trainingPanel._btnPuzzleSkip != null) _trainingPanel._btnPuzzleSkip.Visible = true;
-
-            if (_trainingPanel._lblTrainingFinalScore != null)
-                _trainingPanel._lblTrainingFinalScore.Text = $"Streak: {_gauntletStreak}";
-            if (_trainingPanel._lblTrainingPB != null)
-                _trainingPanel._lblTrainingPB.Text = _gauntletBestStreak > _gauntletStreak
-                    ? $"Best streak: {_gauntletBestStreak}"
-                    : _gauntletStreak > 0 ? "New personal best!" : "";
-            if (_trainingPanel._lblOpMissedMoves != null) _trainingPanel._lblOpMissedMoves.Visible = false;
-
-            boardControl.IsFlipped = _trainingPreFlipped;
-            if (_trainingPreFen != null) boardControl.LoadFEN(_trainingPreFen);
-            _trainingPreFen    = null;
-            _trainingGameActive = false;
-
-            _trainingPanel._pnlPuzzleGame!.Visible    = false;
-            _trainingPanel._pnlTrainingResult!.Visible = true;
-        }
-
         // ── Board Vision ───────────────────────────────────────────────────────
 
         private static readonly string[] _allSquares = Enumerable.Range(0, 64)
@@ -2234,7 +1466,7 @@ namespace ChessDroid
         {
             if (hintButton != null) hintButton.Enabled = false;
             var (fromRow, fromCol, _, _) = AnalysisController.UciToSquares(uci);
-            boardControl.SetTrainingHighlight(fromRow, fromCol, TrainingHintColor);
+            boardControl.SetTrainingHighlight(fromRow, fromCol, TrainingColors.Hint);
             Task.Delay(1500).ContinueWith(_ =>
             {
                 if (!IsDisposed) Invoke(() =>
@@ -2245,17 +1477,43 @@ namespace ChessDroid
             });
         }
 
+        // ── What Training's controllers use of the window ─────────────────────
+        AppConfig? IPuzzleHost.Config => config;
+        ChessBoardControl IPuzzleHost.Board => boardControl;
+        TrainingPanel IPuzzleHost.Panel => _trainingPanel;
+        bool IPuzzleHost.PuzzlesShown => _trainingUiVisible && _trainingSubMode == TrainingSubMode.Puzzle;
+        void IPuzzleHost.SetStatus(string text) => lblStatus.Text = text;
+        void IPuzzleHost.SetNavigating(bool on) => isNavigating = on;
+        void IPuzzleHost.PlayMoveSound(bool isCapture, string san) => PlayMoveSound(isCapture, san);
+        string IPuzzleHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
+        void IPuzzleHost.After(int delayMs, Action action) => ScheduleInvoke(delayMs, action);
+        void IPuzzleHost.Post(Action action) => BeginInvoke(action);
+        void IPuzzleHost.BeginRound()
+        {
+            _trainingPreFen     = boardControl.GetFEN();
+            _trainingPreFlipped = boardControl.IsFlipped;
+            _trainingGameActive = true;
+            SetModeSwitchersEnabled(false);
+        }
+        void IPuzzleHost.RestoreBoard() => RestoreBoardAfterTraining();
+        void IPuzzleHost.RestoreBoardKeepMode()
+        {
+            boardControl.IsFlipped = _trainingPreFlipped;
+            if (_trainingPreFen != null) boardControl.LoadFEN(_trainingPreFen);
+            _trainingPreFen    = null;
+            _trainingGameActive = false;
+        }
+        void IPuzzleHost.ShowHint(string uci, Button? button, Action? onExpire) => ShowTrainingHint(uci, button, onExpire);
+        void IPuzzleHost.Highlight(Button? button, bool active) => HighlightButton(button, active);
+
         internal void ApplyTrainingTheme()
         {
             if (_trainingPanel == null) return;
             Theming.Apply(_trainingPanel, ThemeService.GetColorScheme(config?.Theme ?? "Dark"));
             // Re-apply mode + sub-mode + rush time button highlights with current theme
             SetTrainingMode(_trainingSubMode);
-            SetPuzzleSubMode(_puzzleSubMode);
+            _puzzles.RefreshHighlights();
             SetVisionSubMode(_visionSubMode);
-            int rushMins = _rushDurationSeconds / 60;
-            SelectRushTime(rushMins > 0 ? rushMins : 3);
-            SelectPuzzleRating(_puzzleRatingMin, _puzzleRatingMax);
             SelectVisionTime(_visionTimedSeconds);
             SelectVisionGlobalTime(_visionGlobalDurationSeconds);
         }

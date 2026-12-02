@@ -432,10 +432,10 @@ namespace ChessDroid.Views
                 Text = "Daily", Font = F(9f, true),
                 Location = new Point(216, 4), Size = new Size(68, 24), FlatStyle = FlatStyle.Flat
             };
-            _btnPuzzleSubTraining.Click += (_, _) => _form.SetPuzzleSubMode("training");
-            _btnPuzzleSubRush.Click     += (_, _) => _form.SetPuzzleSubMode("rush");
-            _btnPuzzleSubGauntlet.Click += (_, _) => _form.SetPuzzleSubMode("gauntlet");
-            _btnPuzzleSubDaily.Click    += (_, _) => _form.SetPuzzleSubMode("daily");
+            _btnPuzzleSubTraining.Click += (_, _) => _form._puzzles.SetSubMode("training");
+            _btnPuzzleSubRush.Click     += (_, _) => _form._puzzles.SetSubMode("rush");
+            _btnPuzzleSubGauntlet.Click += (_, _) => _form._puzzles.SetSubMode("gauntlet");
+            _btnPuzzleSubDaily.Click    += (_, _) => _form._puzzles.SetSubMode("daily");
             pnlPuzzleSub.Controls.AddRange(new Control[] { _btnPuzzleSubTraining, _btnPuzzleSubRush, _btnPuzzleSubGauntlet, _btnPuzzleSubDaily });
 
             // Rush time row: 1 2 3 4 5 min
@@ -451,11 +451,11 @@ namespace ChessDroid.Views
             _rushTimeBtn4 = new Button { Text = "4", Font = F(9f), Location = new Point(170, 3), Size = new Size(28, 22), FlatStyle = FlatStyle.Flat };
             _rushTimeBtn5 = new Button { Text = "5", Font = F(9f), Location = new Point(202, 3), Size = new Size(28, 22), FlatStyle = FlatStyle.Flat };
             var lblMinSuffix = new Label { Text = "min", Font = F(9f), AutoSize = true, Location = new Point(234, 7) };
-            _rushTimeBtn1.Click += (_, _) => _form.SelectRushTime(1);
-            _rushTimeBtn2.Click += (_, _) => _form.SelectRushTime(2);
-            _rushTimeBtn3.Click += (_, _) => _form.SelectRushTime(3);
-            _rushTimeBtn4.Click += (_, _) => _form.SelectRushTime(4);
-            _rushTimeBtn5.Click += (_, _) => _form.SelectRushTime(5);
+            _rushTimeBtn1.Click += (_, _) => _form._puzzles.SelectRushTime(1);
+            _rushTimeBtn2.Click += (_, _) => _form._puzzles.SelectRushTime(2);
+            _rushTimeBtn3.Click += (_, _) => _form._puzzles.SelectRushTime(3);
+            _rushTimeBtn4.Click += (_, _) => _form._puzzles.SelectRushTime(4);
+            _rushTimeBtn5.Click += (_, _) => _form._puzzles.SelectRushTime(5);
             _pnlRushTimeRow.Controls.AddRange(new Control[] { lblRushTimeLabel, _rushTimeBtn1, _rushTimeBtn2, _rushTimeBtn3, _rushTimeBtn4, _rushTimeBtn5, lblMinSuffix });
 
             // Theme filter row (Training only)
@@ -470,13 +470,13 @@ namespace ChessDroid.Views
                 Dock = DockStyle.Top, Height = 26, DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = F(9f)
             };
-            foreach (var (label, _) in AnalysisBoardForm._puzzleThemeOptions)
+            foreach (var (label, _) in Modes.Training.PuzzleController.ThemeOptions)
                 _cmbPuzzleTheme.Items.Add(label);
             _cmbPuzzleTheme.SelectedIndex = 0;
             _cmbPuzzleTheme.SelectedIndexChanged += (_, _) =>
             {
                 int i = _cmbPuzzleTheme.SelectedIndex;
-                _form._puzzleThemeFilter = i >= 0 ? AnalysisBoardForm._puzzleThemeOptions[i].Theme : null;
+                _form._puzzles.ThemeFilter = i >= 0 ? Modes.Training.PuzzleController.ThemeOptions[i].Theme : null;
             };
             _pnlThemeFilterRow.Controls.AddRange(new Control[] { _cmbPuzzleTheme, lblThemeFilter });
 
@@ -484,13 +484,13 @@ namespace ChessDroid.Views
             _pnlOpeningFilterRow = new Panel { Dock = DockStyle.Top, Height = 52, Visible = false };
             var lblOpeningFilter = new Label { Text = "Opening", Font = F(9f, true), Dock = DockStyle.Top, Height = 20 };
             _cmbPuzzleOpening = new ComboBox { Dock = DockStyle.Top, Height = 26, DropDownStyle = ComboBoxStyle.DropDownList, Font = F(9f) };
-            foreach (var (label, _) in AnalysisBoardForm._puzzleOpeningOptions)
+            foreach (var (label, _) in Modes.Training.PuzzleController.OpeningOptions)
                 _cmbPuzzleOpening.Items.Add(label);
             _cmbPuzzleOpening.SelectedIndex = 0;
             _cmbPuzzleOpening.SelectedIndexChanged += (_, _) =>
             {
                 int i = _cmbPuzzleOpening.SelectedIndex;
-                _form._puzzleOpeningFilter = i >= 0 ? AnalysisBoardForm._puzzleOpeningOptions[i].Opening : null;
+                _form._puzzles.OpeningFilter = i >= 0 ? Modes.Training.PuzzleController.OpeningOptions[i].Opening : null;
             };
             _pnlOpeningFilterRow.Controls.AddRange(new Control[] { _cmbPuzzleOpening, lblOpeningFilter });
 
@@ -503,11 +503,11 @@ namespace ChessDroid.Views
             _ratingBtnAdv    = new Button { Text = "Adv.",   Font = F(9f), Location = new Point(216, 3), Size = new Size(50, 22), FlatStyle = FlatStyle.Flat };
             _ratingBtnMaster = new Button { Text = "Master", Font = F(9f), Location = new Point(270, 3), Size = new Size(62, 22), FlatStyle = FlatStyle.Flat };
             _lblRatingRange  = new Label  { Font = F(8.5f),  Location = new Point(338, 7), AutoSize = true, ForeColor = Color.FromArgb(160, 160, 160) };
-            _ratingBtnAny.Click    += (_, _) => _form.SelectPuzzleRating(0,    int.MaxValue);
-            _ratingBtnBeg.Click    += (_, _) => _form.SelectPuzzleRating(0,    1199);
-            _ratingBtnInt.Click    += (_, _) => _form.SelectPuzzleRating(1400, 1799);
-            _ratingBtnAdv.Click    += (_, _) => _form.SelectPuzzleRating(1800, 2199);
-            _ratingBtnMaster.Click += (_, _) => _form.SelectPuzzleRating(2200, int.MaxValue);
+            _ratingBtnAny.Click    += (_, _) => _form._puzzles.SelectRating(0,    int.MaxValue);
+            _ratingBtnBeg.Click    += (_, _) => _form._puzzles.SelectRating(0,    1199);
+            _ratingBtnInt.Click    += (_, _) => _form._puzzles.SelectRating(1400, 1799);
+            _ratingBtnAdv.Click    += (_, _) => _form._puzzles.SelectRating(1800, 2199);
+            _ratingBtnMaster.Click += (_, _) => _form._puzzles.SelectRating(2200, int.MaxValue);
             _pnlRatingRow.Controls.AddRange(new Control[] { lblRatingLabel, _ratingBtnAny, _ratingBtnBeg, _ratingBtnInt, _ratingBtnAdv, _ratingBtnMaster, _lblRatingRange });
 
             // Gauntlet description
@@ -549,10 +549,7 @@ namespace ChessDroid.Views
                 _form.config.GauntletRecentScores.Clear();
                 _form.config.VisionBestStreak               = 0;
                 _form.config.Save();
-                _form._puzzleStreakBest    = 0;
-                _form._gauntletBestStreak = 0;
-                _form.UpdatePuzzleStats();
-                _form.SetPuzzleSubMode(_form._puzzleSubMode);
+                _form._puzzles.ResetBests();
             };
 
             var pnlPuzzleTopGap = new Panel { Dock = DockStyle.Top, Height = 8 };  // gap: mode switcher → sub-buttons
@@ -799,20 +796,20 @@ namespace ChessDroid.Views
                 Dock = DockStyle.Top, Height = 28, FlatStyle = FlatStyle.Flat,
                 Enabled = false
             };
-            _btnPuzzleHint.Click += _form.BtnPuzzleHint_Click;
+            _btnPuzzleHint.Click += (_, _) => _form._puzzles.Hint();
             _btnPuzzleSkip = new Button
             {
                 Text = "Skip →", Font = F(9f),
                 Dock = DockStyle.Top, Height = 28, FlatStyle = FlatStyle.Flat
             };
-            _btnPuzzleSkip.Click += (_, _) => _form.PuzzleSkip();
+            _btnPuzzleSkip.Click += (_, _) => _form._puzzles.Skip();
             _btnPuzzleNext = new Button
             {
                 Text = "Next  →", Font = F(9f, true),
                 Dock = DockStyle.Top, Height = 28, FlatStyle = FlatStyle.Flat,
                 Visible = false
             };
-            _btnPuzzleNext.Click += (_, _) => { if (_btnPuzzleNext != null) _btnPuzzleNext.Visible = false; _ = _form.PuzzleLoadNext(); };
+            _btnPuzzleNext.Click += (_, _) => { if (_btnPuzzleNext != null) _btnPuzzleNext.Visible = false; _ = _form._puzzles.LoadNext(); };
             _btnPuzzleAnalyze = new Button
             {
                 Text = "Analyze", Font = F(9f, true),
@@ -821,7 +818,7 @@ namespace ChessDroid.Views
             };
             _btnPuzzleAnalyze.Click += (_, _) =>
             {
-                var puzzle = _form._currentPuzzle;
+                var puzzle = _form._puzzles.Current;
                 if (puzzle == null) return;
 
                 // FEN side-to-move is the opponent (makes the first move) — player is the other side
@@ -994,9 +991,9 @@ namespace ChessDroid.Views
             _form._visionGlobalTimer.Tick += _form.VisionGlobalTimer_Tick;
 
             _form.SetTrainingMode(TrainingSubMode.Square); // initialize Square mode as default
-            _form.SetPuzzleSubMode("training"); // initialize puzzle sub-mode
-            _form.SelectRushTime(3);            // default 3 min
-            _form.SelectPuzzleRating(0, int.MaxValue); // default Any
+            _form._puzzles.SetSubMode("training"); // initialize puzzle sub-mode
+            _form._puzzles.SelectRushTime(3);            // default 3 min
+            _form._puzzles.SelectRating(0, int.MaxValue); // default Any
             _form.SetVisionSubMode("training");
             _form.SelectVisionTime(5);
             _form.SelectVisionGlobalTime(180);

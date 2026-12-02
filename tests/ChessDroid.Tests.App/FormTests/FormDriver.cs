@@ -75,7 +75,7 @@ internal sealed class FormDriver
 
     /// <summary>Makes <paramref name="puzzle"/> the training's current (solved) puzzle.</summary>
     public void SetCurrentPuzzle(ChessDroid.Services.LichessPuzzle puzzle)
-        => typeof(AnalysisBoardForm).GetField("_currentPuzzle", Flags)!.SetValue(_form, puzzle);
+        => typeof(ChessDroid.Modes.Training.PuzzleController).GetProperty("Current")!.SetValue(Puzzles, puzzle);
 
     /// <summary>Presses the puzzle panel's "Analyze" button (shown after solving a puzzle).</summary>
     public void ClickPuzzleAnalyze()
@@ -92,10 +92,10 @@ internal sealed class FormDriver
     public async Task StartDailyPuzzleAsync(string puzzlesFolder)
     {
         Click("Training");
-        typeof(AnalysisBoardForm).GetField("_puzzlesFolder", Flags)!.SetValue(_form, puzzlesFolder);
+        UsePuzzleFolder(puzzlesFolder);
         Invoke("SetTrainingMode", TrainingSubMode.Puzzle);
-        Invoke("SetPuzzleSubMode", "daily");
-        Invoke("PuzzleDailyStart");
+        Puzzles.SetSubMode("daily");
+        Puzzles.Start();
         await Task.Delay(1500);   // the opponent's first move plays after a short delay
     }
 
@@ -104,9 +104,9 @@ internal sealed class FormDriver
     {
         for (int guard = 0; guard < 20; guard++)
         {
-            var puzzle = Get<ChessDroid.Services.LichessPuzzle?>("_currentPuzzle");
-            int next = Get<int>("_puzzleMoveIndex");
-            if (puzzle == null || Get<bool>("_puzzleLocked") || next >= puzzle.Moves.Length) return;
+            var puzzle = Puzzles.Current;
+            int next = Puzzles.MoveIndex;
+            if (puzzle == null || Puzzles.Locked || next >= puzzle.Moves.Length) return;
             Board.MakeMove(puzzle.Moves[next]);
             await Task.Delay(1500);
         }
@@ -120,7 +120,7 @@ internal sealed class FormDriver
     public async Task StartPuzzlesAsync(string puzzlesFolder, string subMode, Action? beforeStart = null)
     {
         Click("Training");
-        typeof(AnalysisBoardForm).GetField("_puzzlesFolder", Flags)!.SetValue(_form, puzzlesFolder);
+        UsePuzzleFolder(puzzlesFolder);
         PanelControl<Button>("_btnPuzzleMode").PerformClick();
         PanelControl<Button>(subMode switch
         {
@@ -137,10 +137,14 @@ internal sealed class FormDriver
 
     /// <summary>Waits until a puzzle is on the board and the player is to move.</summary>
     public Task WaitForPuzzleTurnAsync()
-        => WaitUntil(() => CurrentPuzzle != null && !Get<bool>("_puzzleLocked"), "the player's turn in the puzzle", 10);
+        => WaitUntil(() => CurrentPuzzle != null && !Puzzles.Locked, "the player's turn in the puzzle", 10);
 
-    public ChessDroid.Services.LichessPuzzle? CurrentPuzzle => Get<ChessDroid.Services.LichessPuzzle?>("_currentPuzzle");
-    private int PuzzleMoveIndex => Get<int>("_puzzleMoveIndex");
+    public ChessDroid.Services.LichessPuzzle? CurrentPuzzle => Puzzles.Current;
+    private int PuzzleMoveIndex => Puzzles.MoveIndex;
+    private ChessDroid.Modes.Training.PuzzleController Puzzles => Get<ChessDroid.Modes.Training.PuzzleController>("_puzzles");
+    // Training points Puzzles at the app's Puzzles folder when it opens; tests use their own.
+    private void UsePuzzleFolder(string folder)
+        => typeof(ChessDroid.Modes.Training.PuzzleController).GetField("_folder", Flags)!.SetValue(Puzzles, folder);
 
     /// <summary>Plays the puzzle's next expected move (the player's), as a user would.</summary>
     public void PlayPuzzleMove() => UserMove(CurrentPuzzle!.Moves[PuzzleMoveIndex]);
@@ -160,7 +164,7 @@ internal sealed class FormDriver
         {
             PlayPuzzleMove();
             if (PuzzleMoveIndex >= puzzle.Moves.Length) return;
-            await WaitUntil(() => !Get<bool>("_puzzleLocked") || CurrentPuzzle != puzzle, "the opponent's reply", 10);
+            await WaitUntil(() => !Puzzles.Locked || CurrentPuzzle != puzzle, "the opponent's reply", 10);
         }
     }
 
@@ -176,7 +180,7 @@ internal sealed class FormDriver
 
     /// <summary>Sets Puzzle Rush's length in seconds (the panel offers whole minutes).</summary>
     public void SetRushSeconds(int seconds)
-        => typeof(AnalysisBoardForm).GetField("_rushDurationSeconds", Flags)!.SetValue(_form, seconds);
+        => typeof(ChessDroid.Modes.Training.PuzzleController).GetField("_rushDurationSeconds", Flags)!.SetValue(Puzzles, seconds);
 
     public bool PuzzleAnalyzeVisible
     {

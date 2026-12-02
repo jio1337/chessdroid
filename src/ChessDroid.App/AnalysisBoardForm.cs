@@ -242,6 +242,7 @@ namespace ChessDroid
             this.config = config;
             this.engineService = sharedEngineService ?? new ChessEngineService(config);
             _analysis = new AnalysisController(this);
+            _puzzles = new Modes.Training.PuzzleController(this);
 
             InitializeComponent();
             AssignThemeRoles();
@@ -1024,13 +1025,13 @@ namespace ChessDroid
             }
 
             // Puzzle Training — intercept player moves
-            if (_puzzleActive && !_puzzleLocked)
+            if (_puzzles.Active && !_puzzles.Locked)
             {
                 PlayMoveSound(e.IsCapture, ConvertUciToSan(e.UciMove, boardControl.GetFEN()));
-                PuzzleValidateMove(e.UciMove);
+                _puzzles.ValidateMove(e.UciMove);
                 return;
             }
-            if (_puzzleActive && _puzzleLocked) return;
+            if (_puzzles.Active && _puzzles.Locked) return;
 
             // Skip if we're navigating (not making a new move)
             if (isNavigating) return;
@@ -1079,7 +1080,7 @@ namespace ChessDroid
 
         // Veto a legal-but-wrong puzzle/opening-training move before it commits to the board,
         // instead of letting MoveMade fire and undoing it afterward by reloading the position
-        // (the old approach — see RejectPuzzleMove/RejectOpeningTrainingMove in Training.cs).
+        // (the old approach — see PuzzleController.RejectMove/RejectOpeningTrainingMove).
         private void BoardControl_MoveAttempted(object? sender, MoveAttemptEventArgs e)
         {
             // isNavigating marks every programmatic boardControl.MakeMove call in this
@@ -1098,12 +1099,10 @@ namespace ChessDroid
                 return;
             }
 
-            if (_puzzleActive && !_puzzleLocked && _currentPuzzle != null
-                && _puzzleMoveIndex < _currentPuzzle.Moves.Length
-                && e.UciMove != _currentPuzzle.Moves[_puzzleMoveIndex])
+            if (_puzzles.IsWrongMove(e.UciMove))
             {
                 e.Cancel = true;
-                RejectPuzzleMove(e.ToRow, e.ToCol);
+                _puzzles.RejectMove(e.ToRow, e.ToCol);
             }
         }
 
