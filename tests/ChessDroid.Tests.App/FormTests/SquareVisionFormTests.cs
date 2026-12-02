@@ -156,8 +156,8 @@ public sealed class SquareVisionFormTests
         Assert.Equal(ThemeColour("Dark"), d.PanelControl<Label>("_lblTrainingTimer").ForeColor);
         d.Click("Training");
 
-        d.SetTheme("Light");
-        d.OpenTrainingMode(TrainingSubMode.Vision);
+        d.SetTheme("Light");                                 // Stop left us on Training's menu
+        d.PanelControl<Button>("_btnVisionMode").PerformClick();
         d.PanelControl<Button>("_btnVisionSubTimed").PerformClick();
         d.PanelControl<Button>("_visionTimeBtn10").PerformClick();
         d.PressTrainingStart();
