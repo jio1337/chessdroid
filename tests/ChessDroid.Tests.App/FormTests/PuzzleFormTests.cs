@@ -135,6 +135,56 @@ public sealed class PuzzleFormTests : IDisposable
     });
 
     [Fact]
+    public void ResetPersonalBestsResetsOnlyTheSelectedSubMode() => FormTestHost.Run(d =>
+    {
+        var c = d.Config;
+        void Seed()
+        {
+            c.PuzzleTrainingBestStreak = 7; c.PuzzleTrainingTotalAttempted = 20; c.PuzzleTrainingTotalClean = 15;
+            c.PuzzleRushBest = 12; c.PuzzleRushBestByMinutes[3] = 12;
+            c.GauntletBestStreak = 5; c.GauntletRecentScores.Clear(); c.GauntletRecentScores.Add(5);
+            c.VisionBestStreak = 9;
+        }
+        var link = d.PanelControl<LinkLabel>("_lnkResetPuzzleBests");
+        void ClickReset() => typeof(LinkLabel).GetMethod("OnLinkClicked", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(link, new object[] { new LinkLabelLinkClickedEventArgs(link.Links[0]) });
+        d.OpenPuzzles(_folder);
+
+        Seed();
+        d.ClickPuzzleSubMode("rush");
+        Assert.Equal("Reset Rush bests", link.Text);
+        ClickReset();
+        Assert.Equal(0, c.PuzzleRushBest);
+        Assert.Empty(c.PuzzleRushBestByMinutes);
+        Assert.Equal(7, c.PuzzleTrainingBestStreak);
+        Assert.Equal(5, c.GauntletBestStreak);
+        Assert.Equal("", d.PanelText("_lblPuzzleSettingsPB"));
+
+        Seed();
+        d.ClickPuzzleSubMode("gauntlet");
+        Assert.Equal("Reset Gauntlet bests", link.Text);
+        ClickReset();
+        Assert.Equal(0, c.GauntletBestStreak);
+        Assert.Empty(c.GauntletRecentScores);
+        Assert.Equal(12, c.PuzzleRushBest);
+        Assert.Equal(7, c.PuzzleTrainingBestStreak);
+
+        Seed();
+        d.ClickPuzzleSubMode("training");
+        Assert.Equal("Reset Training bests", link.Text);
+        ClickReset();
+        Assert.Equal(0, c.PuzzleTrainingBestStreak);
+        Assert.Equal(0, c.PuzzleTrainingTotalAttempted);
+        Assert.Equal(0, c.PuzzleTrainingTotalClean);
+        Assert.Equal(12, c.PuzzleRushBest);
+        Assert.Equal(5, c.GauntletBestStreak);
+        Assert.Equal(9, c.VisionBestStreak);                 // Board Vision has its own reset
+
+        d.ClickPuzzleSubMode("daily");                       // a daily streak counts days, not a best to reset
+        Assert.False(d.PanelVisible("_lnkResetPuzzleBests"));
+    });
+
+    [Fact]
     public void GauntletEndsOnTheFirstWrongMove() => FormTestHost.Run(async d =>
     {
         await d.StartPuzzlesAsync(_folder, "gauntlet");

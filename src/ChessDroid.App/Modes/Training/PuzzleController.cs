@@ -220,8 +220,17 @@ namespace ChessDroid.Modes.Training
             _host.Highlight(P._btnPuzzleSubRush,     subMode == "rush");
             _host.Highlight(P._btnPuzzleSubGauntlet, subMode == "gauntlet");
             _host.Highlight(P._btnPuzzleSubDaily,    isDaily);
+            if (P._lnkResetPuzzleBests != null)
+            {
+                // Each sub-mode resets its own bests; a daily streak counts days, not a best.
+                P._lnkResetPuzzleBests.Visible = !isDaily;
+                P._lnkResetPuzzleBests.Text = subMode switch
+                {
+                    "rush" => "Reset Rush bests", "gauntlet" => "Reset Gauntlet bests", _ => "Reset Training bests",
+                };
+            }
             if (P._pnlPuzzleSettings != null)
-                P._pnlPuzzleSettings.Height = subMode == "rush" ? 246 : subMode == "gauntlet" ? 236 : isDaily ? 110 : 242;
+                P._pnlPuzzleSettings.Height = subMode == "rush" ? 246 : subMode == "gauntlet" ? 236 : isDaily ? 92 : 242;
             if (P._lblPuzzleSettingsPB != null)
             {
                 if (isDaily)
@@ -279,11 +288,38 @@ namespace ChessDroid.Modes.Training
             SelectRating(_ratingMin, _ratingMax);
         }
 
-        /// <summary>The panel's "reset personal bests": the session's own bests too.</summary>
+        /// <summary>
+        /// The panel's "Reset … bests": the selected sub-mode's saved bests and this session's
+        /// best for it. The other sub-modes keep theirs (it used to reset all three, and
+        /// Board Vision's best streak with them).
+        /// </summary>
         public void ResetBests()
         {
-            _streakBest         = 0;
-            _gauntletBestStreak = 0;
+            var config = _host.Config;
+            if (config == null) return;
+            switch (SubMode)
+            {
+                case "rush":
+                    config.PuzzleRushBest = 0;
+                    config.PuzzleRushBestByMinutes.Clear();
+                    break;
+                case "gauntlet":
+                    config.GauntletBestStreak     = 0;
+                    config.GauntletBestStreakDate = "";
+                    config.GauntletRecentScores.Clear();
+                    _gauntletBestStreak = 0;
+                    break;
+                case "training":
+                    config.PuzzleTrainingBestStreak     = 0;
+                    config.PuzzleTrainingBestStreakDate = "";
+                    config.PuzzleTrainingTotalAttempted = 0;
+                    config.PuzzleTrainingTotalClean     = 0;
+                    _streakBest = 0;
+                    break;
+                default:
+                    return;
+            }
+            config.Save();
             UpdateStats();
             SetSubMode(SubMode);
         }

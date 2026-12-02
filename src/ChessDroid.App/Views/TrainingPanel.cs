@@ -81,6 +81,7 @@ namespace ChessDroid.Views
         internal Button?   _btnPuzzleMode;
         internal Panel?    _pnlPuzzleGame;
         internal Panel?    _pnlPuzzleSettings;
+        internal LinkLabel? _lnkResetPuzzleBests;
         internal Panel?    _pnlPuzzleAutoNextRow;
         internal CheckBox? _chkPuzzleAutoNext;
         internal Button?   _btnPuzzleNext;
@@ -530,27 +531,13 @@ namespace ChessDroid.Views
             };
             _pnlPuzzleAutoNextRow.Controls.Add(_chkPuzzleAutoNext);
 
-            var lnkResetPBs = new LinkLabel
+            // Resets the selected sub-mode's bests only; its text names it (PuzzleController.SetSubMode).
+            _lnkResetPuzzleBests = new LinkLabel
             {
                 Text = "Reset personal bests", Dock = DockStyle.Top, Height = 18,
                 Font = F(8f), TextAlign = ContentAlignment.MiddleLeft, LinkColor = Color.FromArgb(140, 140, 140)
             };
-            lnkResetPBs.LinkClicked += (_, _) =>
-            {
-                if (_form.config == null) return;
-                _form.config.PuzzleRushBest                = 0;
-                _form.config.PuzzleRushBestByMinutes.Clear();
-                _form.config.PuzzleTrainingBestStreak      = 0;
-                _form.config.PuzzleTrainingBestStreakDate   = "";
-                _form.config.PuzzleTrainingTotalAttempted   = 0;
-                _form.config.PuzzleTrainingTotalClean       = 0;
-                _form.config.GauntletBestStreak             = 0;
-                _form.config.GauntletBestStreakDate         = "";
-                _form.config.GauntletRecentScores.Clear();
-                _form.config.VisionBestStreak               = 0;
-                _form.config.Save();
-                _form._puzzles.ResetBests();
-            };
+            _lnkResetPuzzleBests.LinkClicked += (_, _) => _form._puzzles.ResetBests();
 
             var pnlPuzzleTopGap = new Panel { Dock = DockStyle.Top, Height = 8 };  // gap: mode switcher → sub-buttons
             var pnlPuzzleSubGap = new Panel { Dock = DockStyle.Top, Height = 6 };  // gap: sub-buttons → content row
@@ -562,7 +549,7 @@ namespace ChessDroid.Views
 
             // DockStyle.Top: last = topmost visually — pnlPuzzleTopGap must be last
             _pnlPuzzleSettings.Controls.AddRange(new Control[]
-                { lnkResetPBs, _lblPuzzleSettingsPB, _pnlPuzzleAutoNextRow, _lblGauntletDesc, _pnlRushTimeRow, _pnlRatingRow, _pnlOpeningFilterRow, _pnlThemeFilterRow, pnlPuzzleSubGap, pnlPuzzleSub, pnlPuzzleTopGap });
+                { _lnkResetPuzzleBests, _lblPuzzleSettingsPB, _pnlPuzzleAutoNextRow, _lblGauntletDesc, _pnlRushTimeRow, _pnlRatingRow, _pnlOpeningFilterRow, _pnlThemeFilterRow, pnlPuzzleSubGap, pnlPuzzleSub, pnlPuzzleTopGap });
 
             // ── Vision settings ────────────────────────────────────────────
             _pnlVisionSettings = new Panel { Dock = DockStyle.Top, Height = 84, Visible = false };
