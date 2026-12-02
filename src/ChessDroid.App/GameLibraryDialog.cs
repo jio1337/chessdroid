@@ -32,7 +32,7 @@ namespace ChessDroid
 
             Text = "Game Library";
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            Size = new Size(860, 420);
+            Size = new Size(915, 420);
             MinimumSize = new Size(640, 340);
             FormBorderStyle = FormBorderStyle.Sizable;
             StartPosition = FormStartPosition.CenterParent;
@@ -52,6 +52,7 @@ namespace ChessDroid
             };
             _listView.Columns.Add("White", 120);
             _listView.Columns.Add("Black", 120);
+            _listView.Columns.Add("Moves", 52, HorizontalAlignment.Right);
             _listView.Columns.Add("Saved", 125);
             _listView.Columns.Add("W%", 44);
             _listView.Columns.Add("B%", 44);
@@ -165,6 +166,7 @@ namespace ChessDroid
                         continue;
                     var item = new ListViewItem(Truncate(game.White, 18));
                     item.SubItems.Add(Truncate(game.Black, 18));
+                    item.SubItems.Add(MovesOf(game) is int moves ? moves.ToString(CultureInfo.InvariantCulture) : "—");
                     item.SubItems.Add(game.SavedAt.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture));
                     item.SubItems.Add(game.WhiteAccuracy.HasValue ? $"{game.WhiteAccuracy:F0}" : "—");
                     item.SubItems.Add(game.BlackAccuracy.HasValue ? $"{game.BlackAccuracy:F0}" : "—");
@@ -367,6 +369,35 @@ namespace ChessDroid
                         pc.BackColor = bg;
                     }
                 }
+            }
+        }
+
+        // Each game's length, read from its PGN once (not on every search keystroke).
+        private readonly Dictionary<string, int?> _moveCounts = new();
+
+        private int? MovesOf(SavedGame game)
+        {
+            if (!_moveCounts.TryGetValue(game.Id, out var moves))
+                _moveCounts[game.Id] = moves = MoveCount(game.Pgn);
+            return moves;
+        }
+
+        /// <summary>
+        /// A game's length in moves, numbered as the move list numbers them (a game ending
+        /// 36.Qxf6+ has 36); a game set up from a position counts the moves played from there.
+        /// Null when the PGN has no moves or can't be read.
+        /// </summary>
+        internal static int? MoveCount(string pgn)
+        {
+            try
+            {
+                var mainLine = PgnReader.Read(pgn).Tree.GetMainLine();
+                if (mainLine.Count == 0) return null;
+                return mainLine[^1].MoveNumber - mainLine[0].MoveNumber + 1;
+            }
+            catch (Exception)
+            {
+                return null;
             }
         }
 
