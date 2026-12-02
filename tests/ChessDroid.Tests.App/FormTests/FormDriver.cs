@@ -322,6 +322,40 @@ internal sealed class FormDriver
         }
     }
 
+    // ── Settings ─────────────────────────────────────────────────────────
+    /// <summary>
+    /// Opens Settings (⚙), lets <paramref name="change"/> set its controls by name as a user
+    /// would ("cmbArrowCount", "chkShowExplanations", ...), presses Save and closes the
+    /// "Settings saved" message.
+    /// </summary>
+    public async Task ApplySettingsAsync(Action<Func<string, Control>> change)
+    {
+        bool changed = false;
+        var timer = new System.Windows.Forms.Timer { Interval = 50 };
+        timer.Tick += (_, _) =>
+        {
+            var settings = Application.OpenForms.OfType<SettingsForm>().FirstOrDefault();
+            if (settings != null && settings.Visible && !changed)
+            {
+                changed = true;
+                change(name => (Control)typeof(SettingsForm).GetField(name, Flags)!.GetValue(settings)!);
+                ((Button)typeof(SettingsForm).GetField("btnSave", Flags)!.GetValue(settings)!).PerformClick();
+            }
+            IntPtr box = FindWindow(null, "Success");
+            if (box != IntPtr.Zero) PostMessage(box, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+        };
+        timer.Start();
+        try
+        {
+            Invoke("BtnSettings_Click", null, EventArgs.Empty);
+            await WaitUntil(() => changed && !Application.OpenForms.OfType<SettingsForm>().Any(), "Settings to close");
+        }
+        finally { timer.Dispose(); }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindow(string? className, string windowName);
+
     /// <summary>Plays a move on the board as the user would (drag/click).</summary>
     public void UserMove(string uci) { Board.MakeMove(uci); Application.DoEvents(); }
 

@@ -1250,20 +1250,17 @@ namespace ChessDroid
             // Snapshot analysis-relevant settings before the dialog modifies config
             string prevEngine = config.SelectedEngine;
             int prevDepth = config.EngineDepth;
-            bool prevPlayStyle = config.PlayStyleEnabled;
-            int prevAggressiveness = config.Aggressiveness;
-            bool prevShowExplanations = config.ShowExplanations;
             string prevTheme = config.Theme;
 
             using var settingsForm = new SettingsForm(config);
             if (settingsForm.ShowDialog() == DialogResult.OK)
             {
                 bool engineChanged = config.SelectedEngine != prevEngine;
+                // The cache holds the engine's output only (lines, evals, WDL, depth); play
+                // style, aggressiveness and explanations are applied when a result is shown,
+                // so they keep it (changing them used to empty it: every position analysed again).
                 bool analysisSettingsChanged = engineChanged
-                    || config.EngineDepth != prevDepth
-                    || config.PlayStyleEnabled != prevPlayStyle
-                    || config.Aggressiveness != prevAggressiveness
-                    || config.ShowExplanations != prevShowExplanations;
+                    || config.EngineDepth != prevDepth;
 
                 if (engineChanged)
                 {

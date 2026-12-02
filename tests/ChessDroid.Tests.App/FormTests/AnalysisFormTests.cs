@@ -37,6 +37,30 @@ public class AnalysisFormTests
     });
 
     [EngineFact]
+    public void DisplaySettingsKeepTheAnalysedPositionsButAnotherDepthAnalysesAgain() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(10);
+        await d.AnalyseAfter(() => d.LoadFen(Middlegame));
+        await d.AnalyseAfter(() => d.UserMove(d.EngineArrows[0]));
+
+        // Arrows, threats, explanations and play style change how a result is shown, not the result.
+        await d.ApplySettingsAsync(c =>
+        {
+            ((ComboBox)c("cmbArrowCount")).SelectedIndex = 3;
+            ((CheckBox)c("chkThreatArrows")).Checked = true;
+            ((CheckBox)c("chkShowExplanations")).Checked = !((CheckBox)c("chkShowExplanations")).Checked;
+            ((TrackBar)c("trkAggressiveness")).Value = 80;
+        });
+        await d.AnalyseAfter(() => Assert.True(d.Key(Keys.Left)));
+        Assert.Equal("Analysis complete (depth 10) (cached)", d.Status);
+        Assert.Equal(3, d.EngineArrows.Count);               // shown with the new settings
+
+        await d.ApplySettingsAsync(c => ((NumericUpDown)c("numEngineDepth")).Value = 12);
+        await d.AnalyseAfter(() => Assert.True(d.Key(Keys.Right)));
+        Assert.Equal("Analysis complete (depth 12)", d.Status);
+    });
+
+    [EngineFact]
     public void MateAndStalemateAreRecognisedWithoutTheEngine() => FormTestHost.Run(async d =>
     {
         await d.StartAnalysisEngineAsync(10);
