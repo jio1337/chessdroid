@@ -164,6 +164,35 @@ public sealed class OpeningTrainingFormTests
     });
 
     [Fact]
+    public void ARunLeftMidPauseDoesNotReachIntoTheNextRun() => FormTestHost.Run(async d =>
+    {
+        d.OpenOpeningTraining(Italian, watches: 0);
+
+        // Left during a wrong move's flash: its end must not unlock the next run's flash.
+        d.PressTrainingStart();
+        d.UserMove("d2d4");
+        d.Click("Training");
+        d.PressTrainingStart();
+        await Task.Delay(400);
+        d.UserMove("d2d4");                                   // flashes until ~600 ms from now
+        await Task.Delay(300);                                // the left run's flash ended meanwhile
+        Assert.True(d.OpeningRecreateLocked);
+        await d.WaitForOpeningUnlockAsync();
+
+        // Left in the pause after the last move: its results must not end the next run.
+        d.Click("Training");
+        d.PressTrainingStart();
+        foreach (var move in ItalianLine) d.UserMove(move);
+        d.Click("Training");
+        d.PressTrainingStart();
+        await Task.Delay(1200);
+        Assert.True(d.PanelVisible("_pnlTrainingGame"));
+        Assert.Equal("Move  1 / 5", d.PanelText("_lblOpGameStatus"));
+        d.UserMove("e2e4");
+        Assert.Equal("Move  2 / 5    ✗ 0", d.PanelText("_lblOpGameStatus"));
+    });
+
+    [Fact]
     public void RandomPicksAnOpeningFromTheCatalog() => FormTestHost.Run(d =>
     {
         d.OpenOpeningTraining(null, watches: 0);

@@ -34,6 +34,9 @@ namespace ChessDroid.Modes.Training
         private int _hintsUsed;
         private int _sessionRuns;
         private int _sessionPerfect;
+        // Counts the runs (a new one, or one left): a delayed step of a run that is over
+        // does nothing, even when another Opening run has started since.
+        private int _run;
 
         public OpeningController(ITrainingHost host)
         {
@@ -50,6 +53,7 @@ namespace ChessDroid.Modes.Training
         /// <summary>Training closes or goes back to its menu: the run stops.</summary>
         public void Halt()
         {
+            _run++;
             _autoplayTimer.Stop();
             _recreatePhase  = false;
             _recreateLocked = false;
@@ -88,6 +92,13 @@ namespace ChessDroid.Modes.Training
         // end-of-run) re-checks this before mutating anything: a run interrupted mid-delay
         // (e.g. Engine Match, which closes Training) must not stomp whatever came next.
         private bool IsRoundActive() => _host.IsShown(TrainingSubMode.Opening) && _host.RoundActive;
+
+        /// <summary>Runs <paramref name="action"/> after <paramref name="delayMs"/> if this run is still on.</summary>
+        private void Later(int delayMs, Action action)
+        {
+            int run = _run;
+            _host.After(delayMs, () => { if (run == _run) action(); });
+        }
 
         private void PrepareLine(string sanMoves)
         {
@@ -162,6 +173,7 @@ namespace ChessDroid.Modes.Training
                              : P._rbWatches1?.Checked == true ? 1 : 0;
             _watchesLeft = _selectedWatches;
 
+            _run++;
             _host.CancelAnalysis();
             _host.BeginRound();
 
@@ -204,9 +216,9 @@ namespace ChessDroid.Modes.Training
                 _watchesLeft--;
 
                 if (_watchesLeft > 0)
-                    _host.After(800, StartWatch);
+                    Later(800, StartWatch);
                 else
-                    _host.After(800, StartRecreate);
+                    Later(800, StartRecreate);
                 return;
             }
 
@@ -320,7 +332,7 @@ namespace ChessDroid.Modes.Training
                 {
                     // Last move — lock briefly then show result
                     _recreateLocked = true;
-                    _host.After(700, End);
+                    Later(700, End);
                 }
                 else
                 {
@@ -344,7 +356,7 @@ namespace ChessDroid.Modes.Training
             _recreateLocked = true;
             Board.SetTrainingHighlight(toRow, toCol, TrainingColors.Error);
 
-            _host.After(600, () =>
+            Later(600, () =>
             {
                 if (!IsRoundActive()) return;
                 Board.ClearTrainingHighlight();
