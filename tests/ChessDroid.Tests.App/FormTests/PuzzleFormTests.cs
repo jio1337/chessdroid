@@ -109,6 +109,32 @@ public sealed class PuzzleFormTests : IDisposable
     });
 
     [Fact]
+    public void TheThemeAndOpeningFiltersShowInEverySubModeThatUsesThem() => FormTestHost.Run(d =>
+    {
+        // Rush and Gauntlet apply the theme and opening chosen under Training, so they show
+        // them too (they used to be hidden there: a "Mate in 3" picked in Training silently
+        // made every Rush puzzle a mate in 3).
+        d.OpenPuzzles(_folder);
+        d.PanelControl<ComboBox>("_cmbPuzzleTheme").SelectedItem = "Mate in 3";
+        d.PanelControl<ComboBox>("_cmbPuzzleOpening").SelectedItem = "Ruy Lopez";
+        var settings = d.PanelControl<Panel>("_pnlPuzzleSettings");
+        foreach (var subMode in new[] { "training", "rush", "gauntlet" })
+        {
+            d.ClickPuzzleSubMode(subMode);
+            Assert.True(d.PanelVisible("_pnlThemeFilterRow"), subMode);
+            Assert.True(d.PanelVisible("_pnlOpeningFilterRow"), subMode);
+            Assert.Equal("Mate in 3", d.PanelText("_cmbPuzzleTheme"));
+            Assert.Equal("Ruy Lopez", d.PanelText("_cmbPuzzleOpening"));
+            // Everything shown fits in the settings area.
+            foreach (Control row in settings.Controls)
+                if (row.Visible) Assert.True(row.Bottom <= settings.ClientSize.Height, $"{subMode}: {row.Name} {row.Bottom} > {settings.ClientSize.Height}");
+        }
+        d.ClickPuzzleSubMode("daily");                       // the Daily puzzle isn't filtered
+        Assert.False(d.PanelVisible("_pnlThemeFilterRow"));
+        Assert.False(d.PanelVisible("_pnlOpeningFilterRow"));
+    });
+
+    [Fact]
     public void GauntletEndsOnTheFirstWrongMove() => FormTestHost.Run(async d =>
     {
         await d.StartPuzzlesAsync(_folder, "gauntlet");

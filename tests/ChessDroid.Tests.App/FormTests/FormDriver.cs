@@ -119,14 +119,8 @@ internal sealed class FormDriver
     /// </summary>
     public async Task StartPuzzlesAsync(string puzzlesFolder, string subMode, Action? beforeStart = null)
     {
-        Click("Training");
-        UsePuzzleFolder(puzzlesFolder);
-        PanelControl<Button>("_btnPuzzleMode").PerformClick();
-        PanelControl<Button>(subMode switch
-        {
-            "rush" => "_btnPuzzleSubRush", "gauntlet" => "_btnPuzzleSubGauntlet",
-            "daily" => "_btnPuzzleSubDaily", _ => "_btnPuzzleSubTraining",
-        }).PerformClick();
+        OpenPuzzles(puzzlesFolder);
+        ClickPuzzleSubMode(subMode);
         beforeStart?.Invoke();
         PanelControl<Button>("_btnTrainingStart").PerformClick();
         // A finished session leaves its last puzzle behind: wait for this session's first one.
@@ -134,6 +128,22 @@ internal sealed class FormDriver
                               && PanelControl<Control>("_pnlPuzzleGame").Visible, "the session's first puzzle", 10);
         await WaitForPuzzleTurnAsync();
     }
+
+    /// <summary>Opens Training on Puzzles (its settings screen), with <paramref name="puzzlesFolder"/> as the database.</summary>
+    public void OpenPuzzles(string puzzlesFolder)
+    {
+        Click("Training");
+        UsePuzzleFolder(puzzlesFolder);
+        PanelControl<Button>("_btnPuzzleMode").PerformClick();
+    }
+
+    /// <summary>Clicks a Puzzles sub-mode button: "training", "rush", "gauntlet" or "daily".</summary>
+    public void ClickPuzzleSubMode(string subMode)
+        => PanelControl<Button>(subMode switch
+        {
+            "rush" => "_btnPuzzleSubRush", "gauntlet" => "_btnPuzzleSubGauntlet",
+            "daily" => "_btnPuzzleSubDaily", _ => "_btnPuzzleSubTraining",
+        }).PerformClick();
 
     /// <summary>Waits until a puzzle is on the board and the player is to move.</summary>
     public Task WaitForPuzzleTurnAsync()

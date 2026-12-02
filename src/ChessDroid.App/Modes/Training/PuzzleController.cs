@@ -208,8 +208,10 @@ namespace ChessDroid.Modes.Training
             var config = _host.Config;
             bool isTraining = subMode == "training";
             bool isDaily    = subMode == "daily";
-            if (P._pnlThemeFilterRow    != null) P._pnlThemeFilterRow.Visible    = isTraining;
-            if (P._pnlOpeningFilterRow  != null) P._pnlOpeningFilterRow.Visible  = isTraining;
+            // Training, Rush and Gauntlet all draw from the theme and opening filters, so all
+            // three show them (Rush and Gauntlet used to hide them while still applying them).
+            if (P._pnlThemeFilterRow    != null) P._pnlThemeFilterRow.Visible    = !isDaily;
+            if (P._pnlOpeningFilterRow  != null) P._pnlOpeningFilterRow.Visible  = !isDaily;
             if (P._pnlPuzzleAutoNextRow != null) P._pnlPuzzleAutoNextRow.Visible = isTraining;
             if (P._pnlRushTimeRow       != null) P._pnlRushTimeRow.Visible       = subMode == "rush";
             if (P._lblGauntletDesc      != null) P._lblGauntletDesc.Visible      = subMode == "gauntlet";
@@ -219,7 +221,7 @@ namespace ChessDroid.Modes.Training
             _host.Highlight(P._btnPuzzleSubGauntlet, subMode == "gauntlet");
             _host.Highlight(P._btnPuzzleSubDaily,    isDaily);
             if (P._pnlPuzzleSettings != null)
-                P._pnlPuzzleSettings.Height = subMode == "rush" ? 142 : subMode == "gauntlet" ? 132 : isDaily ? 110 : 242;
+                P._pnlPuzzleSettings.Height = subMode == "rush" ? 246 : subMode == "gauntlet" ? 236 : isDaily ? 110 : 242;
             if (P._lblPuzzleSettingsPB != null)
             {
                 if (isDaily)
