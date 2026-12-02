@@ -46,6 +46,7 @@ public sealed class OpeningTrainingFormTests
 
         d.UserMove("e2e4");
         Assert.Equal("Move  2 / 5    ✗ 1", d.PanelText("_lblOpGameStatus"));
+        Assert.Equal(0, d.MoveCount);                        // recreated moves stay out of the move list
         Assert.Equal("?", d.PanelText("_lblTrainingTarget"));
         d.UserMove("e7e5");
         d.UserMove("g1f3");
@@ -75,6 +76,7 @@ public sealed class OpeningTrainingFormTests
         d.Click("Training");                                  // closes Training
         Assert.False(d.TrainingOpen);
         Assert.True(d.Enabled("New Game"));
+        Assert.Equal(0, d.MoveCount);
     });
 
     [Fact]

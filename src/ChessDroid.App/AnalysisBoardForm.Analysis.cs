@@ -30,14 +30,6 @@ namespace ChessDroid
         }
         void IAnalysisHost.UpdateModeGating() => ApplyModeGating();
 
-        private static readonly char[] SanTokenWhitespace = { ' ', '\t', '\r', '\n' };
-
-        private static List<string> FilterSanTokens(string sanMoves)
-            => sanMoves.Split(SanTokenWhitespace, StringSplitOptions.RemoveEmptyEntries)
-                       .Where(t => !PgnMoveTokenPrefixRegex.IsMatch(t) &&
-                                    t != "1-0" && t != "0-1" && t != "1/2-1/2" && t != "*")
-                       .ToList();
-
         private void UpdateEvalBar(string evaluation)
         {
             if (evalBar == null || string.IsNullOrEmpty(evaluation))

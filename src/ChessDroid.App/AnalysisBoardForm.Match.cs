@@ -51,7 +51,7 @@ namespace ChessDroid
 
             using var dlg = new OpeningExplorerDialog(entries, pgn =>
             {
-                var m = PgnOpeningHeaderRegex.Match(pgn);
+                var m = PgnImportService.OpeningHeaderRegex.Match(pgn);
                 if (!m.Success) return;
                 string tag = m.Groups[1].Value;
                 int dash = tag.IndexOf(" — ", StringComparison.Ordinal);
@@ -243,7 +243,7 @@ namespace ChessDroid
             isNavigating = true;
             try
             {
-                var tokens = FilterSanTokens(sanMoves);
+                var tokens = PgnImportService.FilterSanTokens(sanMoves);
                 foreach (var san in tokens)
                 {
                     string? uci = PgnImportService.ConvertSanToUci(san, currentFen);

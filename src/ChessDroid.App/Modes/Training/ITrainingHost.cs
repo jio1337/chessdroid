@@ -17,6 +17,9 @@ namespace ChessDroid.Modes.Training
         void SetStatus(string text);
         /// <summary>The board is being moved by code (the mode's own moves), not by the player.</summary>
         void SetNavigating(bool on);
+        bool IsNavigating { get; }
+        /// <summary>The window, as the owner of a dialog a mode opens.</summary>
+        IWin32Window Window { get; }
         void PlayMoveSound(bool isCapture, string san);
         string ToSan(string uciMove, string fenBefore);
         /// <summary>Runs <paramref name="action"/> on the window's thread after <paramref name="delayMs"/> (not once it closed).</summary>

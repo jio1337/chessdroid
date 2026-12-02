@@ -17,8 +17,6 @@ namespace ChessDroid
     /// </summary>
     public partial class AnalysisBoardForm : Form
     {
-        private static readonly Regex PgnOpeningHeaderRegex = new(@"\[Opening ""([^""]+)""\]", RegexOptions.Compiled);
-        private static readonly Regex PgnMoveTokenPrefixRegex = new(@"^\d+\.", RegexOptions.Compiled);
 
         // The position's analysis and the game review (Modes/AnalysisController.cs).
         internal readonly AnalysisController _analysis;
@@ -245,6 +243,7 @@ namespace ChessDroid
             _puzzles = new Modes.Training.PuzzleController(this);
             _square = new Modes.Training.SquareController(this);
             _vision = new Modes.Training.VisionController(this);
+            _opening = new Modes.Training.OpeningController(this);
 
             InitializeComponent();
             AssignThemeRoles();
@@ -1018,13 +1017,7 @@ namespace ChessDroid
 
 
             // Opening Training recreate phase — intercept before tree processing
-            if (_openingRecreatePhase)
-            {
-                string moveSan = ConvertUciToSan(e.UciMove, _openingFens[_openingRecreateIndex]);
-                PlayMoveSound(e.IsCapture, moveSan);
-                OpeningTrainingValidateMove(e.UciMove);
-                return;
-            }
+            if (_opening.OnMoveMade(e)) return;
 
             // Puzzle Training — intercept player moves
             if (_puzzles.Active && !_puzzles.Locked)
@@ -1082,7 +1075,7 @@ namespace ChessDroid
 
         // Veto a legal-but-wrong puzzle/opening-training move before it commits to the board,
         // instead of letting MoveMade fire and undoing it afterward by reloading the position
-        // (the old approach — see PuzzleController.RejectMove/RejectOpeningTrainingMove).
+        // (the old approach — see PuzzleController.RejectMove/OpeningController.OnMoveAttempted).
         private void BoardControl_MoveAttempted(object? sender, MoveAttemptEventArgs e)
         {
             // isNavigating marks every programmatic boardControl.MakeMove call in this
@@ -1090,16 +1083,7 @@ namespace ChessDroid
             // response) — only a live user click/drag should ever be vetoed here.
             if (isNavigating) return;
 
-            if (_openingRecreatePhase)
-            {
-                if (_openingRecreateIndex >= _openingUciMoves.Count || _openingRecreateLocked) return;
-                if (e.UciMove != _openingUciMoves[_openingRecreateIndex])
-                {
-                    e.Cancel = true;
-                    RejectOpeningTrainingMove(e.ToRow, e.ToCol);
-                }
-                return;
-            }
+            if (_opening.OnMoveAttempted(e)) return;
 
             if (_puzzles.IsWrongMove(e.UciMove))
             {

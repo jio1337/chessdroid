@@ -9,6 +9,18 @@ namespace ChessDroid.Services
     {
         private static readonly Regex PgnEvalCommentRegex    = new(@"\[([+-]?\d+\.?\d*)\]", RegexOptions.Compiled);
         private static readonly Regex StripMovesRegex        = new(@",?\s*\d+\.", RegexOptions.Compiled);
+        private static readonly Regex MoveTokenPrefixRegex   = new(@"^\d+\.", RegexOptions.Compiled);
+        private static readonly char[] SanTokenWhitespace = { ' ', '\t', '\r', '\n' };
+
+        /// <summary>A PGN's [Opening "..."] tag; group 1 is its value ("ECO — Name" for the catalog's).</summary>
+        public static readonly Regex OpeningHeaderRegex = new(@"\[Opening ""([^""]+)""\]", RegexOptions.Compiled);
+
+        /// <summary>The SAN moves of a move text ("1. e4 e5 2. Nf3"), without move numbers or a result.</summary>
+        public static List<string> FilterSanTokens(string sanMoves)
+            => sanMoves.Split(SanTokenWhitespace, StringSplitOptions.RemoveEmptyEntries)
+                       .Where(t => !MoveTokenPrefixRegex.IsMatch(t) &&
+                                    t != "1-0" && t != "0-1" && t != "1/2-1/2" && t != "*")
+                       .ToList();
 
         // Pure PGN text helpers live in Core (PgnText); these forward for existing callers.
         public static Dictionary<string, string> ParseHeaders(string pgn) => PgnText.ParseHeaders(pgn);

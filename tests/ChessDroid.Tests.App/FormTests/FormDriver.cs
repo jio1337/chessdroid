@@ -265,6 +265,9 @@ internal sealed class FormDriver
     public Task WaitForOpeningUnlockAsync()
         => WaitUntil(() => !ReadTraining<bool>("_openingRecreateLocked"), "the wrong move's flash to end", 5);
 
+    /// <summary>A wrong recreate move's flash (or the last move's pause) is on: moves are ignored.</summary>
+    public bool OpeningRecreateLocked => ReadTraining<bool>("_openingRecreateLocked");
+
     public bool BoardMonochrome => Board.MonochromeMode;
     public bool BoardCoordinatesHidden => Board.HideCoordinates;
     public bool BoardTrainingMode => Board.TrainingMode;
@@ -277,15 +280,14 @@ internal sealed class FormDriver
         ["_trainingTargetCol"] = ("_square", "_targetCol"),
         ["_visionCurrentSquare"] = ("_vision", "_currentSquare"),
         ["_visionGlobalDurationSeconds"] = ("_vision", "_globalDurationSeconds"),
-        // Opening training, still in the form ("" = the form itself).
-        ["_selectedTrainingOpening"] = ("", "_selectedTrainingOpening"),
-        ["_openingRecreateLocked"] = ("", "_openingRecreateLocked"),
+        ["_selectedTrainingOpening"] = ("_opening", "_selectedTrainingOpening"),
+        ["_openingRecreateLocked"] = ("_opening", "_recreateLocked"),
     };
 
     private (object owner, FieldInfo field) TrainingField(string name)
     {
         var (controllerName, fieldName) = TrainingFields[name];
-        var controller = controllerName == "" ? _form : Get<object>(controllerName);
+        var controller = Get<object>(controllerName);
         return (controller, controller.GetType().GetField(fieldName, Flags)!);
     }
 

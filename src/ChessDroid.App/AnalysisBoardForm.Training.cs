@@ -1,6 +1,3 @@
-using System.Globalization;
-using System.Diagnostics;
-using System.Text.RegularExpressions;
 using ChessDroid.Controls;
 using ChessDroid.Models;
 using ChessDroid.Modes;
@@ -13,8 +10,6 @@ namespace ChessDroid
     public partial class AnalysisBoardForm : Form, ITrainingHost
     {
         #region Square Training
-
-        private static readonly Random _trainingRng = new();
 
         private bool _trainingUiVisible;
         // A training round is being played. Setting it refreshes the toolbar (ModeGate).
@@ -40,26 +35,12 @@ namespace ChessDroid
         // Which training sub-mode (Square/Opening/Puzzle/Vision/Drill) is currently selected.
         internal TrainingSubMode _trainingSubMode = TrainingSubMode.Square;
 
-        // Opening Training state
-        private bool _openingRecreatePhase;
-        private bool _openingRecreateLocked; // true during flash + restore delay
+        // Opening training (Modes/Training/OpeningController.cs).
+        internal readonly OpeningController _opening;
 
-        private OpeningEntry? _selectedTrainingOpening;
-        private int _selectedWatches;
-        private readonly List<string> _openingUciMoves = new();
-        private readonly List<string> _openingFens = new();
-        private int _openingPlayIndex;
-        private int _openingWatchesLeft;
-        private int _openingRecreateIndex;
-        private readonly Dictionary<int, int> _openingPosMistakes = new(); // posIndex → attempt count
-        internal System.Windows.Forms.Timer? _openingAutoplayTimer;
-
-        // Opening Training UI refs
+        // Drills
         private List<EndgameChapter> _drillChapters = new();
         private string?  _drillsFolder;
-        private int     _openingHintsUsed;
-        private int     _openingSessionRuns;
-        private int     _openingSessionPerfect;
 
         // Training's Puzzles (Modes/Training/PuzzleController.cs).
         internal readonly PuzzleController _puzzles;
@@ -160,12 +141,9 @@ namespace ChessDroid
             if (DrillBotActive) { lblStatus.Text = "Stop the drill first"; return; }
 
             _square.Halt();
-            _openingAutoplayTimer?.Stop();
+            _opening.Halt();
             _puzzles.Halt(hideFinishedButtons: true);
             _vision.Halt();
-            _openingRecreatePhase  = false;
-            _openingRecreateLocked = false;
-            if (_trainingPanel._btnOpHint     != null) _trainingPanel._btnOpHint.Enabled     = false;
             if (_trainingPanel._btnVisionNext    != null) _trainingPanel._btnVisionNext.Visible    = false;
             if (_trainingPanel._pnlVisionGame != null) _trainingPanel._pnlVisionGame.Visible = false;
             boardControl.MonochromeMode  = config?.MonochromeBoard == true;
@@ -255,11 +233,8 @@ namespace ChessDroid
         {
             _square.Halt();
             _vision.Halt();
-            _openingAutoplayTimer?.Stop();
+            _opening.Halt();
             _puzzles.Halt(hideFinishedButtons: false);
-            _openingRecreatePhase  = false;
-            _openingRecreateLocked = false;
-            if (_trainingPanel._btnOpHint     != null) _trainingPanel._btnOpHint.Enabled     = false;
             if (_trainingPanel._pnlVisionGame != null) _trainingPanel._pnlVisionGame.Visible = false;
 
             if (_trainingGameActive)
@@ -296,7 +271,7 @@ namespace ChessDroid
             var trainingController = new TrainingModeController(this);
             trainingController.Enter(_trainingSubMode);
             CurrentModeController = trainingController;
-            if (_trainingSubMode == TrainingSubMode.Opening) { OpeningTrainingStart();  return; }
+            if (_trainingSubMode == TrainingSubMode.Opening) { _opening.Start();  return; }
             if (_trainingSubMode == TrainingSubMode.Vision)  { _vision.Start();   return; }
             if (_trainingSubMode == TrainingSubMode.Puzzle)
             {
@@ -306,8 +281,6 @@ namespace ChessDroid
 
             _square.Start();
         }
-
-        // ── Opening Training ───────────────────────────────────────────────
 
         internal void SetTrainingMode(TrainingSubMode mode)
         {
@@ -339,393 +312,6 @@ namespace ChessDroid
             // Re-measure description height now that the panel has its real width
             if (mode == TrainingSubMode.Drill && IsHandleCreated)
                 BeginInvoke(() => SetDrillDescription(_trainingPanel._lblDrillDesc?.Text ?? ""));
-        }
-
-        internal void SelectOpeningForTraining()
-        {
-            string booksFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Books");
-            var entries = ChessDroid.Services.OpeningCatalog.Browse(booksFolder);
-            using var selDialog = new OpeningExplorerDialog(entries, pgn =>
-            {
-                // Parse ECO+name from PGN [Opening] tag: "[Opening "ECO — Name"]"
-                var match = PgnOpeningHeaderRegex.Match(pgn);
-                if (match.Success)
-                {
-                    string openingTag = match.Groups[1].Value;
-                    int dash = openingTag.IndexOf(" — ", StringComparison.Ordinal); // em-dash
-                    if (dash >= 0)
-                    {
-                        string eco = openingTag.Substring(0, dash);
-                        string name = openingTag.Substring(dash + 3);
-                        _selectedTrainingOpening = entries.FirstOrDefault(e =>
-                            e.Eco == eco && e.Name == name) ?? entries.FirstOrDefault(e => e.Eco == eco);
-                    }
-                }
-                if (_selectedTrainingOpening != null && _trainingPanel._lblSelectedOpening != null)
-                    _trainingPanel._lblSelectedOpening.Text = $"{_selectedTrainingOpening.Eco}  {_selectedTrainingOpening.Name}";
-                if (_trainingPanel._rbOpSelected != null) _trainingPanel._rbOpSelected.Checked = true;
-            }, ThemeService.IsDarkTheme(config?.Theme));
-            selDialog.ShowDialog(this);
-        }
-
-        // Every delayed Opening Training callback (watch->recreate transition, wrong-move
-        // flash-restore, end-of-run) used to check only IsDisposed, not whether this
-        // opening round was still the active one. Interrupting mid-delay (e.g. clicking
-        // Engine Match, which calls StopTraining) let the stale callback still fire and
-        // stomp the board/stats of whatever came next. Every one of those callbacks now
-        // re-checks this before mutating anything.
-        private bool IsOpeningRoundActive() =>
-            _trainingUiVisible && _trainingSubMode == TrainingSubMode.Opening && _trainingGameActive;
-
-        private void PrepareOpeningLine(string sanMoves)
-        {
-            _openingUciMoves.Clear();
-            _openingFens.Clear();
-
-            const string startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
-            _openingFens.Add(startFen);
-
-            string savedFen = boardControl.GetFEN();
-            bool savedNav = isNavigating;
-            isNavigating = true;
-            try
-            {
-                string currentFen = startFen;
-                var tokens = FilterSanTokens(sanMoves);
-
-                foreach (var san in tokens)
-                {
-                    string? uci = PgnImportService.ConvertSanToUci(san, currentFen);
-                    if (uci == null) break;
-
-                    boardControl.LoadFEN(currentFen);
-                    if (!boardControl.MakeMove(uci)) break;
-
-                    currentFen = boardControl.GetFEN();
-                    _openingUciMoves.Add(uci);
-                    _openingFens.Add(currentFen);
-                }
-            }
-            finally
-            {
-                boardControl.LoadFEN(savedFen);
-                isNavigating = savedNav;
-            }
-        }
-
-        private void OpeningTrainingStart()
-        {
-            OpeningEntry? entry;
-            if (_trainingPanel._rbOpRandom?.Checked == true)
-            {
-                string booksFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Books");
-                var all = ChessDroid.Services.OpeningCatalog.Browse(booksFolder);
-                if (all.Count == 0) return;
-                entry = all[_trainingRng.Next(all.Count)];
-            }
-            else
-            {
-                if (_selectedTrainingOpening == null) { SelectOpeningForTraining(); if (_selectedTrainingOpening == null) return; }
-                entry = _selectedTrainingOpening;
-            }
-
-            StartOpeningRun(entry);
-        }
-
-        // "Try Again" (btnTryAgain) calls this directly instead of TrainingShowStartPanel, so
-        // retrying actually replays the SAME opening just attempted — previously it just went
-        // back to the start panel, and with "Random" selected the next Start click picked a
-        // brand-new opening, silently discarding the one the user meant to retry.
-        internal void OpeningTrainingRetry()
-        {
-            if (_selectedTrainingOpening == null) { TrainingShowStartPanel(); return; }
-            StartOpeningRun(_selectedTrainingOpening);
-        }
-
-        private void StartOpeningRun(OpeningEntry entry)
-        {
-            PrepareOpeningLine(entry.Moves);
-            if (_openingUciMoves.Count == 0)
-            {
-                MessageBox.Show("Could not parse the opening line.", "Opening Training", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
-
-            _trainingPreFen = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _selectedTrainingOpening = entry;
-            _selectedWatches = _trainingPanel._rbWatches3?.Checked == true ? 3
-                             : _trainingPanel._rbWatches2?.Checked == true ? 2
-                             : _trainingPanel._rbWatches1?.Checked == true ? 1 : 0;
-            _openingWatchesLeft = _selectedWatches;
-
-            _analysis.Cancel();
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            _trainingPanel._pnlTrainingStart!.Visible = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlTrainingGame!.Visible = true;
-
-            if (_selectedWatches == 0)
-                OpeningTrainingStartRecreate();
-            else
-                OpeningTrainingStartWatch();
-        }
-
-        private void OpeningTrainingStartWatch()
-        {
-            if (!IsOpeningRoundActive()) return;
-
-            _openingPlayIndex = 0;
-            _openingRecreatePhase = false;
-            _openingAutoplayTimer?.Stop();
-
-            isNavigating = true;
-            boardControl.IsFlipped = false;
-            boardControl.LoadFEN(_openingFens[0]);
-            isNavigating = false;
-            boardControl.ClearTrainingHighlight();
-
-            if (_trainingPanel._lblOpGameStatus != null) _trainingPanel._lblOpGameStatus.Visible = true;
-            if (_trainingPanel._lblTrainingTimer != null) _trainingPanel._lblTrainingTimer.Visible = false;
-
-            UpdateOpeningWatchDisplay();
-            _openingAutoplayTimer?.Start();
-        }
-
-        internal void OpeningAutoplayTimer_Tick(object? sender, EventArgs e)
-        {
-            if (_openingPlayIndex >= _openingUciMoves.Count)
-            {
-                _openingAutoplayTimer?.Stop();
-                _openingWatchesLeft--;
-
-                if (_openingWatchesLeft > 0)
-                    ScheduleInvoke(800, OpeningTrainingStartWatch);
-                else
-                    ScheduleInvoke(800, OpeningTrainingStartRecreate);
-                return;
-            }
-
-            string uci = _openingUciMoves[_openingPlayIndex];
-            string fen = _openingFens[_openingPlayIndex + 1];
-            string preFen = _openingFens[_openingPlayIndex];
-
-            string san = ConvertUciToSan(uci, preFen);
-
-            isNavigating = true;
-            boardControl.LoadFEN(fen);
-            isNavigating = false;
-
-            if (config?.ShowAnimations == true)
-                boardControl.StartAnimation(uci);
-            PlayMoveSound(san.Contains('x'), san);
-
-            SetText(_trainingPanel._lblTrainingTarget, san);
-
-            _openingPlayIndex++;
-            UpdateOpeningWatchDisplay();
-        }
-
-        private void UpdateOpeningWatchDisplay()
-        {
-            int watchNum = _selectedWatches - _openingWatchesLeft + 1;
-            SetText(_trainingPanel._lblTrainingRound, $"Watch  {watchNum} / {_selectedWatches}");
-            SetText(_trainingPanel._lblTrainingScore, $"{_selectedTrainingOpening?.Eco}  {PgnImportService.StripMovesFromOpeningName(_selectedTrainingOpening?.Name ?? "")}");
-            SetText(_trainingPanel._lblOpGameStatus,  $"Move  {_openingPlayIndex} / {_openingUciMoves.Count}");
-            if (_openingPlayIndex == 0) SetText(_trainingPanel._lblTrainingTarget, "…");
-        }
-
-        private void OpeningTrainingStartRecreate()
-        {
-            if (!IsOpeningRoundActive()) return;
-
-            _openingRecreateIndex = 0;
-            _openingHintsUsed     = 0;
-            _openingPosMistakes.Clear();
-            _openingRecreateLocked = false;
-            _openingRecreatePhase  = true;
-            if (_trainingPanel._btnOpHint != null) _trainingPanel._btnOpHint.Enabled = true;
-            boardControl.ClearTrainingHighlight();
-
-            isNavigating = true;
-            boardControl.LoadFEN(_openingFens[0]);
-            isNavigating = false;
-
-            SetText(_trainingPanel._lblTrainingRound,  "Recreate");
-            SetText(_trainingPanel._lblTrainingTarget, "?");
-            SetText(_trainingPanel._lblTrainingScore,  $"{_selectedTrainingOpening?.Eco}  {PgnImportService.StripMovesFromOpeningName(_selectedTrainingOpening?.Name ?? "")}");
-            SetText(_trainingPanel._lblOpGameStatus,   $"Move  1 / {_openingUciMoves.Count}");
-        }
-
-        internal void BtnOpHint_Click(object? sender, EventArgs e)
-        {
-            if (!_openingRecreatePhase || _openingRecreateLocked) return;
-            if (_openingRecreateIndex >= _openingUciMoves.Count) return;
-            _openingHintsUsed++;
-            string uci = _openingUciMoves[_openingRecreateIndex];
-            ShowTrainingHint(uci, _trainingPanel._btnOpHint, () =>
-            {
-                if (_openingRecreatePhase && !_openingRecreateLocked && _trainingPanel._btnOpHint != null)
-                    _trainingPanel._btnOpHint.Enabled = true;
-            });
-        }
-
-        private void OpeningTrainingValidateMove(string uciMove)
-        {
-            if (_openingRecreateIndex >= _openingUciMoves.Count || _openingRecreateLocked) return;
-
-            string expected = _openingUciMoves[_openingRecreateIndex];
-
-            if (uciMove == expected)
-            {
-                _openingRecreateIndex++;
-                if (_trainingPanel._btnOpHint != null) _trainingPanel._btnOpHint.Enabled = true;
-
-                if (_openingRecreateIndex >= _openingUciMoves.Count)
-                {
-                    // Last move — lock briefly then show result
-                    _openingRecreateLocked = true;
-                    ScheduleInvoke(700, OpeningTrainingEnd);
-                }
-                else
-                {
-                    // Correct but not last
-                    UpdateOpeningRecreateDisplay();
-                }
-            }
-            else
-            {
-                // Unreachable in normal play: BoardControl_MoveAttempted now vetoes a wrong
-                // recreate-phase move before it ever commits (see RejectOpeningTrainingMove),
-                // so MoveMade/this method only ever sees the correct move during recreate
-                // phase. Kept as a defensive net rather than deleted outright — if this ever
-                // fires, the veto has a gap worth investigating, not something to crash on.
-                Debug.WriteLine($"OpeningTrainingValidateMove: unexpected wrong move '{uciMove}' reached post-commit handling (expected '{expected}') — MoveAttempted veto should have caught this.");
-            }
-        }
-
-        // Called from BoardControl_MoveAttempted when a recreate-phase move is vetoed before
-        // it ever reaches the board — so unlike the old post-commit "wrong" handling, there's
-        // nothing to revert here, only the mistake count/highlight/lock bookkeeping.
-        private void RejectOpeningTrainingMove(int toRow, int toCol)
-        {
-            _openingPosMistakes[_openingRecreateIndex] =
-                _openingPosMistakes.GetValueOrDefault(_openingRecreateIndex) + 1;
-            _openingRecreateLocked = true;
-            boardControl.SetTrainingHighlight(toRow, toCol, TrainingColors.Error);
-
-            Task.Delay(600).ContinueWith(_ =>
-            {
-                if (IsDisposed) return;
-                Invoke(() =>
-                {
-                    if (!IsOpeningRoundActive()) return;
-                    boardControl.ClearTrainingHighlight();
-                    _openingRecreateLocked = false;
-                    if (_trainingPanel._btnOpHint != null) _trainingPanel._btnOpHint.Enabled = true;
-                });
-            });
-            UpdateOpeningRecreateDisplay();
-        }
-
-        private void UpdateOpeningRecreateDisplay()
-        {
-            int total = _openingUciMoves.Count;
-            int done = _openingRecreateIndex;
-            SetText(_trainingPanel._lblOpGameStatus,   $"Move  {Math.Min(done + 1, total)} / {total}    ✗ {_openingPosMistakes.Count}");
-            SetText(_trainingPanel._lblTrainingTarget, "?");
-        }
-
-        private void OpeningTrainingEnd()
-        {
-            if (!IsOpeningRoundActive()) return;
-
-            _openingAutoplayTimer?.Stop();
-            _openingRecreatePhase = false;
-            _openingRecreateLocked = false;
-            _trainingGameActive = false;
-            if (_trainingPanel._btnOpHint != null) _trainingPanel._btnOpHint.Enabled = false;
-
-            boardControl.ClearTrainingHighlight();
-            isNavigating = true;
-            boardControl.IsFlipped = _trainingPreFlipped;
-            if (_trainingPreFen != null) boardControl.LoadFEN(_trainingPreFen);
-            _trainingPreFen = null;
-            isNavigating = false;
-
-            int total = _openingUciMoves.Count;
-            int wrongPositions = _openingPosMistakes.Count;
-            int correct = total - wrongPositions;
-
-            bool isPerfect = wrongPositions == 0 && _openingHintsUsed == 0;
-            _openingSessionRuns++;
-            if (isPerfect) _openingSessionPerfect++;
-
-            // Persist lifetime stats
-            OpeningStats? lifetimeStats = null;
-            if (_selectedTrainingOpening != null)
-            {
-                string key = $"{_selectedTrainingOpening.Eco}|{_selectedTrainingOpening.Name}";
-                if (!config.OpeningTrainingStats.TryGetValue(key, out lifetimeStats))
-                    lifetimeStats = new OpeningStats();
-
-                lifetimeStats.TotalRuns++;
-                if (isPerfect) lifetimeStats.PerfectRuns++;
-                lifetimeStats.TotalHintsUsed += _openingHintsUsed;
-                int runMistakes = _openingPosMistakes.Values.Sum();
-                lifetimeStats.TotalMistakes += runMistakes;
-                if (runMistakes < lifetimeStats.BestRunMistakes) lifetimeStats.BestRunMistakes = runMistakes;
-                lifetimeStats.LastAttempted = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-
-                config.OpeningTrainingStats[key] = lifetimeStats;
-                config.Save();
-            }
-
-            if (_trainingPanel._lblTrainingFinalScore != null)
-                _trainingPanel._lblTrainingFinalScore.Text = $"{correct} / {total} correct"
-                    + (wrongPositions == 0 ? "  —  Perfect!" : "")
-                    + (_openingHintsUsed > 0 ? $"  ({_openingHintsUsed} hint{(_openingHintsUsed == 1 ? "" : "s")})" : "");
-
-            if (_trainingPanel._lblTrainingPB != null)
-            {
-                string openingName = $"{_selectedTrainingOpening?.Eco}  {_selectedTrainingOpening?.Name}";
-                string sessionStr  = $"Session: {_openingSessionRuns} run{(_openingSessionRuns == 1 ? "" : "s")} · {_openingSessionPerfect} perfect";
-                string lifetimeStr = lifetimeStats != null
-                    ? $"All time: {lifetimeStats.TotalRuns} run{(lifetimeStats.TotalRuns == 1 ? "" : "s")} · {lifetimeStats.PerfectRuns} perfect"
-                      + (lifetimeStats.BestRunMistakes == 0 ? " · clean ✓" : lifetimeStats.BestRunMistakes < int.MaxValue ? $" · best run: {lifetimeStats.BestRunMistakes} mistake{(lifetimeStats.BestRunMistakes == 1 ? "" : "s")}" : "")
-                    : "";
-                _trainingPanel._lblTrainingPB.Text = openingName + Environment.NewLine + sessionStr + "  ·  " + lifetimeStr;
-            }
-
-            if (_trainingPanel._lblOpMissedMoves != null)
-            {
-                if (wrongPositions == 0)
-                {
-                    _trainingPanel._lblOpMissedMoves.Visible = false;
-                }
-                else
-                {
-                    var parts = _openingPosMistakes.OrderBy(kv => kv.Key).Select(kv =>
-                    {
-                        string san = ConvertUciToSan(_openingUciMoves[kv.Key], _openingFens[kv.Key]);
-                        int moveNum = kv.Key / 2 + 1;
-                        string prefix = kv.Key % 2 == 0 ? $"{moveNum}." : $"{moveNum}…";
-                        return $"{prefix}{san} ×{kv.Value}";
-                    });
-                    _trainingPanel._lblOpMissedMoves.Text = "Missed:  " + string.Join("   ", parts);
-                    _trainingPanel._lblOpMissedMoves.Visible = true;
-                }
-            }
-
-            _trainingPanel._pnlTrainingGame!.Visible = false;
-            _trainingPanel._pnlTrainingResult!.Visible = true;
-
-            if (_trainingPanel._lblOpGameStatus != null) _trainingPanel._lblOpGameStatus.Visible = false;
-            if (_trainingPanel._lblTrainingTimer != null) _trainingPanel._lblTrainingTimer.Visible = true;
-
-            _ = TriggerAutoAnalysis();
         }
 
         // ── Puzzle Training ────────────────────────────────────────────────────
@@ -994,6 +580,8 @@ namespace ChessDroid
         }
         void ITrainingHost.SetStatus(string text) => lblStatus.Text = text;
         void ITrainingHost.SetNavigating(bool on) => isNavigating = on;
+        bool ITrainingHost.IsNavigating => isNavigating;
+        IWin32Window ITrainingHost.Window => this;
         void ITrainingHost.PlayMoveSound(bool isCapture, string san) => PlayMoveSound(isCapture, san);
         string ITrainingHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
         void ITrainingHost.After(int delayMs, Action action) => ScheduleInvoke(delayMs, action);

@@ -130,9 +130,6 @@ namespace ChessDroid.Views
 
         private void BuildUi()
         {
-            _form._openingAutoplayTimer = new System.Windows.Forms.Timer { Interval = 900 };
-            _form._openingAutoplayTimer.Tick += _form.OpeningAutoplayTimer_Tick;
-
             _form.boardControl.SquareClicked += _form._square.SquareClicked;
 
             // Local font factory — every call returns a new instance (safe for WinForms disposal)
@@ -339,7 +336,7 @@ namespace ChessDroid.Views
                 Text = "Choose…", Font = F(9f),
                 Location = new Point(268, 3), Size = new Size(76, 22), FlatStyle = FlatStyle.Flat
             };
-            btnChoose.Click += (_, _) => _form.SelectOpeningForTraining();
+            btnChoose.Click += (_, _) => _form._opening.SelectOpening();
             pnlOpModeRow.Controls.AddRange(new Control[] { lblOpMode, _rbOpRandom, _rbOpSelected, btnChoose });
 
             _lblSelectedOpening = new Label
@@ -727,7 +724,7 @@ namespace ChessDroid.Views
                 Dock = DockStyle.Top, Height = 30, FlatStyle = FlatStyle.Flat,
                 Enabled = false, Visible = true
             };
-            _btnOpHint.Click += _form.BtnOpHint_Click;
+            _btnOpHint.Click += (_, _) => _form._opening.Hint();
             // DockStyle.Top: last = topmost visually; _btnOpHint first = bottommost
             _pnlTrainingGame.Controls.AddRange(new Control[]
                 { _btnOpHint, _lblOpGameStatus, _lblTrainingTimer, _lblTrainingScore, _lblTrainingTarget, _lblTrainingRound });
@@ -933,8 +930,8 @@ namespace ChessDroid.Views
             // their settings panel, same as before.
             btnTryAgain.Click += (_, _) =>
             {
-                if (_form._trainingSubMode == TrainingSubMode.Opening)
-                    _form.OpeningTrainingRetry();
+                if (_form._trainingSubMode == TrainingSubMode.Opening && _form._opening.HasOpening)
+                    _form._opening.Retry();
                 else
                     _form.TrainingShowStartPanel();
             };
