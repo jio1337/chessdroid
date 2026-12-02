@@ -308,8 +308,10 @@ internal sealed class FormDriver
     /// <summary>The review symbol ("??", "!", ...) shown next to the main line's move <paramref name="ply"/> (1-based).</summary>
     public string? ReviewSymbol(int ply)
     {
+        // Read through the move list's own provider: what its rows are drawn from.
         var node = Tree.GetMainLine()[ply - 1];
-        return AnalysisBoardForm.ReviewSymbolFor(Analysis.ReviewLookup, node);
+        var list = Get<ChessDroid.Views.MoveListView>("moveListBox");
+        return AnalysisBoardForm.ReviewSymbolFor(list.ReviewProvider(), node);
     }
     /// <summary>What the eval bar heads for: centipawns (White's view), or "M3" / "M-2" for a mate.</summary>
     public string EvalBar
