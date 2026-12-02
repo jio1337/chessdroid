@@ -305,6 +305,19 @@ internal sealed class FormDriver
     public Task StartReview(int depth) => (Task)Invoke("ClassifyMoves", Tree.GetMainLine(), depth)!;
     public bool ReviewRunning => Analysis.ReviewRunning;
     public void CancelReview() => Invoke("CancelClassification");
+    /// <summary>
+    /// The move list's font can still draw. A disposed one makes every row fall back to plain
+    /// text: no review symbols, no colours.
+    /// </summary>
+    public bool MoveListFontUsable
+    {
+        get
+        {
+            try { _ = Get<ChessDroid.Views.MoveListView>("moveListBox").Font.GetHeight(); return true; }
+            catch (ArgumentException) { return false; }
+        }
+    }
+
     /// <summary>The review symbol ("??", "!", ...) shown next to the main line's move <paramref name="ply"/> (1-based).</summary>
     public string? ReviewSymbol(int ply)
     {

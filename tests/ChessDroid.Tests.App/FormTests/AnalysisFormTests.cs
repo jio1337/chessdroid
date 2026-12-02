@@ -60,6 +60,19 @@ public class AnalysisFormTests
         Assert.Equal("Analysis complete (depth 12)", d.Status);
     });
 
+    [Fact]
+    public void SavingSettingsAgainKeepsTheMoveListAbleToDraw() => FormTestHost.Run(async d =>
+    {
+        // A console font other than the list's designer font (Consolas 10), saved twice: the
+        // second Save made an equal font, which the list ignored while the one it kept was disposed.
+        await d.ApplySettingsAsync(c => { });
+        d.Config.ConsoleFontSize = 12;
+        await d.ApplySettingsAsync(c => { });
+        await d.ApplySettingsAsync(c => { });
+        await Task.Delay(300);                               // the old font is disposed after a BeginInvoke
+        Assert.True(d.MoveListFontUsable);
+    });
+
     [EngineFact]
     public void MateAndStalemateAreRecognisedWithoutTheEngine() => FormTestHost.Run(async d =>
     {

@@ -415,11 +415,23 @@ namespace ChessDroid
             string family = config?.ConsoleFontFamily ?? "Consolas";
             float size = config?.ConsoleFontSize ?? 10.0f;
 
-            var oldFont = _consoleFont;
-            _consoleFont = new Font(family, size);
+            // Unchanged: keep it. A control ignores a new font equal to the one it has, so it
+            // would keep drawing with the old one, which is disposed below (the move list then
+            // fell back to plain text: no review symbols or colours after Settings was saved).
+            // (Compared after creating it: a family that isn't installed comes back substituted.)
+            var newFont = new Font(family, size);
+            Font? oldFont = null;
+            if (newFont.Equals(_consoleFont))
+                newFont.Dispose();
+            else
+            {
+                oldFont = _consoleFont;
+                _consoleFont = newFont;
+            }
 
             analysisOutput.Font = _consoleFont;
             moveListBox.ApplyFont(_consoleFont);
+            if (oldFont == null) return;
 
             // Defer disposal so any in-flight WM_DRAWITEM messages finish before the font is freed.
             // If the handle doesn't exist yet (startup), dispose immediately — no draw messages possible.
