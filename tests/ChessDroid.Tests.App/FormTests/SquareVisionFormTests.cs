@@ -197,6 +197,40 @@ public sealed class SquareVisionFormTests
         Assert.Equal("Best: 1 correct", d.PanelText("_lblVisionSettingsPB"));
     });
 
+    [Fact]
+    public void AfterARoundTheBoardShowsItsCoordinatesAndMaterialAgain() => FormTestHost.Run(async d =>
+    {
+        // Square's Challenge and Board Vision hide the coordinates (Vision the material strips
+        // too); the analysis board came back after the round without them, until Training closed.
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PanelControl<RadioButton>("_rbTrainingEasy").Checked = false;   // Challenge
+        d.PanelControl<NumericUpDown>("_numTimeLimit").Value = 1;
+        d.PressTrainingStart();
+        Assert.True(d.BoardCoordinatesHidden);
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "time to run out");
+        Assert.False(d.BoardCoordinatesHidden);
+        PressResultButton(d, "Try Again");
+
+        d.PanelControl<Button>("_btnVisionMode").PerformClick();
+        d.PanelControl<Button>("_btnVisionSubSurvival").PerformClick();
+        d.PressTrainingStart();
+        for (int i = 0; i < 3; i++)
+        {
+            await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").StartsWith("Is ", StringComparison.Ordinal), "the next question");
+            d.AnswerVision(right: false);
+        }
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the end of the run");
+        PressResultButton(d, "Try Again");
+        Assert.False(d.BoardMonochrome);
+        Assert.False(d.BoardCoordinatesHidden);
+        Assert.True(d.MaterialStripsVisible);
+
+        // Closing Training keeps the user's own "no coordinates" setting.
+        d.Config.ShowCoordinates = false;
+        d.Click("Training");
+        Assert.True(d.BoardCoordinatesHidden);
+    });
+
     private static Color ThemeColour(string theme) => ChessDroid.Services.ThemeService.GetColorScheme(theme).TextColor;
 
     private static void PressResultButton(FormDriver d, string text)

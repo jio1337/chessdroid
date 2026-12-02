@@ -164,7 +164,7 @@ namespace ChessDroid
             if (_trainingPanel._btnVisionNext    != null) _trainingPanel._btnVisionNext.Visible    = false;
             if (_trainingPanel._pnlVisionGame != null) _trainingPanel._pnlVisionGame.Visible = false;
             boardControl.MonochromeMode  = config?.MonochromeBoard == true;
-            boardControl.HideCoordinates = false;
+            boardControl.HideCoordinates = config?.ShowCoordinates == false;   // the user's setting (was always shown)
             bool showStrips = config?.ShowMaterialStrips != false;
             _materialTop.Visible    = showStrips;
             _materialBottom.Visible = showStrips;
@@ -223,6 +223,13 @@ namespace ChessDroid
 
         private void RestoreBoardAfterTraining()
         {
+            // Square's Challenge hides the coordinates and Board Vision the material strips
+            // too; the analysis board comes back as the user set it up (it used to stay
+            // without them until Training closed).
+            boardControl.HideCoordinates = config?.ShowCoordinates == false;
+            bool showStrips = config?.ShowMaterialStrips != false;
+            _materialTop.Visible    = showStrips;
+            _materialBottom.Visible = showStrips;
             boardControl.IsFlipped = _trainingPreFlipped;
             if (_trainingPreFen != null) boardControl.LoadFEN(_trainingPreFen);
             _trainingPreFen     = null;
