@@ -106,6 +106,12 @@ public sealed class PuzzleFormTests : IDisposable
         Assert.Equal(1, d.Config.PuzzleRushBestByMinutes[0]);  // 6 s rounds down to "0 minutes"
         Assert.Equal(fenBefore, d.Fen);
         Assert.True(d.Enabled("New Game") == false);         // still in Training (panel open)
+
+        // Back on the settings screen, its "Best:" line shows the best just set (it used to be stale).
+        d.PanelControl<Panel>("_pnlTrainingResult").Controls.OfType<Control>()
+            .SelectMany(c => new[] { c }.Concat(c.Controls.OfType<Control>()))
+            .OfType<Button>().Single(b => b.Text == "Try Again").PerformClick();
+        Assert.Equal("Best: 1 puzzles", d.PanelText("_lblPuzzleSettingsPB"));
     });
 
     [Fact]

@@ -166,6 +166,37 @@ public sealed class SquareVisionFormTests
         Assert.Equal(ThemeColour("Light"), d.PanelControl<Label>("_lblVisionGlobalTimer").ForeColor);
     });
 
+    [Fact]
+    public void TryAgainShowsTheBestJustSet() => FormTestHost.Run(async d =>
+    {
+        // The settings screen's "Best:" line was only refreshed on switching mode or options,
+        // so after a new best "Try Again" showed the old one.
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PanelControl<NumericUpDown>("_numQuestions").Value = 5;
+        d.PressTrainingStart();
+        for (int q = 1; q <= 5; q++)
+        {
+            await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingRound") == $"Question  {q}  /  5", "question " + q);
+            d.AnswerSquare(right: true);
+        }
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the results");
+        PressResultButton(d, "Try Again");
+        Assert.Matches(@"^Best: 5/5 correct  ·  \d+[.,]\ds$", d.PanelText("_lblSquareSettingsPB"));
+
+        d.PanelControl<Button>("_btnVisionMode").PerformClick();
+        d.PanelControl<Button>("_btnVisionSubSurvival").PerformClick();
+        d.PressTrainingStart();
+        d.AnswerVision(right: true);
+        for (int i = 0; i < 3; i++)
+        {
+            await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").StartsWith("Is ", StringComparison.Ordinal), "the next question");
+            d.AnswerVision(right: false);
+        }
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the end of the run");
+        PressResultButton(d, "Try Again");
+        Assert.Equal("Best: 1 correct", d.PanelText("_lblVisionSettingsPB"));
+    });
+
     private static Color ThemeColour(string theme) => ChessDroid.Services.ThemeService.GetColorScheme(theme).TextColor;
 
     private static void PressResultButton(FormDriver d, string text)

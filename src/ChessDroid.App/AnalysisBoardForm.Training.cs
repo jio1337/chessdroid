@@ -268,6 +268,12 @@ namespace ChessDroid
             _trainingPanel._pnlVisionGame!.Visible = false;
             _trainingPanel._pnlTrainingResult!.Visible = false;
             boardControl.InteractionEnabled = false;
+
+            // Its "Best:" line shows the best the round may just have set (it was only
+            // refreshed on switching mode or options, so "Try Again" showed the old one).
+            if (_trainingSubMode == TrainingSubMode.Square)      _square.UpdatePBLabel();
+            else if (_trainingSubMode == TrainingSubMode.Vision) _vision.UpdatePBLabel();
+            else if (_trainingSubMode == TrainingSubMode.Puzzle) _puzzles.SetSubMode(_puzzles.SubMode);
         }
 
         internal void TrainingStartRound()
