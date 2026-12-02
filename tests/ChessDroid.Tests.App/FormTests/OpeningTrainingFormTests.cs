@@ -193,6 +193,48 @@ public sealed class OpeningTrainingFormTests
     });
 
     [Fact]
+    public void SelectedTrainsThePickedOpeningNotTheLastRandomOne() => FormTestHost.Run(d =>
+    {
+        d.OpenOpeningTraining(Italian, watches: 0);          // Italian picked with Choose…
+        d.PanelControl<RadioButton>("_rbOpRandom").Checked = true;
+        d.PressTrainingStart();                               // a random opening's run
+        d.Click("Training");                                  // back to the menu
+
+        d.PanelControl<RadioButton>("_rbOpSelected").Checked = true;
+        d.PressTrainingStart();
+        Assert.Equal(Italian, d.TrainingOpening);
+        Assert.Equal("C50  Italian Game", d.PanelText("_lblTrainingScore"));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
+    public void SelectedWithNothingPickedOpensTheExplorerEvenAfterARandomRun() => FormTestHost.Run(d =>
+    {
+        d.OpenOpeningTraining(null, watches: 0);
+        d.PressTrainingStart();                               // a random opening's run
+        d.Click("Training");                                  // back to the menu
+        d.PanelControl<RadioButton>("_rbOpSelected").Checked = true;
+
+        // The explorer is modal: close it (nothing chosen) from inside its loop.
+        bool explorerShown = false;
+        using var closer = new System.Windows.Forms.Timer { Interval = 200 };
+        closer.Tick += (_, _) =>
+        {
+            var dlg = Application.OpenForms.OfType<OpeningExplorerDialog>().FirstOrDefault();
+            if (dlg == null) return;
+            explorerShown = true;
+            dlg.Close();
+        };
+        closer.Start();
+        d.PressTrainingStart();
+        closer.Stop();
+
+        Assert.True(explorerShown);
+        Assert.True(d.PanelVisible("_pnlTrainingStart"));    // no run without a choice
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void RandomPicksAnOpeningFromTheCatalog() => FormTestHost.Run(d =>
     {
         d.OpenOpeningTraining(null, watches: 0);

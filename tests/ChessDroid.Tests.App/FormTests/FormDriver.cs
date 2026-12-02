@@ -251,13 +251,13 @@ internal sealed class FormDriver
             1 => "_rbWatches1", 2 => "_rbWatches2", 3 => "_rbWatches3", _ => "_rbWatchesNone",
         }).Checked = true;
         if (opening == null) { PanelControl<RadioButton>("_rbOpRandom").Checked = true; return; }
-        WriteTraining("_selectedTrainingOpening", opening);
+        WriteTraining("_pickedOpening", opening);
         PanelControl<RadioButton>("_rbOpSelected").Checked = true;
     }
 
     /// <summary>The opening being trained (the one picked, or the random one of the run).</summary>
     public ChessDroid.Services.OpeningEntry? TrainingOpening
-        => ReadTraining<ChessDroid.Services.OpeningEntry?>("_selectedTrainingOpening");
+        => ReadTraining<ChessDroid.Services.OpeningEntry?>("_runOpening");
 
     public void ClickOpeningHint() => PanelControl<Button>("_btnOpHint").PerformClick();
 
@@ -280,7 +280,8 @@ internal sealed class FormDriver
         ["_trainingTargetCol"] = ("_square", "_targetCol"),
         ["_visionCurrentSquare"] = ("_vision", "_currentSquare"),
         ["_visionGlobalDurationSeconds"] = ("_vision", "_globalDurationSeconds"),
-        ["_selectedTrainingOpening"] = ("_opening", "_selectedTrainingOpening"),
+        ["_pickedOpening"] = ("_opening", "_pickedOpening"),
+        ["_runOpening"] = ("_opening", "_runOpening"),
         ["_openingRecreateLocked"] = ("_opening", "_recreateLocked"),
     };
 

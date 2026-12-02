@@ -23,7 +23,11 @@ namespace ChessDroid.Modes.Training
         private bool _recreatePhase;
         private bool _recreateLocked;   // true during the wrong move's flash and the last move's pause
 
-        private OpeningEntry? _selectedTrainingOpening;
+        // The opening picked with "Choose…" (what "Selected" trains), and the one being (or
+        // last) trained, which "Try Again" replays. They were one: after a random run its
+        // opening became "Selected", and "Choose…" was skipped.
+        private OpeningEntry? _pickedOpening;
+        private OpeningEntry? _runOpening;
         private int _selectedWatches;
         private readonly List<string> _uciMoves = new();
         private readonly List<string> _fens = new();
@@ -48,7 +52,7 @@ namespace ChessDroid.Modes.Training
         private ChessBoardControl Board => _host.Board;
 
         /// <summary>An opening was trained (or picked), so "Try Again" can replay it.</summary>
-        public bool HasOpening => _selectedTrainingOpening != null;
+        public bool HasOpening => _runOpening != null;
 
         /// <summary>Training closes or goes back to its menu: the run stops.</summary>
         public void Halt()
@@ -77,12 +81,12 @@ namespace ChessDroid.Modes.Training
                     {
                         string eco = openingTag.Substring(0, dash);
                         string name = openingTag.Substring(dash + 3);
-                        _selectedTrainingOpening = entries.FirstOrDefault(e =>
+                        _pickedOpening = entries.FirstOrDefault(e =>
                             e.Eco == eco && e.Name == name) ?? entries.FirstOrDefault(e => e.Eco == eco);
                     }
                 }
-                if (_selectedTrainingOpening != null && P._lblSelectedOpening != null)
-                    P._lblSelectedOpening.Text = $"{_selectedTrainingOpening.Eco}  {_selectedTrainingOpening.Name}";
+                if (_pickedOpening != null && P._lblSelectedOpening != null)
+                    P._lblSelectedOpening.Text = $"{_pickedOpening.Eco}  {_pickedOpening.Name}";
                 if (P._rbOpSelected != null) P._rbOpSelected.Checked = true;
             }, ThemeService.IsDarkTheme(_host.Config?.Theme));
             selDialog.ShowDialog(_host.Window);
@@ -145,8 +149,8 @@ namespace ChessDroid.Modes.Training
             }
             else
             {
-                if (_selectedTrainingOpening == null) { SelectOpening(); if (_selectedTrainingOpening == null) return; }
-                entry = _selectedTrainingOpening;
+                if (_pickedOpening == null) { SelectOpening(); if (_pickedOpening == null) return; }
+                entry = _pickedOpening;
             }
 
             StartRun(entry);
@@ -156,7 +160,7 @@ namespace ChessDroid.Modes.Training
         /// "Try Again": replays the opening just trained (with "Random", Start would pick a
         /// new one).
         /// </summary>
-        public void Retry() => StartRun(_selectedTrainingOpening!);
+        public void Retry() => StartRun(_runOpening!);
 
         private void StartRun(OpeningEntry entry)
         {
@@ -167,7 +171,7 @@ namespace ChessDroid.Modes.Training
                 return;
             }
 
-            _selectedTrainingOpening = entry;
+            _runOpening = entry;
             _selectedWatches = P._rbWatches3?.Checked == true ? 3
                              : P._rbWatches2?.Checked == true ? 2
                              : P._rbWatches1?.Checked == true ? 1 : 0;
@@ -243,7 +247,7 @@ namespace ChessDroid.Modes.Training
         }
 
         private string OpeningTitle
-            => $"{_selectedTrainingOpening?.Eco}  {PgnImportService.StripMovesFromOpeningName(_selectedTrainingOpening?.Name ?? "")}";
+            => $"{_runOpening?.Eco}  {PgnImportService.StripMovesFromOpeningName(_runOpening?.Name ?? "")}";
 
         private void UpdateWatchDisplay()
         {
@@ -399,9 +403,9 @@ namespace ChessDroid.Modes.Training
             // Persist lifetime stats
             OpeningStats? lifetimeStats = null;
             var config = _host.Config!;
-            if (_selectedTrainingOpening != null)
+            if (_runOpening != null)
             {
-                string key = $"{_selectedTrainingOpening.Eco}|{_selectedTrainingOpening.Name}";
+                string key = $"{_runOpening.Eco}|{_runOpening.Name}";
                 if (!config.OpeningTrainingStats.TryGetValue(key, out lifetimeStats))
                     lifetimeStats = new OpeningStats();
 
@@ -424,7 +428,7 @@ namespace ChessDroid.Modes.Training
 
             if (P._lblTrainingPB != null)
             {
-                string openingName = $"{_selectedTrainingOpening?.Eco}  {_selectedTrainingOpening?.Name}";
+                string openingName = $"{_runOpening?.Eco}  {_runOpening?.Name}";
                 string sessionStr  = $"Session: {_sessionRuns} run{(_sessionRuns == 1 ? "" : "s")} · {_sessionPerfect} perfect";
                 string lifetimeStr = lifetimeStats != null
                     ? $"All time: {lifetimeStats.TotalRuns} run{(lifetimeStats.TotalRuns == 1 ? "" : "s")} · {lifetimeStats.PerfectRuns} perfect"
