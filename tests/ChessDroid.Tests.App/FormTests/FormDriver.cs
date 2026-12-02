@@ -152,9 +152,10 @@ internal sealed class FormDriver
     public ChessDroid.Services.LichessPuzzle? CurrentPuzzle => Puzzles.Current;
     private int PuzzleMoveIndex => Puzzles.MoveIndex;
     private ChessDroid.Modes.Training.PuzzleController Puzzles => Get<ChessDroid.Modes.Training.PuzzleController>("_puzzles");
-    // Training points Puzzles at the app's Puzzles folder when it opens; tests use their own.
-    private void UsePuzzleFolder(string folder)
-        => typeof(ChessDroid.Modes.Training.PuzzleController).GetField("_folder", Flags)!.SetValue(Puzzles, folder);
+    // Training points Puzzles at the app's Puzzles folder when it opens (and offers Puzzles
+    // only if that has some); tests point it at their own, the same way. Setting the folder
+    // alone left the Puzzles button hidden where the app has no puzzles (CI), so it did nothing.
+    private void UsePuzzleFolder(string folder) => Puzzles.UseFolder(folder);
 
     /// <summary>Plays the puzzle's next expected move (the player's), as a user would.</summary>
     public void PlayPuzzleMove() => UserMove(CurrentPuzzle!.Moves[PuzzleMoveIndex]);
