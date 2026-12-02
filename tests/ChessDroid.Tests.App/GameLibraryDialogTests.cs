@@ -4,7 +4,7 @@ using ChessDroid.Services;
 
 namespace ChessDroid.Tests.App;
 
-/// <summary>The Game Library's "Moves" column: each saved game's length.</summary>
+/// <summary>The Game Library's "Moves" column: each saved game's length (counting: PgnMoveCountTests in Core).</summary>
 public class GameLibraryDialogTests : IDisposable
 {
     private const string SteinitzGame =
@@ -21,24 +21,6 @@ public class GameLibraryDialogTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_appFolder, recursive: true); } catch (IOException) { }
-    }
-
-    [Fact]
-    public void AGameEndingOnWhitesMoveCountsThatMove() => Assert.Equal(36, GameLibraryDialog.MoveCount(SteinitzGame));
-
-    [Fact]
-    public void AGameEndingOnBlacksMoveCountsThatMove() => Assert.Equal(2, GameLibraryDialog.MoveCount("1. e4 e5 2. Nf3 Nc6 *"));
-
-    [Fact]
-    public void AGameFromAPositionCountsTheMovesPlayedFromThere()
-        => Assert.Equal(2, GameLibraryDialog.MoveCount(
-            "[FEN \"6k1/5ppp/8/8/8/8/5PPP/R5K1 b - - 0 30\"]\n\n30... h6 31. Ra8+ Kh7 *"));
-
-    [Fact]
-    public void AGameWithoutMovesHasNoCount()
-    {
-        Assert.Null(GameLibraryDialog.MoveCount("[White \"?\"]\n\n*"));
-        Assert.Null(GameLibraryDialog.MoveCount(""));
     }
 
     [Fact]

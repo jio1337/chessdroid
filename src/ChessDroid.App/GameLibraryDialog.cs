@@ -372,33 +372,15 @@ namespace ChessDroid
             }
         }
 
-        // Each game's length, read from its PGN once (not on every search keystroke).
+        // Each game's length (PgnText.MainLineMoveCount: counted without replaying the moves,
+        // so opening the dialog stays instant for a large library), once per dialog.
         private readonly Dictionary<string, int?> _moveCounts = new();
 
         private int? MovesOf(SavedGame game)
         {
             if (!_moveCounts.TryGetValue(game.Id, out var moves))
-                _moveCounts[game.Id] = moves = MoveCount(game.Pgn);
+                _moveCounts[game.Id] = moves = PgnText.MainLineMoveCount(game.Pgn);
             return moves;
-        }
-
-        /// <summary>
-        /// A game's length in moves, numbered as the move list numbers them (a game ending
-        /// 36.Qxf6+ has 36); a game set up from a position counts the moves played from there.
-        /// Null when the PGN has no moves or can't be read.
-        /// </summary>
-        internal static int? MoveCount(string pgn)
-        {
-            try
-            {
-                var mainLine = PgnReader.Read(pgn).Tree.GetMainLine();
-                if (mainLine.Count == 0) return null;
-                return mainLine[^1].MoveNumber - mainLine[0].MoveNumber + 1;
-            }
-            catch (Exception)
-            {
-                return null;
-            }
         }
 
         private static string Truncate(string s, int max) =>

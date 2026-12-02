@@ -32,6 +32,36 @@ namespace ChessDroid.Services
             return headers;
         }
 
+        /// <summary>
+        /// The game's length in moves, numbered as a move list numbers them (a game ending
+        /// 36.Qxf6+ has 36; one set up from a position counts the moves played from there).
+        /// Counts the main line's moves without replaying them (fast enough for a whole
+        /// library); null when there are none.
+        /// </summary>
+        public static int? MainLineMoveCount(string pgn)
+        {
+            var headers = ParseHeaders(pgn);
+            bool blackStarts = headers.TryGetValue("FEN", out var fen)
+                               && fen.Split(' ', StringSplitOptions.RemoveEmptyEntries) is { Length: > 1 } fields
+                               && fields[1] == "b";
+
+            // The move text: what follows the header lines.
+            var lines = pgn.Split('\n');
+            int start = 0;
+            while (start < lines.Length && (lines[start].Trim() is var l && (l.Length == 0 || (l.StartsWith('[') && l.EndsWith(']')))))
+                start++;
+
+            int plies = 0, depth = 0;
+            foreach (var (type, _) in TokenizeMoveText(string.Join('\n', lines, start, lines.Length - start)))
+            {
+                if (type == '(') depth++;
+                else if (type == ')') depth = Math.Max(0, depth - 1);
+                else if (type == 'M' && depth == 0) plies++;
+            }
+            if (plies == 0) return null;
+            return blackStarts ? plies / 2 + 1 : (plies + 1) / 2;
+        }
+
         // Returns tokens: 'M'=move, 'N'=NAG ($3 etc), 'C'=comment text, '(' and ')' = variation bounds
         public static List<(char type, string value)> TokenizeMoveText(string moveText)
         {
