@@ -11,6 +11,7 @@ public class AnalysisFormTests
     // Blackburne Shilling: 5.Nxf7?? loses to 5...Qxg2, and the game ends 7...Nf3#.
     private const string ShillingGame = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1";
     // Out of every book: White to move, a quiet middlegame.
+    private const string MateInOne = "7k/6pp/8/8/8/8/8/R5K1 w - - 0 1";   // Ra8#
     private const string Middlegame = "r1bq1rk1/pp3ppp/2n1pn2/3p4/1bPP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8";
 
     [EngineFact]
@@ -43,6 +44,16 @@ public class AnalysisFormTests
         Assert.Equal("Checkmate — White wins", d.Status);
         Assert.Equal("M1", d.EvalBar);
         Assert.Empty(d.EngineArrows);
+        Assert.Empty(d.BookArrows);                          // not the start position's
+
+        await d.AnalyseAfter(() => d.LoadFen(MateInOne));
+        Assert.Single(d.EngineArrows);
+        await d.AnalyseAfter(() => d.UserMove("a1a8"));
+        await d.AnalyseAfter(() => Assert.True(d.Key(Keys.Left)));
+        Assert.Single(d.EngineArrows);                       // Ra8
+        await d.AnalyseAfter(() => Assert.True(d.Key(Keys.Right)));
+        Assert.Equal("Checkmate — White wins", d.Status);
+        Assert.Empty(d.EngineArrows);                        // not Ra8's arrow from the position before
 
         await d.AnalyseAfter(() => d.LoadFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"));    // stalemate
         Assert.Equal("Stalemate — Draw", d.Status);

@@ -222,6 +222,12 @@ namespace ChessDroid
         /// without paying for another engine search.</summary>
         private void ShowTerminalPosition(string fen)
         {
+            // No moves, so no arrows: the ones on the board were the previous position's.
+            boardControl.ClearEngineArrows();
+            boardControl.ClearBookArrows();
+            boardControl.ClearThreatArrows();
+            _bookArrowsActive = false;
+
             var board = ChessBoard.FromFEN(fen);
             bool sideToMoveIsWhite = IsWhiteToMove(fen);
             bool inCheck = ChessUtilities.IsKingInCheck(board, sideToMoveIsWhite);
