@@ -112,6 +112,69 @@ internal sealed class FormDriver
         }
     }
 
+    /// <summary>
+    /// Opens Training's Puzzles with <paramref name="puzzlesFolder"/> as the puzzle database,
+    /// picks a sub-mode ("training", "rush", "gauntlet", "daily") with its button, and
+    /// presses Start; returns once the player is to move.
+    /// </summary>
+    public async Task StartPuzzlesAsync(string puzzlesFolder, string subMode, Action? beforeStart = null)
+    {
+        Click("Training");
+        typeof(AnalysisBoardForm).GetField("_puzzlesFolder", Flags)!.SetValue(_form, puzzlesFolder);
+        PanelControl<Button>("_btnPuzzleMode").PerformClick();
+        PanelControl<Button>(subMode switch
+        {
+            "rush" => "_btnPuzzleSubRush", "gauntlet" => "_btnPuzzleSubGauntlet",
+            "daily" => "_btnPuzzleSubDaily", _ => "_btnPuzzleSubTraining",
+        }).PerformClick();
+        beforeStart?.Invoke();
+        PanelControl<Button>("_btnTrainingStart").PerformClick();
+        await WaitForPuzzleTurnAsync();
+    }
+
+    /// <summary>Waits until a puzzle is on the board and the player is to move.</summary>
+    public Task WaitForPuzzleTurnAsync()
+        => WaitUntil(() => CurrentPuzzle != null && !Get<bool>("_puzzleLocked"), "the player's turn in the puzzle", 10);
+
+    public ChessDroid.Services.LichessPuzzle? CurrentPuzzle => Get<ChessDroid.Services.LichessPuzzle?>("_currentPuzzle");
+    private int PuzzleMoveIndex => Get<int>("_puzzleMoveIndex");
+
+    /// <summary>Plays the puzzle's next expected move (the player's), as a user would.</summary>
+    public void PlayPuzzleMove() => UserMove(CurrentPuzzle!.Moves[PuzzleMoveIndex]);
+
+    /// <summary>Plays a legal move that isn't the puzzle's answer.</summary>
+    public void PlayWrongPuzzleMove()
+    {
+        string expected = CurrentPuzzle!.Moves[PuzzleMoveIndex];
+        UserMove(LegalMoves.First(m => m != expected));
+    }
+
+    /// <summary>Plays the whole solution, waiting for each reply; returns when the last move is in.</summary>
+    public async Task SolvePuzzleAsync()
+    {
+        var puzzle = CurrentPuzzle!;
+        while (true)
+        {
+            PlayPuzzleMove();
+            if (PuzzleMoveIndex >= puzzle.Moves.Length) return;
+            await WaitUntil(() => !Get<bool>("_puzzleLocked") || CurrentPuzzle != puzzle, "the opponent's reply", 10);
+        }
+    }
+
+    /// <summary>The Training panel's control <paramref name="field"/> (e.g. "_lblPuzzleStats").</summary>
+    public T PanelControl<T>(string field) where T : Control
+    {
+        var panel = Get<object>("_trainingPanel");
+        return (T)panel.GetType().GetField(field, Flags)!.GetValue(panel)!;
+    }
+
+    public string PanelText(string field) => PanelControl<Control>(field).Text;
+    public bool PanelVisible(string field) => PanelControl<Control>(field).Visible;
+
+    /// <summary>Sets Puzzle Rush's length in seconds (the panel offers whole minutes).</summary>
+    public void SetRushSeconds(int seconds)
+        => typeof(AnalysisBoardForm).GetField("_rushDurationSeconds", Flags)!.SetValue(_form, seconds);
+
     public bool PuzzleAnalyzeVisible
     {
         get
