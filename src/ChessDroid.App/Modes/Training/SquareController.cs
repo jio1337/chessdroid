@@ -97,8 +97,7 @@ namespace ChessDroid.Modes.Training
             if (P._rbTrainingRandom?.Checked == true)
                 Board.IsFlipped = Rng.Next(2) == 1;
 
-            _targetRow = Rng.Next(0, 8);
-            _targetCol = Rng.Next(0, 8);
+            (_targetRow, _targetCol) = PickTarget(Rng, _targetRow, _targetCol);
             string name = $"{(char)('a' + _targetCol)}{8 - _targetRow}";
 
             if (P._lblTrainingRound != null)
@@ -107,6 +106,21 @@ namespace ChessDroid.Modes.Training
                 P._lblTrainingTarget.Text = name;
 
             UpdateStats();
+        }
+
+        /// <summary>
+        /// A random square, never the one just asked for (the same square could come up twice
+        /// in a row, which looked like the answer hadn't registered).
+        /// </summary>
+        internal static (int row, int col) PickTarget(Random rng, int previousRow, int previousCol)
+        {
+            int row, col;
+            do
+            {
+                row = rng.Next(0, 8);
+                col = rng.Next(0, 8);
+            } while (row == previousRow && col == previousCol);
+            return (row, col);
         }
 
         /// <summary>The player clicked a board square (the board's SquareClicked).</summary>

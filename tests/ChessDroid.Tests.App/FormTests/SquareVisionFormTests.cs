@@ -231,6 +231,42 @@ public sealed class SquareVisionFormTests
         Assert.True(d.BoardCoordinatesHidden);
     });
 
+    [Fact]
+    public void StopDuringARoundGoesBackToTheTrainingMenuAndFromThereCloses() => FormTestHost.Run(async d =>
+    {
+        // Stop (the Training button) used to close Training from inside a round; it now goes
+        // back to Training's menu, and from the menu closes Training.
+        string fenBefore = d.Fen;
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PressTrainingStart();
+        Assert.True(d.BoardTrainingMode);
+        d.Click("Training");
+        Assert.True(d.TrainingOpen);
+        Assert.True(d.PanelVisible("_pnlTrainingStart"));
+        Assert.False(d.BoardTrainingMode);
+        Assert.Equal(fenBefore, d.Fen);
+        Assert.True(d.PanelControl<Button>("_btnVisionMode").Enabled);   // the mode buttons are free again
+
+        // A Board Vision run stopped right after an answer: its next question (due a moment
+        // later) must not start the run's clock again behind the menu.
+        d.PanelControl<Button>("_btnVisionMode").PerformClick();
+        d.PanelControl<Button>("_btnVisionSubSurvival").PerformClick();
+        d.PressTrainingStart();
+        d.AnswerVision(right: false);
+        d.Click("Training");
+        Assert.True(d.PanelVisible("_pnlTrainingStart"));
+        string timerAfterStop = d.PanelText("_lblVisionTimer");
+        await Task.Delay(2500);                              // past the next question and a clock tick
+        Assert.True(d.PanelVisible("_pnlTrainingStart"));
+        Assert.False(d.PanelVisible("_pnlTrainingResult"));
+        Assert.Equal(timerAfterStop, d.PanelText("_lblVisionTimer"));
+        Assert.False(d.BoardMonochrome);
+
+        d.Click("Training");                                 // from the menu: Training closes
+        Assert.False(d.TrainingOpen);
+        Assert.Equal(fenBefore, d.Fen);
+    });
+
     private static Color ThemeColour(string theme) => ChessDroid.Services.ThemeService.GetColorScheme(theme).TextColor;
 
     private static void PressResultButton(FormDriver d, string text)

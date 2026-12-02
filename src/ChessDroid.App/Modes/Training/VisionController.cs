@@ -36,6 +36,9 @@ namespace ChessDroid.Modes.Training
         private int     _lives;
         private int     _globalDurationSeconds = 180;
         private int     _globalSecondsRemaining;
+        // A run is on: the next question and the end of a Survival run come a moment after an
+        // answer, and must not come once the run was stopped (back to the menu, or Training closed).
+        private bool    _running;
 
         public VisionController(ITrainingHost host)
         {
@@ -50,6 +53,7 @@ namespace ChessDroid.Modes.Training
         /// <summary>Training closes: the run's clocks stop.</summary>
         public void Halt()
         {
+            _running = false;
             _questionTimer.Stop();
             _globalTimer.Stop();
         }
@@ -70,6 +74,7 @@ namespace ChessDroid.Modes.Training
             _bestStreak = 0;
             _lives      = 3;
             _startTime  = DateTime.Now;
+            _running    = true;
 
             _host.BeginRound();
 
@@ -106,7 +111,7 @@ namespace ChessDroid.Modes.Training
         public void LoadNext()
         {
             if (P._btnVisionNext != null) P._btnVisionNext.Visible = false;
-            _currentSquare = AllSquares[Rng.Next(AllSquares.Length)];
+            _currentSquare = PickSquare(Rng, _currentSquare);
             if (P._lblVisionQuestion != null)
                 P._lblVisionQuestion.Text = $"Is  {_currentSquare}  light or dark?";
             if (P._lblVisionScore != null)
@@ -120,6 +125,18 @@ namespace ChessDroid.Modes.Training
                 UpdateTimerLabel();
                 _questionTimer.Start();
             }
+        }
+
+        /// <summary>
+        /// A random square, never the one just asked about (the same square could come up twice
+        /// in a row, which looked like the answer hadn't registered).
+        /// </summary>
+        internal static string PickSquare(Random rng, string? previous)
+        {
+            string square;
+            do square = AllSquares[rng.Next(AllSquares.Length)];
+            while (square == previous);
+            return square;
         }
 
         /// <summary>The Light or Dark button.</summary>
@@ -157,7 +174,7 @@ namespace ChessDroid.Modes.Training
 
             if (SubMode == "survival" && _lives <= 0)
             {
-                _host.After(900, SurvivalEnd);
+                _host.After(900, () => { if (_running) SurvivalEnd(); });
                 return;
             }
 
@@ -165,7 +182,7 @@ namespace ChessDroid.Modes.Training
             if (manualNext)
                 { if (P._btnVisionNext != null) P._btnVisionNext.Visible = true; }
             else
-                _host.After(correct ? 350 : 700, LoadNext);
+                _host.After(correct ? 350 : 700, () => { if (_running) LoadNext(); });
         }
 
         public void SetSubMode(string subMode) // "training" | "timed" | "survival"
@@ -341,6 +358,7 @@ namespace ChessDroid.Modes.Training
 
         private void End(string scoreText, string pbText)
         {
+            _running = false;
             P._pnlVisionGame!.Visible     = false;
             P._pnlTrainingResult!.Visible = true;
             if (P._lblTrainingFinalScore != null) P._lblTrainingFinalScore.Text = scoreText;

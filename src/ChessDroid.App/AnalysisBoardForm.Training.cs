@@ -73,6 +73,11 @@ namespace ChessDroid
             {
                 if (_puzzles.HasTrainingResults)
                     _puzzles.ShowTrainingResults();
+                // During a round, or on its results: back to Training's menu (it used to close
+                // Training). From the menu, Training closes. The drills' bot and engine games
+                // keep their own way out (StopTraining).
+                else if (!_trainingPanel._pnlTrainingStart!.Visible && !DrillWatchActive && !DrillBotActive)
+                    TrainingShowStartPanel();
                 else
                     StopTraining();
             }
@@ -249,6 +254,7 @@ namespace ChessDroid
         internal void TrainingShowStartPanel()
         {
             _square.Halt();
+            _vision.Halt();
             _openingAutoplayTimer?.Stop();
             _puzzles.Halt(hideFinishedButtons: false);
             _openingRecreatePhase  = false;
