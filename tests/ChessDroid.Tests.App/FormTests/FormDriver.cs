@@ -129,6 +129,9 @@ internal sealed class FormDriver
         }).PerformClick();
         beforeStart?.Invoke();
         PanelControl<Button>("_btnTrainingStart").PerformClick();
+        // A finished session leaves its last puzzle behind: wait for this session's first one.
+        await WaitUntil(() => PanelText("_lblPuzzleRating").StartsWith("Puzzle #1 ", StringComparison.Ordinal)
+                              && PanelControl<Control>("_pnlPuzzleGame").Visible, "the session's first puzzle", 10);
         await WaitForPuzzleTurnAsync();
     }
 
@@ -153,7 +156,7 @@ internal sealed class FormDriver
     public async Task SolvePuzzleAsync()
     {
         var puzzle = CurrentPuzzle!;
-        while (true)
+        while (CurrentPuzzle == puzzle && PuzzleMoveIndex < puzzle.Moves.Length)
         {
             PlayPuzzleMove();
             if (PuzzleMoveIndex >= puzzle.Moves.Length) return;
