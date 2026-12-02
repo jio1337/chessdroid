@@ -236,6 +236,35 @@ internal sealed class FormDriver
     /// <summary>Sets Board Vision's Timed-mode length in seconds (the panel offers 1, 3 or 5 minutes).</summary>
     public void SetVisionTimedSeconds(int seconds) => WriteTraining("_visionGlobalDurationSeconds", seconds);
 
+    // ── Opening training ────────────────────────────────────────────────
+    /// <summary>
+    /// Opens Training on Opening with <paramref name="watches"/> autoplays before recreating,
+    /// on <paramref name="opening"/> as if chosen with "Choose…" ("Selected"), or with null a
+    /// random one from the catalog.
+    /// </summary>
+    public void OpenOpeningTraining(ChessDroid.Services.OpeningEntry? opening, int watches)
+    {
+        Click("Training");
+        PanelControl<Button>("_btnOpMode").PerformClick();
+        PanelControl<RadioButton>(watches switch
+        {
+            1 => "_rbWatches1", 2 => "_rbWatches2", 3 => "_rbWatches3", _ => "_rbWatchesNone",
+        }).Checked = true;
+        if (opening == null) { PanelControl<RadioButton>("_rbOpRandom").Checked = true; return; }
+        WriteTraining("_selectedTrainingOpening", opening);
+        PanelControl<RadioButton>("_rbOpSelected").Checked = true;
+    }
+
+    /// <summary>The opening being trained (the one picked, or the random one of the run).</summary>
+    public ChessDroid.Services.OpeningEntry? TrainingOpening
+        => ReadTraining<ChessDroid.Services.OpeningEntry?>("_selectedTrainingOpening");
+
+    public void ClickOpeningHint() => PanelControl<Button>("_btnOpHint").PerformClick();
+
+    /// <summary>Waits until a wrong recreate move's red flash is over (moves count again).</summary>
+    public Task WaitForOpeningUnlockAsync()
+        => WaitUntil(() => !ReadTraining<bool>("_openingRecreateLocked"), "the wrong move's flash to end", 5);
+
     public bool BoardMonochrome => Board.MonochromeMode;
     public bool BoardCoordinatesHidden => Board.HideCoordinates;
     public bool BoardTrainingMode => Board.TrainingMode;
@@ -248,12 +277,15 @@ internal sealed class FormDriver
         ["_trainingTargetCol"] = ("_square", "_targetCol"),
         ["_visionCurrentSquare"] = ("_vision", "_currentSquare"),
         ["_visionGlobalDurationSeconds"] = ("_vision", "_globalDurationSeconds"),
+        // Opening training, still in the form ("" = the form itself).
+        ["_selectedTrainingOpening"] = ("", "_selectedTrainingOpening"),
+        ["_openingRecreateLocked"] = ("", "_openingRecreateLocked"),
     };
 
     private (object owner, FieldInfo field) TrainingField(string name)
     {
         var (controllerName, fieldName) = TrainingFields[name];
-        var controller = Get<object>(controllerName);
+        var controller = controllerName == "" ? _form : Get<object>(controllerName);
         return (controller, controller.GetType().GetField(fieldName, Flags)!);
     }
 
