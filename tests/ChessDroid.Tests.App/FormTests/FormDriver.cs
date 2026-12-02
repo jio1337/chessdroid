@@ -193,6 +193,59 @@ internal sealed class FormDriver
     public void SetRushSeconds(int seconds)
         => typeof(ChessDroid.Modes.Training.PuzzleController).GetField("_rushDurationSeconds", Flags)!.SetValue(Puzzles, seconds);
 
+    // ── Square training and Board Vision ────────────────────────────────
+    /// <summary>Opens Training on <paramref name="mode"/> (Square or Vision), its settings screen.</summary>
+    public void OpenTrainingMode(TrainingSubMode mode)
+    {
+        Click("Training");
+        PanelControl<Button>(mode == TrainingSubMode.Vision ? "_btnVisionMode" : "_btnSqMode").PerformClick();
+    }
+
+    public void PressTrainingStart() => PanelControl<Button>("_btnTrainingStart").PerformClick();
+
+    /// <summary>The square Square training asks for (row 0 = rank 8, col 0 = a-file).</summary>
+    public (int row, int col) SquareTarget
+        => (ReadTraining<int>("_trainingTargetRow"), ReadTraining<int>("_trainingTargetCol"));
+
+    /// <summary>Clicks a board square as a user does in Square training (the board's SquareClicked).</summary>
+    public void ClickSquare(int row, int col)
+    {
+        var handler = (Action<int, int>?)typeof(ChessBoardControl).GetField("SquareClicked", Flags)!.GetValue(Board);
+        handler?.Invoke(row, col);
+        Application.DoEvents();
+    }
+
+    /// <summary>Answers the current Square question right, or (with <paramref name="right"/> false) wrong.</summary>
+    public void AnswerSquare(bool right)
+    {
+        var (row, col) = SquareTarget;
+        if (right) ClickSquare(row, col); else ClickSquare(row, (col + 1) % 8);
+    }
+
+    /// <summary>The square Board Vision asks about ("e4").</summary>
+    public string VisionSquare => ReadTraining<string>("_visionCurrentSquare");
+
+    /// <summary>Answers the current Board Vision question right or wrong with its Light/Dark buttons.</summary>
+    public void AnswerVision(bool right)
+    {
+        string sq = VisionSquare;
+        bool light = ((sq[0] - 'a') + (sq[1] - '0')) % 2 == 0;
+        PanelControl<Button>(light == right ? "_btnVisionLight" : "_btnVisionDark").PerformClick();
+    }
+
+    /// <summary>Sets Board Vision's Timed-mode length in seconds (the panel offers 1, 3 or 5 minutes).</summary>
+    public void SetVisionTimedSeconds(int seconds) => WriteTraining("_visionGlobalDurationSeconds", seconds);
+
+    public bool BoardMonochrome => Board.MonochromeMode;
+    public bool BoardCoordinatesHidden => Board.HideCoordinates;
+    public bool BoardTrainingMode => Board.TrainingMode;
+    public bool MaterialStripsVisible => Get<Control>("_materialTop").Visible;
+
+    // Square/Vision state: the form's fields, or (after the extraction) their controller's.
+    private T ReadTraining<T>(string name) => Read<T>(name);
+    private void WriteTraining(string name, object value)
+        => typeof(AnalysisBoardForm).GetField(name, Flags)!.SetValue(_form, value);
+
     public bool PuzzleAnalyzeVisible
     {
         get

@@ -1,0 +1,151 @@
+namespace ChessDroid.Tests.App.FormTests;
+
+/// <summary>
+/// Training's Square training (find the named square) and Board Vision (is it light or dark)
+/// in the real main window. Written against the code before they moved out of the form, and
+/// passing on both. No engine: runs on CI.
+/// </summary>
+[Collection("Form")]
+public sealed class SquareVisionFormTests
+{
+    [Fact]
+    public void SquareTrainingScoresARoundAndKeepsThePersonalBest() => FormTestHost.Run(async d =>
+    {
+        string fenBefore = d.Fen;
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PanelControl<NumericUpDown>("_numQuestions").Value = 5;
+        d.PressTrainingStart();
+
+        Assert.True(d.BoardTrainingMode);
+        Assert.False(d.BoardFlipped);                        // White's view (the default)
+        Assert.Equal("8/8/8/8/8/8/8/8", d.Fen.Split(' ')[0]); // an empty board
+        Assert.False(d.Enabled("New Game"));
+        Assert.Equal("Question  1  /  5", d.PanelText("_lblTrainingRound"));
+        var (row, col) = d.SquareTarget;
+        Assert.Equal($"{(char)('a' + col)}{8 - row}", d.PanelText("_lblTrainingTarget"));
+
+        d.AnswerSquare(right: true);
+        Assert.Equal("1 ✓     0 ✗", d.PanelText("_lblTrainingScore"));
+        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingRound") == "Question  2  /  5", "question 2");
+        d.AnswerSquare(right: false);
+        Assert.Equal("1 ✓     1 ✗", d.PanelText("_lblTrainingScore"));
+        d.AnswerSquare(right: true);                         // ignored while the answer is shown
+        Assert.Equal("1 ✓     1 ✗", d.PanelText("_lblTrainingScore"));
+        for (int q = 3; q <= 5; q++)
+        {
+            await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingRound") == $"Question  {q}  /  5", "question " + q);
+            d.AnswerSquare(right: true);
+        }
+
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the results");
+        Assert.Matches(@"^4 / 5 correct  ·  \d+[.,]\ds$", d.PanelText("_lblTrainingFinalScore"));
+        Assert.Matches(@"^New personal best!  PB \(Easy-White\): 4/5 in \d+[.,]\ds$", d.PanelText("_lblTrainingPB"));
+        Assert.Equal(4, d.Config.TrainingPersonalBests["Easy-White"].BestCorrect);
+        Assert.False(d.BoardTrainingMode);
+        Assert.Equal(fenBefore, d.Fen);                      // the board is back
+
+        PressResultButton(d, "Try Again");
+        Assert.True(d.PanelVisible("_pnlTrainingStart"));
+    });
+
+    [Fact]
+    public void SquareTrainingChallengeAsBlackHidesTheCoordinatesAndEndsOnTime() => FormTestHost.Run(async d =>
+    {
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PanelControl<RadioButton>("_rbTrainingBlack").Checked = true;
+        d.PanelControl<RadioButton>("_rbTrainingEasy").Checked = false;   // Challenge
+        d.PanelControl<NumericUpDown>("_numTimeLimit").Value = 1;
+        d.PressTrainingStart();
+
+        Assert.True(d.BoardFlipped);                         // Black's view
+        Assert.True(d.BoardCoordinatesHidden);               // Challenge: no coordinates
+        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingTimer").EndsWith("s remaining"), "the countdown");
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "time to run out");
+        Assert.Matches(@"^0 / 10 correct  ·  1[.,]\ds$", d.PanelText("_lblTrainingFinalScore"));
+        Assert.Matches(@"^PB \(Challenge-Black\)|^New personal best!  PB \(Challenge-Black\)", d.PanelText("_lblTrainingPB"));
+    });
+
+    [Fact]
+    public void VisionTrainingCountsAnswersAndCanWaitForNext() => FormTestHost.Run(async d =>
+    {
+        d.OpenTrainingMode(TrainingSubMode.Vision);
+        d.PanelControl<CheckBox>("_chkVisionAutoNext").Checked = false;
+        d.PressTrainingStart();
+
+        Assert.True(d.BoardMonochrome);
+        Assert.True(d.BoardCoordinatesHidden);
+        Assert.False(d.MaterialStripsVisible);
+        Assert.Equal($"Is  {d.VisionSquare}  light or dark?", d.PanelText("_lblVisionQuestion"));
+        Assert.False(d.PanelVisible("_lblVisionTimer"));     // no clock in Training
+
+        string sq = d.VisionSquare;
+        d.AnswerVision(right: true);
+        Assert.StartsWith($"{sq} — ", d.PanelText("_lblVisionQuestion"));
+        Assert.EndsWith(" ✓", d.PanelText("_lblVisionQuestion"));
+        Assert.Equal("✓ 1   ✗ 0   Streak: 1", d.PanelText("_lblVisionScore"));
+        Assert.False(d.PanelControl<Button>("_btnVisionLight").Enabled);
+        Assert.True(d.PanelVisible("_btnVisionNext"));       // auto-next is off
+
+        d.PanelControl<Button>("_btnVisionNext").PerformClick();
+        Assert.True(d.PanelControl<Button>("_btnVisionLight").Enabled);
+        d.AnswerVision(right: false);
+        Assert.EndsWith("  ✗", d.PanelText("_lblVisionQuestion"));
+        Assert.Equal("✓ 1   ✗ 1   Streak: 0", d.PanelText("_lblVisionScore"));
+
+        d.PanelControl<CheckBox>("_chkVisionAutoNext").Checked = true;
+        d.PanelControl<Button>("_btnVisionNext").PerformClick();
+        d.AnswerVision(right: true);
+        await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").StartsWith("Is ", StringComparison.Ordinal), "the next question");
+
+        d.Click("Training");                                 // Stop: the board is itself again
+        Assert.False(d.BoardMonochrome);
+        Assert.False(d.BoardCoordinatesHidden);
+        Assert.True(d.MaterialStripsVisible);
+        await Task.CompletedTask;
+    });
+
+    [Fact]
+    public void VisionSurvivalEndsWhenTheLivesRunOut() => FormTestHost.Run(async d =>
+    {
+        d.OpenTrainingMode(TrainingSubMode.Vision);
+        d.PanelControl<Button>("_btnVisionSubSurvival").PerformClick();
+        d.PressTrainingStart();
+        Assert.Equal("♥ ♥ ♥", d.PanelText("_lblVisionLives"));
+        Assert.True(d.PanelVisible("_lblVisionTimer"));
+
+        d.AnswerVision(right: true);
+        for (int lives = 2; lives >= 0; lives--)
+        {
+            await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").StartsWith("Is ", StringComparison.Ordinal), "the next question");
+            d.AnswerVision(right: false);
+            Assert.Equal(lives switch { 2 => "♥ ♥", 1 => "♥", _ => "✗" }, d.PanelText("_lblVisionLives"));
+        }
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the end of the run");
+        Assert.Equal("✓ 1 correct   Best streak: 1", d.PanelText("_lblTrainingFinalScore"));
+        Assert.Equal(1, d.Config.TrainingPersonalBests["Vision-Survival"].BestCorrect);
+        Assert.Equal(1, d.Config.VisionBestStreak);
+    });
+
+    [Fact]
+    public void VisionTimedEndsWhenTheClockRunsOutAndATimeoutCountsAsWrong() => FormTestHost.Run(async d =>
+    {
+        d.OpenTrainingMode(TrainingSubMode.Vision);
+        d.PanelControl<Button>("_btnVisionSubTimed").PerformClick();
+        d.PanelControl<Button>("_visionTimeBtn3").PerformClick();          // 3 s per question
+        d.SetVisionTimedSeconds(5);
+        d.PressTrainingStart();
+        Assert.Equal("⏱ 0:05", d.PanelText("_lblVisionGlobalTimer"));
+        Assert.Equal("⏱ 3", d.PanelText("_lblVisionTimer"));
+
+        await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").EndsWith("⏱"), "the question to time out");
+        Assert.Equal("✓ 0   ✗ 1   Streak: 0", d.PanelText("_lblVisionScore"));
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the end of the run");
+        Assert.Equal("✓ 0 correct   ✗ 1 wrong", d.PanelText("_lblTrainingFinalScore"));
+        Assert.Equal("Best streak: 0", d.PanelText("_lblTrainingPB"));
+    });
+
+    private static void PressResultButton(FormDriver d, string text)
+        => d.PanelControl<Panel>("_pnlTrainingResult").Controls.OfType<Control>()
+            .SelectMany(c => new[] { c }.Concat(c.Controls.OfType<Control>()))
+            .OfType<Button>().Single(b => b.Text == text).PerformClick();
+}
