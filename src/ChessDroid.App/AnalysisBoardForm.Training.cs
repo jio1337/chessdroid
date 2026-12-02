@@ -973,7 +973,6 @@ namespace ChessDroid
             _materialTop.Visible    = false;
             _materialBottom.Visible = false;
         }
-        Color? ITrainingHost.ParentForeColor => Parent?.ForeColor;
         void ITrainingHost.SetStatus(string text) => lblStatus.Text = text;
         void ITrainingHost.SetNavigating(bool on) => isNavigating = on;
         void ITrainingHost.PlayMoveSound(bool isCapture, string san) => PlayMoveSound(isCapture, san);

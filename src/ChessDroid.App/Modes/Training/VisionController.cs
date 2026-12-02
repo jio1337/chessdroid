@@ -1,6 +1,7 @@
 using System.Globalization;
 using ChessDroid.Controls;
 using ChessDroid.Models;
+using ChessDroid.Services;
 using ChessDroid.Views;
 
 namespace ChessDroid.Modes.Training
@@ -249,7 +250,7 @@ namespace ChessDroid.Modes.Training
             P._lblVisionGlobalTimer.Text = $"⏱ {m}:{s:D2}";
             P._lblVisionGlobalTimer.ForeColor = _globalSecondsRemaining <= 10
                 ? Color.FromArgb(220, 80, 80)
-                : (_host.ParentForeColor ?? Color.White);
+                : TextColor();
         }
 
         private void TimedEnd()
@@ -298,8 +299,11 @@ namespace ChessDroid.Modes.Training
             P._lblVisionTimer.Text = _secondsRemaining > 0 ? $"⏱ {_secondsRemaining}" : "";
             P._lblVisionTimer.ForeColor = _secondsRemaining <= 2
                 ? Color.FromArgb(220, 80, 80)
-                : (_host.ParentForeColor ?? Color.White);
+                : TextColor();
         }
+
+        // The theme's text colour (the clocks were drawn in plain white, unreadable on a light theme).
+        private Color TextColor() => ThemeService.GetColorScheme(_host.Config?.Theme ?? "Dark").TextColor;
 
         private void UpdateLivesLabel()
         {

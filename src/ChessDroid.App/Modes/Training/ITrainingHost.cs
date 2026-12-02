@@ -40,7 +40,5 @@ namespace ChessDroid.Modes.Training
         void AnalyzeBoard();
         /// <summary>Hides the material strips above and below the board.</summary>
         void HideMaterialStrips();
-        /// <summary>The colour Board Vision's timers fall back to (the window's parent's text colour, if any).</summary>
-        Color? ParentForeColor { get; }
     }
 }

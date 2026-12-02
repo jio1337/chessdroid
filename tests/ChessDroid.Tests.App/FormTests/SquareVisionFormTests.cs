@@ -144,6 +144,30 @@ public sealed class SquareVisionFormTests
         Assert.Equal("Best streak: 0", d.PanelText("_lblTrainingPB"));
     });
 
+    [Fact]
+    public void TheTimersAreDrawnInTheThemesTextColour() => FormTestHost.Run(async d =>
+    {
+        // Square training's clock was drawn in the system's control-text black (unreadable on a
+        // dark theme) and Board Vision's in plain white (unreadable on a light one).
+        d.SetTheme("Dark");
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PressTrainingStart();
+        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingTimer").EndsWith("s"), "the clock");
+        Assert.Equal(ThemeColour("Dark"), d.PanelControl<Label>("_lblTrainingTimer").ForeColor);
+        d.Click("Training");
+
+        d.SetTheme("Light");
+        d.OpenTrainingMode(TrainingSubMode.Vision);
+        d.PanelControl<Button>("_btnVisionSubTimed").PerformClick();
+        d.PanelControl<Button>("_visionTimeBtn10").PerformClick();
+        d.PressTrainingStart();
+        Assert.Equal("⏱ 10", d.PanelText("_lblVisionTimer"));
+        Assert.Equal(ThemeColour("Light"), d.PanelControl<Label>("_lblVisionTimer").ForeColor);
+        Assert.Equal(ThemeColour("Light"), d.PanelControl<Label>("_lblVisionGlobalTimer").ForeColor);
+    });
+
+    private static Color ThemeColour(string theme) => ChessDroid.Services.ThemeService.GetColorScheme(theme).TextColor;
+
     private static void PressResultButton(FormDriver d, string text)
         => d.PanelControl<Panel>("_pnlTrainingResult").Controls.OfType<Control>()
             .SelectMany(c => new[] { c }.Concat(c.Controls.OfType<Control>()))

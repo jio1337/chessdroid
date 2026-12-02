@@ -1,6 +1,7 @@
 using System.Globalization;
 using ChessDroid.Controls;
 using ChessDroid.Models;
+using ChessDroid.Services;
 using ChessDroid.Views;
 
 namespace ChessDroid.Modes.Training
@@ -188,15 +189,18 @@ namespace ChessDroid.Modes.Training
                     double remaining = _timeLimitSec - elapsed;
                     if (remaining < 0) remaining = 0;
                     P._lblTrainingTimer.Text = $"{remaining:F1}s remaining";
-                    P._lblTrainingTimer.ForeColor = remaining <= 10 ? Color.OrangeRed : SystemColors.ControlText;
+                    P._lblTrainingTimer.ForeColor = remaining <= 10 ? Color.OrangeRed : TextColor();
                 }
                 else
                 {
                     P._lblTrainingTimer.Text = $"{elapsed:F1}s";
-                    P._lblTrainingTimer.ForeColor = SystemColors.ControlText;
+                    P._lblTrainingTimer.ForeColor = TextColor();
                 }
             }
         }
+
+        // The theme's text colour (the clock was drawn in the system's black, unreadable on a dark theme).
+        private Color TextColor() => ThemeService.GetColorScheme(_host.Config?.Theme ?? "Dark").TextColor;
 
         private bool TimeExpired()
         {
