@@ -19,6 +19,54 @@ public class EngineMatchFormTests
         return d;
     }
 
+    // ── Random book openings ─────────────────────────────────────────────
+    // "Random" used to play the Polyglot book's top two moves (always 1.e4 c5). It now picks
+    // a named opening from the same catalog as "Choose" and plays its whole line.
+
+    private static readonly Lazy<List<OpeningEntry>> Catalog =
+        new(() => OpeningCatalog.Browse(Path.Combine(AppContext.BaseDirectory, "Books")));
+
+    /// <summary>The "Opening: ECO  Name (random)" line(s) in the match log.</summary>
+    private static List<string> OpeningLines(FormDriver d)
+        => d.AnalysisText.Split('\n').Where(l => l.StartsWith("Opening: ", StringComparison.Ordinal)).ToList();
+
+    private static List<string> SanMoves(string moves)
+        => moves.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !char.IsDigit(t[0])).ToList();
+
+    [EngineFact]
+    public void ARandomOpeningIsPlayedInFullAndVariesFromMatchToMatch() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 8, useBook: true);
+        var names = new HashSet<string>();
+        for (int i = 0; i < 6; i++)
+        {
+            d.StartMatch();
+            await FormDriver.WaitUntil(() => d.MatchOn, "the match to start", 30);
+            string line = Assert.Single(OpeningLines(d));
+            Assert.EndsWith(" (random)", line, StringComparison.Ordinal);
+            names.Add(line);
+
+            // The whole line is in the move list from move 1, as with a chosen opening.
+            var opening = Catalog.Value.First(o => line == $"Opening: {o.Eco}  {o.Name} (random)");
+            var expected = SanMoves(opening.Moves);
+            Assert.Equal(expected, d.MainLine().Take(expected.Count));
+            d.StopMatch();
+            await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+        }
+        Assert.True(names.Count >= 4, "only " + string.Join(" | ", names));
+    });
+
+    [EngineFact]
+    public void InASeriesBothEnginesPlayTheRandomOpeningWithEachColour() => FormTestHost.Run(async d =>
+    {
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 3, games: 2, useBook: true);
+        d.StartMatch();
+        await d.WaitForMatchEndAsync();
+        var lines = OpeningLines(d);
+        Assert.Equal(2, lines.Count);                          // game 1's header, game 2's header
+        Assert.Equal(lines[0], lines[1]);
+    });
+
     [EngineFact]
     public void ASeriesSwapsColoursEachGameAndKeepsTheScore() => FormTestHost.Run(async d =>
     {

@@ -19,7 +19,8 @@ namespace ChessDroid.Modes
         /// <summary>The match log (the analysis console).</summary>
         RichTextBox Log { get; }
         ChessEngineService? AnnotatorEngine { get; }
-        PolyglotBookService? OpeningBook { get; }
+        /// <summary>The named openings (ECO catalog) that book openings are picked from.</summary>
+        IReadOnlyList<OpeningEntry> OpeningCatalog { get; }
         bool Chess960Active { get; }
         string BoardFen { get; }
 
@@ -70,6 +71,9 @@ namespace ChessDroid.Modes
         private readonly IMatchHost _host;
         private readonly System.Windows.Forms.Timer _clockTimer = new() { Interval = 100 };
         private readonly RepetitionTracker _watchRepetitions = new();
+        private readonly Random _random = new();
+        private OpeningEntry? _gameOpening;     // the opening the current game starts with
+        private OpeningEntry? _randomOpening;   // a random one, kept for two games of a series
         private EngineMatchService? _service;
         private MatchSetup? _setup;
         private double? _previousEval;
@@ -158,6 +162,7 @@ namespace ChessDroid.Modes
         {
             var config = _host.Config;
             _setup = setup;
+            _randomOpening = null;
             WhiteName = Path.GetFileNameWithoutExtension(setup.WhiteFile);
             BlackName = Path.GetFileNameWithoutExtension(setup.BlackFile);
 
@@ -243,13 +248,7 @@ namespace ChessDroid.Modes
                 log.AppendText("Starting from custom position\n");
             if (_match960Position >= 0)
                 log.AppendText($"Chess960 position {_match960Position}{(_series960Random ? " (random)" : "")}\n");
-            if (bookReady)
-            {
-                if (setup.BookChoose && setup.Opening != null)
-                    log.AppendText($"Opening: {setup.Opening.Eco}  {setup.Opening.Name}\n");
-                else
-                    log.AppendText($"Book: {startFen}\n");
-            }
+            if (bookReady) log.AppendText(OpeningLine());
             log.AppendText("\n");
             Transcript.Clear();
             Transcript.Append(log.Text);
@@ -271,47 +270,47 @@ namespace ChessDroid.Modes
 
         /// <summary>
         /// Sets up the board and move tree for a game from <paramref name="startFen"/>, with the
-        /// book opening when one is used. Returns the position the engines start from.
+        /// book opening when one is used: its moves go into the move tree from move 1. Returns
+        /// the position the engines start from.
         /// </summary>
         private (string startFen, bool bookReady) PrepareGame(string startFen)
         {
             var setup = _setup!;
             // Only from the standard start (not a custom position), and never in Chess960:
-            // the books hold standard-chess openings.
-            bool bookReady = setup.UseBook && !setup.FromPosition && !_host.Chess960Active &&
-                             (setup.BookChoose ? setup.Opening != null : _host.OpeningBook?.IsLoaded == true);
-            bool chooseMode = bookReady && setup.BookChoose && setup.Opening != null;
-            if (bookReady) startFen = BookStartFen(startFen, chooseMode);
+            // the openings are standard chess.
+            _gameOpening = null;
+            if (setup.UseBook && !setup.FromPosition && !_host.Chess960Active)
+            {
+                if (setup.BookChoose)
+                    _gameOpening = setup.Opening;
+                else
+                {
+                    // Random: a named opening from the catalog, played in full like a chosen
+                    // one (it used to be the Polyglot book's top two moves: always 1.e4 c5).
+                    // Kept for two games so both engines play it with each colour, then a new one.
+                    if (_randomOpening == null || _seriesPlayed % 2 == 0) _randomOpening = PickRandomOpening();
+                    _gameOpening = _randomOpening;
+                }
+            }
+            bool bookReady = _gameOpening != null;
+            if (bookReady) startFen = _host.PlayOpeningIntoTree(_gameOpening!.Moves);
 
             _host.CancelReview();
-            if (!chooseMode) _host.Tree.Clear(startFen);
-            _host.ClearForNewGame(refillMoveList: chooseMode);
+            if (!bookReady) _host.Tree.Clear(startFen);
+            _host.ClearForNewGame(refillMoveList: bookReady);
             return (startFen, bookReady);
         }
 
-        private string BookStartFen(string startFen, bool chooseMode)
+        private OpeningEntry? PickRandomOpening()
         {
-            // Chosen opening: its moves go into the move tree from move 1.
-            if (chooseMode) return _host.PlayOpeningIntoTree(_setup!.Opening!.Moves);
-
-            // Random: two Polyglot plies.
-            const int BookPlies = 2;
-            var board = ChessBoard.FromFEN(startFen);
-            string castling = "KQkq";
-            string ep = "-";
-            bool whiteToMove = true;
-            string fen = startFen;
-            for (int i = 0; i < BookPlies; i++)
-            {
-                var move = _host.OpeningBook!.GetBestBookMove(fen);
-                if (move == null) break;
-                ChessRulesService.ApplyUciMove(board, move.UciMove, ref castling, ref ep);
-                whiteToMove = !whiteToMove;
-                fen = $"{board.ToFEN()} {(whiteToMove ? "w" : "b")} {castling} {ep} 0 1";
-            }
-            _host.LoadBoard(fen);
-            return fen;
+            var openings = _host.OpeningCatalog.Where(o => !string.IsNullOrWhiteSpace(o.Moves)).ToList();
+            return openings.Count > 0 ? openings[_random.Next(openings.Count)] : null;
         }
+
+        /// <summary>"Opening: B90  Sicilian Defense: Najdorf Variation (random)", or "" with no opening.</summary>
+        private string OpeningLine()
+            => _gameOpening == null ? ""
+             : $"Opening: {_gameOpening.Eco}  {_gameOpening.Name}{(_setup!.BookChoose ? "" : " (random)")}\n";
 
         private async Task StartNextSeriesGameAsync()
         {
@@ -363,7 +362,8 @@ namespace ChessDroid.Modes
             (startFen, _) = PrepareGame(startFen);
 
             string position960 = _match960Position >= 0 ? $"Chess960 position {_match960Position}\n" : "";
-            string gameHeader = $"\n— Game {_seriesPlayed + 1}/{_seriesTotal}: {EngineLabel(whiteFile, true)} (W) vs {EngineLabel(blackFile, true)} (B) —\n{position960}\n";
+            string openingLine = setup.BookChoose ? "" : OpeningLine();   // a random one may change
+            string gameHeader = $"\n— Game {_seriesPlayed + 1}/{_seriesTotal}: {EngineLabel(whiteFile, true)} (W) vs {EngineLabel(blackFile, true)} (B) —\n{position960}{openingLine}\n";
             _host.Log.AppendText(gameHeader);
             Transcript.Append(gameHeader);
 

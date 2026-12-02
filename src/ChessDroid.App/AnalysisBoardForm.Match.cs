@@ -262,7 +262,9 @@ namespace ChessDroid
         MoveTree IMatchHost.Tree => moveTree;
         RichTextBox IMatchHost.Log => analysisOutput;
         ChessEngineService? IMatchHost.AnnotatorEngine => engineService;
-        PolyglotBookService? IMatchHost.OpeningBook => openingBookService;
+        IReadOnlyList<OpeningEntry> IMatchHost.OpeningCatalog
+            => _openingCatalog ??= ChessDroid.Services.OpeningCatalog.Browse(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Books"));
+        private List<OpeningEntry>? _openingCatalog;
         bool IMatchHost.Chess960Active => _chess960Active;
         string IMatchHost.BoardFen => boardControl.GetFEN();
         bool IMatchHost.AutoSavePgnChecked => chkAutoSavePgn.Checked;
