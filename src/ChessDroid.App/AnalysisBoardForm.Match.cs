@@ -161,9 +161,8 @@ namespace ChessDroid
         void IMatchHost.ClearForNewGame(bool refillMoveList)
         {
             moveListBox.ClearMoves();
-            _analysisCache.Clear();
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
+            _analysis.Cache.Clear();
+            _analysis.ClearBookArrows();
             if (refillMoveList)
             {
                 isNavigating = true;
@@ -288,7 +287,7 @@ namespace ChessDroid
             // Cancel auto-analysis during match
             if (running)
             {
-                autoAnalysisCts?.Cancel();
+                _analysis.Cancel();
             }
         }
 

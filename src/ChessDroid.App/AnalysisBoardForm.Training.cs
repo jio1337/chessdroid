@@ -201,7 +201,7 @@ namespace ChessDroid
                 PopulateDrillStudies();
             }
 
-            autoAnalysisCts?.Cancel();
+            _analysis.Cancel();
             lblStatus.Text = "";
 
             // Analysis-mode arrows (engine best-move / book moves) belong to Analysis mode's
@@ -209,9 +209,7 @@ namespace ChessDroid
             // before Training opened stayed visible the whole time the panel was open (e.g.
             // browsing Drills chapters), since TriggerAutoAnalysis's own new suppression below
             // only stops FUTURE analysis from drawing MORE arrows, not the ones already drawn.
-            boardControl.ClearEngineArrows();
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
+            _analysis.ClearArrows();
 
             // Training is standard chess (puzzles, openings, drills expect e1g1 castling);
             // in Chess960 mode the board would send king-takes-rook (e1h1) instead.
@@ -415,7 +413,7 @@ namespace ChessDroid
             _trainingPreFlipped = boardControl.IsFlipped;
             _trainingQuestions   = (int)(_trainingPanel._numQuestions?.Value ?? 10);
             _trainingTimeLimitSec = (int)(_trainingPanel._numTimeLimit?.Value ?? 0);
-            autoAnalysisCts?.Cancel();
+            _analysis.Cancel();
 
             bool playAsBlack = _trainingPanel._rbTrainingBlack?.Checked == true ||
                                (_trainingPanel._rbTrainingRandom?.Checked == true && _trainingRng.Next(2) == 1);
@@ -816,7 +814,7 @@ namespace ChessDroid
                              : _trainingPanel._rbWatches1?.Checked == true ? 1 : 0;
             _openingWatchesLeft = _selectedWatches;
 
-            autoAnalysisCts?.Cancel();
+            _analysis.Cancel();
             _trainingGameActive = true;
             SetModeSwitchersEnabled(false);
 
@@ -1199,17 +1197,15 @@ namespace ChessDroid
 
             // Board setup (no StopTraining — we keep the training panel visible)
             CancelClassification();
-            boardControl.ClearEngineArrows();
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
+            _analysis.ClearArrows();
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
             var bot = new BotSession(this, config!, settings, isDrill: true);
             bot.Begin(chapter.Fen);
             moveListBox.ClearMoves();
-            _analysisCache.Clear();
-            _currentClassification = null;
-            _classificationLookup = null;
+            _analysis.Cache.Clear();
+            _analysis.Review = null;
+            _analysis.ReviewLookup = null;
             consoleFormatter?.SetActiveClassification(null);
             analysisOutput.Clear();
             evalBar?.Reset();
@@ -1291,7 +1287,7 @@ namespace ChessDroid
             boardControl.LoadFEN(chapter.Fen);
             moveTree.Clear(chapter.Fen);
             moveListBox.ClearMoves();
-            _analysisCache.Clear();
+            _analysis.Cache.Clear();
             analysisOutput.Clear();
             evalBar?.Reset();
             UpdateMoveList();
@@ -2237,7 +2233,7 @@ namespace ChessDroid
         private void ShowTrainingHint(string uci, Button? hintButton, Action? onExpire = null)
         {
             if (hintButton != null) hintButton.Enabled = false;
-            var (fromRow, fromCol, _, _) = UciToSquares(uci);
+            var (fromRow, fromCol, _, _) = AnalysisController.UciToSquares(uci);
             boardControl.SetTrainingHighlight(fromRow, fromCol, TrainingHintColor);
             Task.Delay(1500).ContinueWith(_ =>
             {

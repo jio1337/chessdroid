@@ -303,13 +303,13 @@ internal sealed class FormDriver
 
     /// <summary>Starts Analyze (game review) of the main line at <paramref name="depth"/>, as its dialog's OK does.</summary>
     public Task StartReview(int depth) => (Task)Invoke("ClassifyMoves", Tree.GetMainLine(), depth)!;
-    public bool ReviewRunning => Get<CancellationTokenSource?>("_classifyCts") != null;
+    public bool ReviewRunning => Analysis.ReviewRunning;
     public void CancelReview() => Invoke("CancelClassification");
     /// <summary>The review symbol ("??", "!", ...) shown next to the main line's move <paramref name="ply"/> (1-based).</summary>
     public string? ReviewSymbol(int ply)
     {
         var node = Tree.GetMainLine()[ply - 1];
-        return AnalysisBoardForm.ReviewSymbolFor(Get<Dictionary<MoveNode, MoveReviewResult>?>("_classificationLookup"), node);
+        return AnalysisBoardForm.ReviewSymbolFor(Analysis.ReviewLookup, node);
     }
     /// <summary>What the eval bar heads for: centipawns (White's view), or "M3" / "M-2" for a mate.</summary>
     public string EvalBar
@@ -355,6 +355,7 @@ internal sealed class FormDriver
     // ── Internals ────────────────────────────────────────────────────────
     private ChessBoardControl Board => Get<ChessBoardControl>("boardControl");
     private MoveTree Tree => Get<MoveTree>("moveTree");
+    private ChessDroid.Modes.AnalysisController Analysis => Get<ChessDroid.Modes.AnalysisController>("_analysis");
 
     private static string ButtonField(string button) => button switch
     {

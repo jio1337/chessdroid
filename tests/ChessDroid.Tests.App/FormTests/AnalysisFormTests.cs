@@ -78,6 +78,17 @@ public class AnalysisFormTests
     });
 
     [EngineFact]
+    public void AfterAnalyzeLiveModeShowsAReviewedPositionFromTheReview() => FormTestHost.Run(async d =>
+    {
+        d.Config.ContinuousAnalysis = true;
+        await d.StartAnalysisEngineAsync(8);
+        d.ImportPgn(ShillingGame);
+        await d.StartReview(8);
+        d.ClickMoveListRow(4, blackHalf: false);             // 5.Nxf7: the review's lines, no live search
+        await FormDriver.WaitUntil(() => d.Status == "Analysis complete (depth 8) (cached)", "the review's lines");
+    });
+
+    [EngineFact]
     public void AnalyzeCanBeCancelled() => FormTestHost.Run(async d =>
     {
         await d.StartAnalysisEngineAsync(8);

@@ -47,15 +47,13 @@ namespace ChessDroid
         internal async Task StartBotEngineAsync(BotSettings settings, bool resetBoard)
         {
             CancelClassification();
-            autoAnalysisCts?.Cancel();
+            _analysis.Cancel();
 
             var bot = new BotSession(this, config!, settings, isDrill: false);
             _bot = bot;
             if (CurrentModeController is not BotModeController) CurrentModeController = new BotModeController(this);
             ApplyModeGating();
-            boardControl.ClearEngineArrows();
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
+            _analysis.ClearArrows();
 
             if (resetBoard)
             {
@@ -63,8 +61,8 @@ namespace ChessDroid
                 string startFen = GameStartFen();
                 boardControl.LoadFEN(startFen);
                 ResetPositionState(startFen);
-                _currentClassification = null;
-                _classificationLookup = null;
+                _analysis.Review = null;
+                _analysis.ReviewLookup = null;
                 consoleFormatter?.SetActiveClassification(null);
             }
 

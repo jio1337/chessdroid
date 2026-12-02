@@ -36,7 +36,7 @@ namespace ChessDroid
 
         private void BtnImportPgn_Click(object? sender, EventArgs e)
         {
-            // ImportPgn hard-resets moveTree/boardControl/_analysisCache — same class of
+            // ImportPgn hard-resets moveTree/boardControl/_analysis.Cache — same class of
             // "stale async task mutates state after it was reset out from under it" bug as
             // BtnEditPosition_Click's guard exists to prevent (see its comment).
             if (!RequireAnalysisMode("Stop current mode before importing a PGN")) return;
@@ -190,9 +190,9 @@ namespace ChessDroid
                 Result = CurrentGameResult(),
                 EngineName = engineService?.EngineName ?? "",
                 EngineDepth = config?.EngineDepth ?? 0,
-                WhiteAccuracy = _currentClassification?.WhiteAccuracy,
-                BlackAccuracy = _currentClassification?.BlackAccuracy,
-                HasClassification = _currentClassification != null,
+                WhiteAccuracy = _analysis.Review?.WhiteAccuracy,
+                BlackAccuracy = _analysis.Review?.BlackAccuracy,
+                HasClassification = _analysis.Review != null,
                 Opening = opening,
                 Pgn = GeneratePgn(white, black)
             };
@@ -228,12 +228,12 @@ namespace ChessDroid
                 if (saved.Black != "?") _pgnHeaders["Black"] = saved.Black;
                 ShowPgnPlayerLabels();
                 // Restore accuracy scores and activate the review link
-                if (_currentClassification != null && saved.HasClassification)
+                if (_analysis.Review != null && saved.HasClassification)
                 {
-                    if (saved.WhiteAccuracy.HasValue) _currentClassification.WhiteAccuracy = saved.WhiteAccuracy.Value;
-                    if (saved.BlackAccuracy.HasValue) _currentClassification.BlackAccuracy = saved.BlackAccuracy.Value;
-                    consoleFormatter?.SetActiveClassification(_currentClassification);
-                    consoleFormatter?.DisplayClassificationSummary(_currentClassification);
+                    if (saved.WhiteAccuracy.HasValue) _analysis.Review.WhiteAccuracy = saved.WhiteAccuracy.Value;
+                    if (saved.BlackAccuracy.HasValue) _analysis.Review.BlackAccuracy = saved.BlackAccuracy.Value;
+                    consoleFormatter?.SetActiveClassification(_analysis.Review);
+                    consoleFormatter?.DisplayClassificationSummary(_analysis.Review);
                 }
             }
         }
@@ -282,9 +282,9 @@ namespace ChessDroid
             foreach (string header in PgnWriter.HeaderLines(fromMatch ? new Dictionary<string, string>() : _pgnHeaders,
                          white, black, fromMatch ? _match.WhiteElo : 0, fromMatch ? _match.BlackElo : 0, DateTime.Now, result))
                 sb.AppendLine(header);
-            if (_classificationLookup != null)
+            if (_analysis.ReviewLookup != null)
             {
-                string annotator = _currentClassification?.EngineName is { Length: > 0 } n ? n : "chessdroid";
+                string annotator = _analysis.Review?.EngineName is { Length: > 0 } n ? n : "chessdroid";
                 sb.AppendLine(CultureInfo.InvariantCulture, $"[Annotator \"{annotator}\"]");
             }
 
@@ -336,9 +336,9 @@ namespace ChessDroid
                 CancelClassification();
                 boardControl.LoadFEN(game.StartFen);
                 moveListBox.ClearMoves();
-                _analysisCache.Clear();
-                _currentClassification = null;
-                _classificationLookup = null;
+                _analysis.Cache.Clear();
+                _analysis.Review = null;
+                _analysis.ReviewLookup = null;
 
                 // Moves used to be replayed on the board, and each one cleared the engine/threat
                 // arrows and cancelled a PV animation (BoardControl_MoveMade); keep that effect.
@@ -355,7 +355,7 @@ namespace ChessDroid
                 {
                     var ca = PgnImportService.DeserializeCachedAnalysis(comment);
                     if (ca != null)
-                        _analysisCache[GetPositionKey(node.FEN)] = ca;
+                        _analysis.Cache[Modes.AnalysisController.PositionKey(node.FEN)] = ca;
                 }
 
                 bool hasAnnotations = game.HasAnnotations;
@@ -394,7 +394,7 @@ namespace ChessDroid
                     }
 
                     string annotator = headers.TryGetValue("Annotator", out var ann) ? ann : "chessdroid";
-                    _currentClassification = new MoveClassificationResult
+                    _analysis.Review = new MoveClassificationResult
                     {
                         EngineName = annotator,
                         MoveResults = moveResults,
@@ -405,8 +405,8 @@ namespace ChessDroid
                     foreach (var r in moveResults)
                     {
                         var counts = r.IsWhiteMove
-                            ? _currentClassification.WhiteCounts
-                            : _currentClassification.BlackCounts;
+                            ? _analysis.Review.WhiteCounts
+                            : _analysis.Review.BlackCounts;
                         counts.TryGetValue(r.Quality, out int cnt);
                         counts[r.Quality] = cnt + 1;
                     }
@@ -458,7 +458,7 @@ namespace ChessDroid
             string fullToken = moveStr;
             string nag = "";
             string comment = "";
-            if (_classificationLookup != null && _classificationLookup.TryGetValue(node, out var result))
+            if (_analysis.ReviewLookup != null && _analysis.ReviewLookup.TryGetValue(node, out var result))
             {
                 nag     = PgnImportService.GetNagForSymbol(result.Symbol);
                 comment = PgnImportService.BuildPgnComment(result);
@@ -470,8 +470,8 @@ namespace ChessDroid
             if (!string.IsNullOrEmpty(nag))     fullToken += " " + nag;
             if (!string.IsNullOrEmpty(comment)) fullToken += " " + comment;
 
-            string posKey = GetPositionKey(node.FEN);
-            if (_analysisCache.TryGetValue(posKey, out var cachedEntry) && cachedEntry.Depth > 0)
+            string posKey = Modes.AnalysisController.PositionKey(node.FEN);
+            if (_analysis.Cache.TryGetValue(posKey, out var cachedEntry) && cachedEntry.Depth > 0)
                 fullToken += " " + PgnImportService.SerializeCachedAnalysis(cachedEntry);
 
             return fullToken;

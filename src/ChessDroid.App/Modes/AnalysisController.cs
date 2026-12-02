@@ -1,0 +1,738 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
+using ChessDroid.Controls;
+using ChessDroid.Models;
+using ChessDroid.Services;
+
+namespace ChessDroid.Modes
+{
+    /// <summary>What the analysis of the board's position needs from the window that shows it.</summary>
+    internal interface IAnalysisHost
+    {
+        AppConfig? Config { get; }
+        /// <summary>The analysis engine (replaced when the engine changes in Settings).</summary>
+        ChessEngineService? Engine { get; }
+        ConsoleOutputFormatter? Console { get; }
+        PolyglotBookService? Book { get; }
+        MoveTree Tree { get; }
+        /// <summary>The position, its legal moves, and the engine/book/threat arrows drawn on it.</summary>
+        ChessBoardControl Board { get; }
+        EvalBarControl? EvalBar { get; }
+        /// <summary>The move list or board is being moved through by code (arrows wait until it settles).</summary>
+        bool Navigating { get; }
+        /// <summary>A bot game in challenge mode: no hints, so no analysis.</summary>
+        bool ChallengeMode { get; }
+
+        void SetStatus(string text);
+        /// <summary>The eval bar for an engine evaluation ("+0.45", "Mate in 3").</summary>
+        void ShowEval(string evaluation);
+        void RefreshEvalGraph();
+        void PlayGameEndSound();
+        /// <summary>Runs <paramref name="action"/> on the window's thread, queued when called from another thread.</summary>
+        void PostToUi(Action action);
+        /// <summary>A game review started or ended: the toolbar follows.</summary>
+        void UpdateModeGating();
+    }
+
+    /// <summary>
+    /// The analysis of the board's position (auto-analysis after each move or step, fixed
+    /// depth or live "go infinite") and the game review (Analyze): owns the analysis cache,
+    /// the positions known to be mate/stalemate, the review and its symbols, the side engine
+    /// that searches the game's own moves, and the engine/book/threat arrows they draw.
+    /// Extracted from AnalysisBoardForm.
+    /// </summary>
+    internal sealed class AnalysisController : IDisposable
+    {
+        private readonly IAnalysisHost _host;
+
+        public AnalysisController(IAnalysisHost host) => _host = host;
+
+        /// <summary>Analysis cache - keyed by FEN (position only, not full FEN with move counters).
+        /// Thread-safe for concurrent async access. Also filled by a review and by a PGN's saved analysis.</summary>
+        public ConcurrentDictionary<string, CachedAnalysis> Cache { get; } = new();
+        private int _cachedDepth; // Track the depth used for cached analyses
+
+        // Positions already proven to have no legal moves (checkmate/stalemate). A terminal
+        // position was never cached in Cache (there's no bestMove to store), so
+        // revisiting one — e.g. navigating away and back — re-ran a full engine search purely
+        // to rediscover "no legal moves" before the checkmate animation/sound could fire
+        // again, which is what made repeated re-triggering feel laggy. Depth-independent
+        // (no legal moves regardless of depth), so unlike Cache this never needs
+        // invalidating on a depth-setting change.
+        private readonly ConcurrentDictionary<string, byte> _knownTerminalPositions = new();
+
+        /// <summary>The game review shown (from Analyze or a PGN's saved review).</summary>
+        public MoveClassificationResult? Review { get; set; }
+        /// <summary>The review per move, for O(1) DrawItem colour lookups.</summary>
+        public Dictionary<MoveNode, MoveReviewResult>? ReviewLookup { get; set; }
+
+        private CancellationTokenSource? _reviewCts;
+        /// <summary>A game review is running (its engine searches hold the engine).</summary>
+        public bool ReviewRunning => _reviewCts != null;
+        /// <summary>The review is between its start and its end (the toolbar is locked meanwhile).</summary>
+        public bool Reviewing { get; private set; }
+
+        // Auto-analysis
+        private CancellationTokenSource? _autoCts;
+        private DateTime _lastLiveUpdate = DateTime.MinValue; // throttle for go-infinite update flood
+        private bool _bookArrowsActive; // true when book arrows are shown (suppress engine arrows)
+
+        /// <summary>Stops the position's analysis in progress.</summary>
+        public void Cancel() => _autoCts?.Cancel();
+
+        /// <summary>Removes the engine and book arrows.</summary>
+        public void ClearArrows()
+        {
+            _host.Board.ClearEngineArrows();
+            _host.Board.ClearBookArrows();
+            _bookArrowsActive = false;
+        }
+
+        /// <summary>Removes the book arrows.</summary>
+        public void ClearBookArrows()
+        {
+            _host.Board.ClearBookArrows();
+            _bookArrowsActive = false;
+        }
+
+        // Engine, book and threat arrows: they belonged to a position no longer analysed.
+        private void ClearAllArrows()
+        {
+            _host.Board.ClearEngineArrows();
+            _host.Board.ClearBookArrows();
+            _host.Board.ClearThreatArrows();
+            _bookArrowsActive = false;
+        }
+
+        /// <summary>
+        /// Analyses the board's position after a short debounce, replacing any analysis in
+        /// progress. The window decides beforehand whether analysis applies at all.
+        /// </summary>
+        public async Task TriggerAsync(bool clearHash = false)
+        {
+            // Classification is a long-running GetBestMoveAsync loop holding the engine's
+            // analysis semaphore. GetBestMoveAsync sends "stop" to whatever is currently
+            // analyzing BEFORE it waits for that semaphore — so if navigation fired another
+            // analysis request while classification is running, it would truncate
+            // classification's in-flight search and cause it to read a shallow eval as
+            // final (see ReviewAsync). Suspend auto-analysis for
+            // the duration instead of racing it. The arrows on the board belong to the
+            // position before this move or step, so they go (they used to stay, drawn on
+            // every position browsed during the review).
+            if (_reviewCts != null)
+            {
+                ClearAllArrows();
+                return;
+            }
+
+            // Cancel previous analysis if still running
+            _autoCts?.Cancel();
+            _autoCts = new CancellationTokenSource();
+            var token = _autoCts.Token;
+
+            // Debounce — pass token so rapid navigation cancels the sleep immediately
+            try { await Task.Delay(150, token); }
+            catch (OperationCanceledException) { return; }
+
+            if (!token.IsCancellationRequested)
+            {
+                await AnalyzeCurrentPosition(clearHash, token);
+            }
+        }
+
+        private async Task AnalyzeCurrentPosition(bool clearHash = false, CancellationToken ct = default)
+        {
+            if (_host.ChallengeMode) return; // challenge mode: no hints
+
+            var engineService = _host.Engine;
+            var config = _host.Config;
+            var consoleFormatter = _host.Console;
+            if (engineService == null)
+            {
+                Debug.WriteLine("[Analysis] FAILED — engineService is null");
+                _host.SetStatus("Engine not available");
+                return;
+            }
+
+            string fen = _host.Board.GetFEN();
+            Debug.WriteLine($"[Analysis] Starting — FEN: {fen}  State: {engineService.State}");
+            string cacheKey = PositionKey(fen);
+
+            // No legal moves = checkmate or stalemate. This was previously discovered only
+            // by sending the position to the engine and waiting for it to report back an
+            // empty bestmove — a real round-trip (stop the previous search, isready/readyok,
+            // setoption, go, wait) that could take a second or more, which is what made the
+            // very first time a mate position was hit feel laggy before the terminal-position
+            // cache below could even kick in. MoveGenerator is the same perft-verified
+            // move-legality source of truth used everywhere else in the app (board click
+            // highlighting, EngineMatchService, bot mode) — checking it locally first makes
+            // checkmate/stalemate detection instant on first encounter too, not just on
+            // revisit, with no engine involved at all.
+            if (_host.Board.GetAllLegalMovesUci().Count == 0)
+            {
+                _knownTerminalPositions[cacheKey] = 0;
+                ShowTerminalPosition(fen);
+                return;
+            }
+
+            // Belt-and-suspenders: already proven terminal via the engine round-trip taken
+            // on some earlier call (e.g. before this local check existed, or should the
+            // local and engine-side legality checks ever disagree) — skip the engine.
+            if (_knownTerminalPositions.ContainsKey(cacheKey))
+            {
+                ShowTerminalPosition(fen);
+                return;
+            }
+
+            // Book arrows are instant — show them before the engine even starts
+            UpdateBookArrowsForPosition(fen);
+            int depth = config?.EngineDepth ?? 15;
+            int multiPV = 3;
+
+            // If a classification is active and the cache already has this position's result,
+            // show it directly — skip continuous analysis entirely.
+            if (ReviewLookup != null &&
+                Cache.TryGetValue(cacheKey, out var classifiedCache) &&
+                classifiedCache.Depth >= depth)
+            {
+                await DisplayAnalysisResult(fen, classifiedCache.BestMove, classifiedCache.Evaluation,
+                    classifiedCache.PVs, classifiedCache.Evaluations, classifiedCache.WDL,
+                    classifiedCache.Depth, fromCache: true, ct);
+                return;
+            }
+
+            if (config?.ContinuousAnalysis == true)
+            {
+                _host.SetStatus("Analyzing...");
+                consoleFormatter?.ResetLiveExpand();
+                consoleFormatter?.SetLiveExtraMoves(null);
+                ShowBookInfoImmediate(fen);
+                _lastLiveUpdate = DateTime.MinValue; // always show first depth update immediately
+
+                // The game's next move, searched on a side engine so the live search runs on
+                // undisturbed; it joins the live lines when ready (if they don't include it).
+                _ = ShowLiveGameMoveAsync(fen, depth, ct);
+
+                string lastBestMove = "";
+                int lastDepth = 0;
+
+                try
+                {
+                    await engineService.RunContinuousAnalysisAsync(fen, multiPV,
+                        (bestMove, eval, pvs, evals, wdl, currentDepth) =>
+                        {
+                            if (ct.IsCancellationRequested) return;
+                            lastBestMove = bestMove;
+                            lastDepth = currentDepth;
+
+                            // Throttle UI updates — go infinite fires updates at every depth,
+                            // which can be dozens/sec at low depths. Without throttling, rapid
+                            // moves or piece dragging floods the BeginInvoke queue and causes
+                            // visible stuttering. 150ms cap matches the debounce delay.
+                            var now = DateTime.UtcNow;
+                            if ((now - _lastLiveUpdate).TotalMilliseconds < 150) return;
+                            _lastLiveUpdate = now;
+
+                            void Update()
+                            {
+                                if (ct.IsCancellationRequested) return;
+                                _host.SetStatus($"depth {currentDepth}");
+                                _host.Console?.DisplayLiveLines(fen, eval, pvs, evals, wdl, currentDepth);
+                                if (!_host.Navigating && !_bookArrowsActive)
+                                {
+                                    int arrowCount = _host.Config?.EngineArrowCount ?? 1;
+                                    if (arrowCount > 0) UpdateEngineArrows(pvs, arrowCount);
+                                }
+                                _host.ShowEval(eval);
+                            }
+                            _host.PostToUi(Update);
+                        }, ct, preserveHashTables: !clearHash);
+
+                    // Engine stopped — only act on terminal positions (checkmate / stalemate).
+                    // For normal stops (navigation, new move) the result is simply discarded.
+                    if (!ct.IsCancellationRequested && (lastBestMove == "(none)" || lastBestMove == "0000" || string.IsNullOrEmpty(lastBestMove)))
+                    {
+                        _knownTerminalPositions[cacheKey] = 0;
+                        ShowTerminalPosition(fen);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (!ct.IsCancellationRequested)
+                    {
+                        _host.SetStatus($"Analysis error: {ex.Message}");
+                        Debug.WriteLine($"Analysis error: {ex}");
+                    }
+                }
+                return;
+            }
+
+            // Fixed-depth mode
+
+            // Check if depth setting changed - invalidate cache if so
+            if (_cachedDepth != depth)
+            {
+                Cache.Clear();
+                _cachedDepth = depth;
+            }
+
+            // Check cache first (depth check only - PV count varies by position)
+            if (Cache.TryGetValue(cacheKey, out var cached) &&
+                cached.Depth >= depth)
+            {
+                await DisplayAnalysisResult(fen, cached.BestMove, cached.Evaluation,
+                    cached.PVs, cached.Evaluations, cached.WDL, cached.Depth, fromCache: true, ct);
+                return;
+            }
+
+            _host.SetStatus("Analyzing...");
+            ShowBookInfoImmediate(fen);
+
+            try
+            {
+                var result = await engineService.GetBestMoveAsync(fen, depth, multiPV, preserveHashTables: !clearHash, ct: ct);
+
+                // Guard: if cancelled or navigated away, discard result — an empty bestMove
+                // from a cancelled search must not be misread as checkmate/stalemate.
+                if (ct.IsCancellationRequested || PositionKey(_host.Board.GetFEN()) != cacheKey)
+                    return;
+
+                if (string.IsNullOrEmpty(result.bestMove) || result.bestMove == "(none)" || result.bestMove == "0000")
+                {
+                    // No legal moves — checkmate or stalemate
+                    _knownTerminalPositions[cacheKey] = 0;
+                    ShowTerminalPosition(fen);
+                    return;
+                }
+
+                var pvs = result.pvs ?? new List<string>();
+                var evals = result.evaluations ?? new List<string>();
+
+                Cache[cacheKey] = new CachedAnalysis
+                {
+                    BestMove = result.bestMove,
+                    Evaluation = result.evaluation,
+                    PVs = new List<string>(pvs),
+                    Evaluations = new List<string>(evals),
+                    WDL = result.wdl,
+                    Depth = depth
+                };
+
+                // Stale check: discard if user navigated away while engine was thinking.
+                if (ct.IsCancellationRequested || PositionKey(_host.Board.GetFEN()) != cacheKey)
+                    return;
+
+                await DisplayAnalysisResult(fen, result.bestMove, result.evaluation,
+                    pvs, evals, result.wdl, depth, fromCache: false, ct);
+            }
+            catch (Exception ex)
+            {
+                if (!ct.IsCancellationRequested)
+                {
+                    _host.SetStatus($"Analysis error: {ex.Message}");
+                    Debug.WriteLine($"Analysis error: {ex}");
+                }
+            }
+        }
+
+        private static bool IsWhiteToMove(string fen)
+        {
+            int sp = fen.IndexOf(' ');
+            return sp >= 0 && sp + 1 < fen.Length && fen[sp + 1] == 'w';
+        }
+
+        /// <summary>Displays the checkmate/stalemate end-of-game UI (status text, eval bar,
+        /// particles + sound for checkmate) for a position already known to have no legal
+        /// moves. Shared by the fresh-detection paths and the _knownTerminalPositions
+        /// fast-path so a revisited terminal position still re-fires the animation/sound
+        /// without paying for another engine search.</summary>
+        private void ShowTerminalPosition(string fen)
+        {
+            // No moves, so no arrows: the ones on the board were the previous position's.
+            ClearAllArrows();
+
+            var board = ChessBoard.FromFEN(fen);
+            bool sideToMoveIsWhite = IsWhiteToMove(fen);
+            bool inCheck = ChessUtilities.IsKingInCheck(board, sideToMoveIsWhite);
+            if (inCheck)
+            {
+                string winner = sideToMoveIsWhite ? "Black" : "White";
+                _host.Console?.ShowGameOver($"Checkmate — {winner} wins!");
+                _host.EvalBar?.SetMate(sideToMoveIsWhite ? -1 : 1);
+                _host.SetStatus($"Checkmate — {winner} wins");
+                _host.Board.TriggerParticles();
+            }
+            else
+            {
+                _host.Console?.ShowGameOver("Stalemate — Draw");
+                _host.EvalBar?.Reset();
+                _host.SetStatus("Stalemate — Draw");
+            }
+            _host.PlayGameEndSound();
+        }
+
+        /// <summary>A position's identity for the caches: the FEN without its move counters.</summary>
+        public static string PositionKey(string fen)
+        {
+            // FEN format: pieces side castling enpassant halfmove fullmove
+            // We only need the first 4 parts for position identity
+            var parts = fen.Split(' ');
+            if (parts.Length >= 4)
+            {
+                return $"{parts[0]} {parts[1]} {parts[2]} {parts[3]}";
+            }
+            return fen;
+        }
+
+        private async Task DisplayAnalysisResult(string fen, string bestMove, string evaluation,
+            List<string> pvs, List<string> evals, WDLInfo? wdl,
+            int depth, bool fromCache, CancellationToken ct = default)
+        {
+            var config = _host.Config;
+            var consoleFormatter = _host.Console;
+
+            // Apply aggressiveness filter
+            var candidates = new List<(string move, string evaluation, string pvLine, int sharpness)>();
+
+            for (int i = 0; i < Math.Min(pvs.Count, evals.Count); i++)
+            {
+                string pvLine = pvs[i];
+                string eval = evals[i];
+                string firstMove = pvLine.Split(' ')[0];
+                int sharpness = MoveSharpnessAnalyzer.CalculateSharpness(firstMove, fen, eval, pvLine);
+                candidates.Add((firstMove, eval, pvLine, sharpness));
+            }
+
+            // Select based on style
+            int aggressiveness = config?.Aggressiveness ?? 50;
+            string recommendedMove = bestMove;
+
+            if (candidates.Count >= 2 && aggressiveness != 50 && config?.PlayStyleEnabled == true)
+            {
+                int selectedIndex = MoveSharpnessAnalyzer.SelectMoveByAggressiveness(candidates, aggressiveness, 0.30);
+                if (selectedIndex >= 0 && selectedIndex < candidates.Count)
+                {
+                    recommendedMove = candidates[selectedIndex].move;
+                }
+            }
+
+            var bookMoves = FetchBookMoves(fen);
+
+            bool showBest   = config?.ShowBestLine   ?? true;
+            bool showSecond = config?.ShowSecondLine ?? true;
+            bool showThird  = config?.ShowThirdLine  ?? true;
+
+            if (config?.ShowExplanations == false)
+            {
+                consoleFormatter?.DisplayAnalysisResultsRaw(
+                    recommendedMove, evaluation, pvs, evals, fen,
+                    showBest, showSecond, showThird, depth, wdl, bookMoves);
+
+                // Same game-move line as with explanations (see below), raw style.
+                var rawGameMove = await GetExtraMoveLinesAsync(fen, pvs, depth, ct);
+                if (rawGameMove.Count > 0 && !ct.IsCancellationRequested &&
+                    PositionKey(_host.Board.GetFEN()) == PositionKey(fen))
+                {
+                    consoleFormatter?.DisplayAnalysisResultsRaw(
+                        recommendedMove, evaluation, pvs, evals, fen,
+                        showBest, showSecond, showThird, depth, wdl, bookMoves, rawGameMove);
+                }
+            }
+            else if (consoleFormatter != null)
+            {
+                await consoleFormatter.DisplayAnalysisResultsAsync(
+                    recommendedMove, evaluation, pvs, evals, fen,
+                    showBest, showSecond, showThird, wdl, bookMoves, ct: ct);
+
+                // The game's next move isn't among the top lines (2.f4 in a King's Gambit), or
+                // the user added variations here: search each on its own and show them as extra,
+                // graded lines. Rendered after the top lines so they never wait on these searches.
+                var gameMove = await GetExtraMoveLinesAsync(fen, pvs, depth, ct);
+                if (gameMove.Count > 0 && !ct.IsCancellationRequested &&
+                    PositionKey(_host.Board.GetFEN()) == PositionKey(fen))
+                {
+                    await consoleFormatter.DisplayAnalysisResultsAsync(
+                        recommendedMove, evaluation, pvs, evals, fen,
+                        showBest, showSecond, showThird, wdl, bookMoves, gameMove, ct);
+                }
+            }
+
+            // Update engine arrows (book arrows already set upfront in UpdateBookArrowsForPosition)
+            if (!_host.Navigating && !_bookArrowsActive)
+            {
+                int arrowCount = config?.EngineArrowCount ?? 1;
+                if (arrowCount > 0)
+                    UpdateEngineArrows(pvs, arrowCount);
+                else
+                    _host.Board.ClearEngineArrows();
+            }
+
+            // Store evaluation on the move node so the eval graph can read it
+            _host.Tree.CurrentNode.Evaluation = MovesExplanation.ParseEvaluation(evaluation);
+            _host.RefreshEvalGraph();
+
+            // Update eval bar with the evaluation
+            _host.ShowEval(evaluation);
+
+            // Update threat arrows — derived from the same detection as the text output
+            if (config?.ShowThreatArrows == true)
+            {
+                string[] fenParts = fen.Split(' ');
+                bool weAreWhite = fenParts.Length > 1 && fenParts[1] == "w";
+                string ep = fenParts.Length > 4 ? fenParts[3] : "-";
+                var threats = ThreatDetection.GetThreatArrows(_host.Board.GetBoardState(), weAreWhite, ep);
+                _host.Board.SetThreatArrows(threats);
+            }
+            else
+            {
+                _host.Board.ClearThreatArrows();
+            }
+
+            string cacheIndicator = fromCache ? " (cached)" : "";
+            _host.SetStatus($"Analysis complete (depth {depth}){cacheIndicator}");
+        }
+
+        // Game-move lines already searched, keyed by position + move + depth.
+        private readonly Dictionary<string, (string pv, string eval)> _gameMoveLineCache = new();
+
+        // Continuous mode's main engine is busy with "go infinite", so the game-move search
+        // runs on a second, single-threaded instance of the same engine, started on first use.
+        private SideEngineHost? _sideEngine;
+        private bool _sideEngineClosed; // set on window close: no host gets created after that
+
+        private Task<ChessEngineService?> GetSideEngineAsync()
+        {
+            var config = _host.Config;
+            if (_sideEngineClosed || config == null || string.IsNullOrEmpty(config.SelectedEngine))
+                return Task.FromResult<ChessEngineService?>(null);
+            _sideEngine ??= new SideEngineHost(config);
+            return _sideEngine.GetAsync(Path.Combine(config.GetEnginesPath(), config.SelectedEngine));
+        }
+
+        /// <summary>
+        /// Continuous mode: search the game's next move on the side engine and hand it to the
+        /// live display. The live lines decide whether to show it (only while it isn't one of them).
+        /// </summary>
+        private async Task ShowLiveGameMoveAsync(string fen, int depth, CancellationToken ct)
+        {
+            try
+            {
+                var lines = await GetExtraMoveLinesAsync(fen, new List<string>(), depth, ct, useSideEngine: true);
+                if (lines.Count > 0 && !ct.IsCancellationRequested && PositionKey(_host.Board.GetFEN()) == PositionKey(fen))
+                    _host.Console?.SetLiveExtraMoves(fen, lines);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Analysis] live game-move line failed: {ex.Message}");
+            }
+        }
+
+        // At most this many tree moves get their own search per position.
+        private const int MaxExtraMoveLines = 3;
+
+        /// <summary>
+        /// The tree's next moves from the current node that aren't already top lines, each
+        /// searched alone with UCI "searchmoves" at the analysis depth: the game's next move
+        /// (when this position is on the game's main line) and the first move of each variation
+        /// branching here. Empty when there's none or the search was cancelled. Only reached
+        /// from auto-analysis, which is suspended while a Game Review holds the engine.
+        /// </summary>
+        private async Task<List<ConsoleOutputFormatter.ExtraMoveLine>> GetExtraMoveLinesAsync(string fen, List<string> pvs, int depth,
+            CancellationToken ct, bool useSideEngine = false)
+        {
+            var result = new List<ConsoleOutputFormatter.ExtraMoveLine>();
+            if (_host.Engine == null || ct.IsCancellationRequested) return result;
+            var node = _host.Tree.CurrentNode;
+            if (PositionKey(node.FEN) != PositionKey(fen)) return result;
+
+            foreach (var (uci, isGameMove) in node.GetUnlistedNextMoves(pvs.Select(p => p.Split(' ')[0]), MaxExtraMoveLines))
+            {
+                var line = await SearchTreeMoveAsync(fen, uci, depth, useSideEngine, ct);
+                if (ct.IsCancellationRequested) return new();
+                if (line is { } l)
+                    result.Add(new ConsoleOutputFormatter.ExtraMoveLine(l.pv, l.eval, isGameMove));
+            }
+            return result;
+        }
+
+        private async Task<(string pv, string eval)?> SearchTreeMoveAsync(string fen, string uci, int depth, bool useSideEngine,
+            CancellationToken ct)
+        {
+            string key = $"{PositionKey(fen)}|{uci}|{depth}";
+            if (_gameMoveLineCache.TryGetValue(key, out var cachedLine)) return cachedLine;
+
+            try
+            {
+                var engine = useSideEngine ? await GetSideEngineAsync() : _host.Engine;
+                if (engine == null || ct.IsCancellationRequested) return null;
+                var result = await engine.GetBestMoveAsync(fen, depth, 1, preserveHashTables: true, searchMoves: uci, ct: ct);
+                if (ct.IsCancellationRequested || result.pvs == null || result.evaluations == null ||
+                    result.pvs.Count == 0 || result.evaluations.Count == 0 ||
+                    result.pvs[0].Split(' ')[0] != uci)
+                    return null;
+                var line = (result.pvs[0], result.evaluations[0]);
+                _gameMoveLineCache[key] = line;
+                return line;
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"[Analysis] game-move search failed: {ex.Message}");
+                return null;
+            }
+        }
+
+        /// <summary>A UCI move's from/to squares as board rows and columns (row 0 = rank 8).</summary>
+        public static (int fromRow, int fromCol, int toRow, int toCol) UciToSquares(string uci)
+        {
+            int fromCol = uci[0] - 'a';
+            int fromRow = 7 - (uci[1] - '1');
+            int toCol = uci[2] - 'a';
+            int toRow = 7 - (uci[3] - '1');
+            return (fromRow, fromCol, toRow, toCol);
+        }
+
+        private List<BookMove>? FetchBookMoves(string fen)
+        {
+            var openingBookService = _host.Book;
+            if (openingBookService?.IsLoaded != true) return null;
+            var moves = openingBookService.GetBookMovesForPosition(fen);
+            if (moves == null || moves.Count == 0) return null;
+            return moves.Select(pm => new BookMove
+            {
+                UciMove = pm.UciMove,
+                Games = pm.Weight,
+                Priority = pm.Weight,
+                WinRate = 50,
+                Wins = 0,
+                Losses = 0,
+                Draws = 0,
+                Source = "Book"
+            }).ToList();
+        }
+
+        private void ShowBookInfoImmediate(string fen)
+        {
+            var bookMoves = FetchBookMoves(fen);
+            _host.Console?.SetBookContext(fen, bookMoves);
+            if (_host.Config?.ShowOpeningName == true || _host.Config?.ShowBookMoves == true)
+                _host.Console?.ShowBookContextNow(fen, bookMoves);
+        }
+
+        private void UpdateBookArrowsForPosition(string fen)
+        {
+            if (_host.Navigating) return;
+            var config = _host.Config;
+            var openingBookService = _host.Book;
+            bool inBook = config?.ShowBookMoves == true && config?.ShowBookArrows == true && openingBookService?.IsLoaded == true;
+            if (inBook)
+            {
+                var moves = openingBookService!.GetBookMovesForPosition(fen);
+                inBook = moves.Count > 0;
+                if (inBook)
+                {
+                    int totalWeight = moves.Sum(m => m.Weight);
+                    double topPct = totalWeight > 0 ? moves[0].Weight / (double)totalWeight * 100.0 : 1.0;
+                    var arrows = new List<(int, int, int, int, Color)>();
+                    foreach (var bm in moves.Take(5))
+                    {
+                        if (bm.UciMove.Length < 4) continue;
+                        var (fromRow, fromCol, toRow, toCol) = UciToSquares(bm.UciMove);
+                        double pct = totalWeight > 0 ? bm.Weight / (double)totalWeight * 100.0 : 0;
+                        int alpha = Math.Max(80, (int)(pct / topPct * 200));
+                        arrows.Add((fromRow, fromCol, toRow, toCol, Color.FromArgb(alpha, 15, 155, 200)));
+                    }
+                    _host.Board.ClearEngineArrows();
+                    _host.Board.SetBookArrows(arrows);
+                }
+            }
+            if (!inBook)
+                _host.Board.ClearBookArrows();
+            _bookArrowsActive = inBook;
+        }
+
+        private void UpdateEngineArrows(List<string> pvs, int arrowCount)
+        {
+            var arrows = new List<(int fromRow, int fromCol, int toRow, int toCol, Color color)>();
+
+            var colors = new[]
+            {
+                Color.FromArgb(180, 0, 200, 80),    // Green  — best
+                Color.FromArgb(180, 200, 200, 0),   // Yellow — 2nd
+                Color.FromArgb(180, 200, 60, 60)    // Red    — 3rd
+            };
+
+            for (int i = 0; i < arrowCount && i < pvs.Count; i++)
+            {
+                if (!string.IsNullOrEmpty(pvs[i]))
+                {
+                    string firstMove = pvs[i].Split(' ')[0];
+                    if (firstMove.Length >= 4)
+                    {
+                        var sq = UciToSquares(firstMove);
+                        arrows.Add((sq.fromRow, sq.fromCol, sq.toRow, sq.toCol, colors[i]));
+                    }
+                }
+            }
+
+            _host.Board.SetEngineArrows(arrows);
+        }
+
+        // ── Game review (Analyze) ─────────────────────────────────────────
+
+        /// <summary>
+        /// Reviews <paramref name="mainLine"/> at <paramref name="depth"/> (every position's
+        /// lines go into the cache). Returns the review, or null when it was cancelled.
+        /// </summary>
+        public async Task<MoveClassificationResult?> ReviewAsync(List<MoveNode> mainLine, int depth)
+        {
+            _reviewCts?.Dispose();
+            _reviewCts = new CancellationTokenSource();
+            var ct = _reviewCts.Token;
+
+            // The review's first search stops the position's analysis. Cancel it too: a live
+            // ("go infinite") search would otherwise still post its last lines and arrows,
+            // landing on whatever position the user has stepped to by then.
+            _autoCts?.Cancel();
+
+            Reviewing = true;
+            _host.UpdateModeGating();
+            Cache.Clear();
+            _cachedDepth = depth;
+
+            MoveClassificationResult? classification;
+            try
+            {
+                var svc = new MoveClassificationService(_host.Engine!);
+                classification = await svc.ClassifyAsync(
+                    mainLine,
+                    depth,
+                    Cache,
+                    status => _host.SetStatus(status),
+                    () => _host.RefreshEvalGraph(),
+                    ct);
+            }
+            finally
+            {
+                // Even if the review throws, so the toolbar can't stay locked.
+                Reviewing = false;
+                _host.UpdateModeGating();
+            }
+            _reviewCts?.Dispose();
+            _reviewCts = null;
+            return classification;
+        }
+
+        /// <summary>Stops the game review in progress.</summary>
+        public void CancelReview()
+        {
+            _reviewCts?.Cancel();
+        }
+
+        /// <summary>The window is closing: no side engine gets started after this.</summary>
+        public void Dispose()
+        {
+            _sideEngineClosed = true;
+            _sideEngine?.Dispose();
+        }
+    }
+}

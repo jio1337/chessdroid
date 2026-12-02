@@ -20,28 +20,11 @@ namespace ChessDroid
         private static readonly Regex PgnOpeningHeaderRegex = new(@"\[Opening ""([^""]+)""\]", RegexOptions.Compiled);
         private static readonly Regex PgnMoveTokenPrefixRegex = new(@"^\d+\.", RegexOptions.Compiled);
 
-        /// <summary>
-        // Analysis cache - keyed by FEN (position only, not full FEN with move counters)
-        // Thread-safe for concurrent async access
-        internal ConcurrentDictionary<string, CachedAnalysis> _analysisCache = new();
-        private int _cachedDepth; // Track the depth used for cached analyses
-
-        // Positions already proven to have no legal moves (checkmate/stalemate). A terminal
-        // position was never cached in _analysisCache (there's no bestMove to store), so
-        // revisiting one — e.g. navigating away and back — re-ran a full engine search purely
-        // to rediscover "no legal moves" before the checkmate animation/sound could fire
-        // again, which is what made repeated re-triggering feel laggy. Depth-independent
-        // (no legal moves regardless of depth), so unlike _analysisCache this never needs
-        // invalidating on a depth-setting change.
-        private readonly ConcurrentDictionary<string, byte> _knownTerminalPositions = new();
-
-        // Classification lookup for O(1) DrawItem color lookups
-        internal Dictionary<MoveNode, MoveReviewResult>? _classificationLookup;
+        // The position's analysis and the game review (Modes/AnalysisController.cs).
+        internal readonly AnalysisController _analysis;
 
         // Auto-analysis
-        private CancellationTokenSource? autoAnalysisCts;
         private CancellationTokenSource? _pvAnimationCts;
-        private DateTime _lastLiveUpdate = DateTime.MinValue; // throttle for go-infinite update flood
 
         // Services
         private ChessEngineService? engineService;
@@ -91,9 +74,7 @@ namespace ChessDroid
             // draws engine/book arrows, but landing back on the live tip skips analysis
             // entirely (ShouldAutoAnalyzeDuringNav is false there), so nothing ever cleared
             // them — they'd otherwise persist on the board indefinitely while the match plays.
-            boardControl.ClearEngineArrows();
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
+            _analysis.ClearArrows();
         }
 
         // A random Chess960 series gets a new position every 2 games (each played with both colours).
@@ -126,8 +107,6 @@ namespace ChessDroid
         /// all go through now; a caller still writes `if (!RequireAnalysisMode("...")) return;`
         /// so the early-return shape at each call site is unchanged.
         /// </summary>
-        // A game review (move classification) is running.
-        private bool _reviewRunning;
         // The main line's final position when a PGN was imported (its [Result] holds while
         // the game still ends there); null when the game didn't come from a PGN.
         private string? _importedFinalFen;
@@ -141,7 +120,7 @@ namespace ChessDroid
             if (_bot?.Settings.ChallengeMode == true) m |= Modes.ActiveModes.BotChallenge;
             if (matchRunning) m |= Modes.ActiveModes.MatchRunning;
             if (_trainingUiVisible) m |= Modes.ActiveModes.TrainingPanel;
-            if (_reviewRunning) m |= Modes.ActiveModes.Reviewing;
+            if (_analysis.Reviewing) m |= Modes.ActiveModes.Reviewing;
             if (_trainingGameActive) m |= Modes.ActiveModes.TrainingGame;
             return m;
         }
@@ -224,7 +203,6 @@ namespace ChessDroid
         private bool _chess960Active;
         private bool _matchPanelActive;
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
-        private bool _bookArrowsActive; // true when book arrows are shown (suppress engine arrows)
         private System.Windows.Forms.Timer _autoPlayTimer = null!;
         private bool _autoPlaying;
 
@@ -260,6 +238,7 @@ namespace ChessDroid
         {
             this.config = config;
             this.engineService = sharedEngineService ?? new ChessEngineService(config);
+            _analysis = new AnalysisController(this);
 
             InitializeComponent();
             AssignThemeRoles();
@@ -346,7 +325,7 @@ namespace ChessDroid
         // behind after the app exits.
         private void AnalysisBoardForm_FormClosing(object? sender, FormClosingEventArgs e)
         {
-            if (_classifyCts != null)
+            if (_analysis.ReviewRunning)
             {
                 if (MessageBox.Show("Game review is still in progress. Exit anyway?",
                         "Classifying Moves", MessageBoxButtons.YesNo, MessageBoxIcon.Warning,
@@ -365,8 +344,7 @@ namespace ChessDroid
             openingBookService?.Dispose();
             engineService?.Dispose();
             _bot?.Dispose();
-            _sideEngineClosed = true;
-            _sideEngine?.Dispose();
+            _analysis.Dispose();
             _match.Dispose();
         }
 
@@ -483,8 +461,8 @@ namespace ChessDroid
             };
             consoleFormatter.OnShowGameReview  += () =>
             {
-                if (_currentClassification != null)
-                    consoleFormatter.DisplayClassificationSummary(_currentClassification);
+                if (_analysis.Review != null)
+                    consoleFormatter.DisplayClassificationSummary(_analysis.Review);
             };
 
             // Initialize game library
@@ -791,7 +769,7 @@ namespace ChessDroid
 
             // Move list (Views/MoveListView): rows, drawing and clicks live there.
             moveListBox.NodeSelected    += NavigateToNode;
-            moveListBox.ReviewProvider   = () => _classificationLookup;
+            moveListBox.ReviewProvider   = () => _analysis.ReviewLookup;
             moveListBox.IsNavigating     = () => isNavigating;
             moveListBox.IsDarkTheme      = () => ThemeService.IsDarkTheme(config?.Theme);
             moveListBox.FallbackFont     = () => (config?.ConsoleFontFamily ?? "Consolas", config?.ConsoleFontSize ?? 10f);
@@ -1126,37 +1104,8 @@ namespace ChessDroid
             // running inside Training (drill-vs-bot, drill-watch) — those still want live
             // analysis assistance even though the panel stays visible throughout.
             if (_trainingUiVisible && !BotActive && !matchRunning) return;
-            // Classification is a long-running GetBestMoveAsync loop holding the engine's
-            // analysis semaphore. GetBestMoveAsync sends "stop" to whatever is currently
-            // analyzing BEFORE it waits for that semaphore — so if navigation fired another
-            // analysis request while classification is running, it would truncate
-            // classification's in-flight search and cause it to read a shallow eval as
-            // final (see AnalysisBoardForm.Classification.cs). Suspend auto-analysis for
-            // the duration instead of racing it. The arrows on the board belong to the
-            // position before this move or step, so they go (they used to stay, drawn on
-            // every position browsed during the review).
-            if (_classifyCts != null)
-            {
-                boardControl.ClearEngineArrows();
-                boardControl.ClearBookArrows();
-                boardControl.ClearThreatArrows();
-                _bookArrowsActive = false;
-                return;
-            }
-
-            // Cancel previous analysis if still running
-            autoAnalysisCts?.Cancel();
-            autoAnalysisCts = new CancellationTokenSource();
-            var token = autoAnalysisCts.Token;
-
-            // Debounce — pass token so rapid navigation cancels the sleep immediately
-            try { await Task.Delay(150, token); }
-            catch (OperationCanceledException) { return; }
-
-            if (!token.IsCancellationRequested)
-            {
-                await AnalyzeCurrentPosition(clearHash, token);
-            }
+            // A running game review suspends it (Modes/AnalysisController.TriggerAsync).
+            await _analysis.TriggerAsync(clearHash);
         }
 
         private void BoardControl_BoardChanged(object? sender, EventArgs e)
@@ -1190,7 +1139,7 @@ namespace ChessDroid
             moveListBox.ClearMoves();
             analysisOutput.Clear();
             evalBar?.Reset();
-            _analysisCache.Clear();
+            _analysis.Cache.Clear();
 
             // A full position reset severs any link to a previously-loaded library game —
             // without this, editing the position after opening a saved game (Position Editor
@@ -1212,8 +1161,8 @@ namespace ChessDroid
 
             boardControl.ResetBoard();
             ResetPositionState(boardControl.GetFEN());
-            _currentClassification = null;
-            _classificationLookup = null;
+            _analysis.Review = null;
+            _analysis.ReviewLookup = null;
             consoleFormatter?.SetActiveClassification(null);
             _pgnHeaders = new(); _importedFinalFen = null;
             _match.ClearPlayers();
@@ -1276,8 +1225,8 @@ namespace ChessDroid
             boardControl.LoadFEN(fen);
 
             ResetPositionState(fen);
-            _currentClassification = null;
-            _classificationLookup = null;
+            _analysis.Review = null;
+            _analysis.ReviewLookup = null;
             consoleFormatter?.SetActiveClassification(null);
             _pgnHeaders = new(); _importedFinalFen = null;
             _match.ClearPlayers();
@@ -1350,7 +1299,7 @@ namespace ChessDroid
 
                 // Only clear cache when settings that affect analysis results change
                 if (analysisSettingsChanged)
-                    _analysisCache.Clear();
+                    _analysis.Cache.Clear();
 
                 if (engineChanged)
                     await InitializeEngineAsync();
@@ -1530,10 +1479,8 @@ namespace ChessDroid
             _autoPlaying = true;
             _autoPlayTimer.Interval = config.AutoPlayInterval;
             btnAutoPlay.Text = "||";
-            autoAnalysisCts?.Cancel(); // cancel any in-flight analysis
-            boardControl.ClearEngineArrows();
-            boardControl.ClearBookArrows();
-            _bookArrowsActive = false;
+            _analysis.Cancel(); // cancel any in-flight analysis
+            _analysis.ClearArrows();
             _autoPlayTimer.Start();
         }
 
@@ -1630,7 +1577,7 @@ namespace ChessDroid
             if (editor.ShowDialog(this) == DialogResult.OK)
             {
                 // Cancel any in-progress analysis
-                autoAnalysisCts?.Cancel();
+                _analysis.Cancel();
 
                 LoadFenIntoBoard(editor.ResultFen);
 
@@ -1899,8 +1846,8 @@ namespace ChessDroid
         private void UpdateMoveAnnotation(MoveNode? node)
         {
             if (node == null || node == moveTree.Root ||
-                _classificationLookup == null ||
-                !_classificationLookup.TryGetValue(node, out var result) ||
+                _analysis.ReviewLookup == null ||
+                !_analysis.ReviewLookup.TryGetValue(node, out var result) ||
                 string.IsNullOrEmpty(result.Symbol))
             {
                 boardControl.ClearMoveAnnotation();

@@ -836,8 +836,8 @@ namespace ChessDroid.Views
                 // Reset to puzzle starting position
                 _form.boardControl.LoadFEN(puzzle.Fen);
                 _form.moveTree = new MoveTree(puzzle.Fen);
-                _form._classificationLookup = null;
-                _form._analysisCache.Clear();
+                _form._analysis.ReviewLookup = null;
+                _form._analysis.Cache.Clear();
 
                 // Replay full solution into the move tree
                 foreach (string uci in puzzle.Moves)

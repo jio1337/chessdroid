@@ -8,10 +8,6 @@ namespace ChessDroid
     {
         #region Move Classification
 
-        // Store the current classification result
-        private MoveClassificationResult? _currentClassification;
-        private CancellationTokenSource? _classifyCts;
-
         private async void BtnClassifyMoves_Click(object? sender, EventArgs e)
         {
             var mainLine = moveTree.GetMainLine();
@@ -27,7 +23,8 @@ namespace ChessDroid
                 return;
             }
 
-            int chosenDepth = ShowAnalyzeDepthDialog(mainLine.Count, config?.EngineDepth ?? 15);
+            int chosenDepth = Views.AnalyzeDepthDialog.Ask(this, mainLine.Count, config?.EngineDepth ?? 15,
+                ThemeService.IsDarkTheme(config?.Theme));
             if (chosenDepth < 0) return;
 
             // CHESSDROID_AUDIT.md §4.2's own suggested migration order is Bot → Classification
@@ -46,122 +43,11 @@ namespace ChessDroid
             public void ExitMode() => _form.CancelClassification();
         }
 
-        private int ShowAnalyzeDepthDialog(int moveCount, int defaultDepth)
-        {
-            bool isDark = ThemeService.IsDarkTheme(config?.Theme);
-            Color bg    = isDark ? Color.FromArgb(30, 30, 30) : SystemColors.Control;
-            Color fg    = isDark ? Color.White                 : Color.Black;
-            Color btnBg = isDark ? Color.FromArgb(55, 55, 55) : SystemColors.ButtonFace;
-
-            using var fnt = new Font("Courier New", 9f);
-
-            // Layout constants
-            const int pad  = 10;
-            const int btnH = 24;
-            const int w    = 258;
-
-            using var dlg = new Form
-            {
-                Text            = "Analyze Game",
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                StartPosition   = FormStartPosition.CenterParent,
-                MinimizeBox     = false,
-                MaximizeBox     = false,
-                ShowInTaskbar   = false,
-                ClientSize      = new Size(w, 95),
-                BackColor       = bg,
-                ForeColor       = fg,
-                Font            = fnt,
-            };
-
-            var lblInfo = new Label
-            {
-                Text      = $"Analyzing {moveCount} moves. Engine depth:",
-                AutoSize  = false,
-                TextAlign = ContentAlignment.MiddleLeft,
-                Bounds    = new Rectangle(pad, 10, w - pad * 2, 18),
-                ForeColor = fg,
-                BackColor = Color.Transparent,
-            };
-
-            var numDepth = new NumericUpDown
-            {
-                Minimum   = 1,
-                Maximum   = 40,
-                Value     = Math.Clamp(defaultDepth, 1, 40),
-                Bounds    = new Rectangle((w - 68) / 2, 32, 68, 22),
-                BackColor = isDark ? Color.FromArgb(45, 45, 45) : SystemColors.Window,
-                ForeColor = fg,
-            };
-
-            int btnW = (w - pad * 2 - 8) / 2;  // two equal buttons with a small gap
-            var btnOk = new Button
-            {
-                Text         = "Analyze",
-                DialogResult = DialogResult.OK,
-                Bounds       = new Rectangle(pad, 95 - pad - btnH, btnW, btnH),
-                BackColor    = btnBg,
-                ForeColor    = fg,
-                FlatStyle    = FlatStyle.Flat,
-            };
-            var btnCancel = new Button
-            {
-                Text         = "Cancel",
-                DialogResult = DialogResult.Cancel,
-                Bounds       = new Rectangle(pad + btnW + 8, 95 - pad - btnH, btnW, btnH),
-                BackColor    = btnBg,
-                ForeColor    = fg,
-                FlatStyle    = FlatStyle.Flat,
-            };
-
-            dlg.AcceptButton = btnOk;
-            dlg.CancelButton = btnCancel;
-            dlg.Controls.AddRange([lblInfo, numDepth, btnOk, btnCancel]);
-
-            return dlg.ShowDialog(this) == DialogResult.OK ? (int)numDepth.Value : -1;
-        }
-
-        private void CancelClassification()
-        {
-            _classifyCts?.Cancel();
-        }
+        private void CancelClassification() => _analysis.CancelReview();
 
         private async Task ClassifyMoves(List<MoveNode> mainLine, int depth)
         {
-            _classifyCts?.Dispose();
-            _classifyCts = new CancellationTokenSource();
-            var ct = _classifyCts.Token;
-
-            // The review's first search stops the position's analysis. Cancel it too: a live
-            // ("go infinite") search would otherwise still post its last lines and arrows,
-            // landing on whatever position the user has stepped to by then.
-            autoAnalysisCts?.Cancel();
-
-            _reviewRunning = true;
-            ApplyModeGating();
-            _analysisCache.Clear();
-            _cachedDepth = depth;
-
-            MoveClassificationResult? classification;
-            try
-            {
-                var svc = new MoveClassificationService(engineService!);
-                classification = await svc.ClassifyAsync(
-                    mainLine,
-                    depth,
-                    _analysisCache,
-                    status => lblStatus.Text = status,
-                    () => RefreshEvalGraph(),
-                    ct);
-            }
-            finally
-            {
-                // Even if the review throws, so the toolbar can't stay locked.
-                _reviewRunning = false;
-                ApplyModeGating();
-            }
-            _classifyCts?.Dispose();
-            _classifyCts = null;
+            var classification = await _analysis.ReviewAsync(mainLine, depth);
             if (CurrentModeController is ClassificationModeController) CurrentModeController = null;
 
             if (classification == null)
@@ -170,7 +56,7 @@ namespace ChessDroid
                 return;
             }
 
-            _currentClassification = classification;
+            _analysis.Review = classification;
 
             isNavigating = true;
             UpdateMoveListWithClassification();
@@ -226,11 +112,11 @@ namespace ChessDroid
 
         private void UpdateMoveListWithClassification()
         {
-            if (_currentClassification == null) return;
+            if (_analysis.Review == null) return;
 
             // O(1) lookup for DrawItem: symbols and colours are read from here on every draw,
             // so they survive the list being rebuilt (variations, navigation).
-            _classificationLookup = _currentClassification.MoveResults.ToDictionary(r => r.Node, r => r);
+            _analysis.ReviewLookup = _analysis.Review.MoveResults.ToDictionary(r => r.Node, r => r);
             moveListBox.Invalidate();
         }
 
