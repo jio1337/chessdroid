@@ -243,6 +243,8 @@ namespace ChessDroid
             this.engineService = sharedEngineService ?? new ChessEngineService(config);
             _analysis = new AnalysisController(this);
             _puzzles = new Modes.Training.PuzzleController(this);
+            _square = new Modes.Training.SquareController(this);
+            _vision = new Modes.Training.VisionController(this);
 
             InitializeComponent();
             AssignThemeRoles();

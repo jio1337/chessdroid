@@ -10,13 +10,10 @@ using ChessDroid.Views;
 
 namespace ChessDroid
 {
-    public partial class AnalysisBoardForm : Form, IPuzzleHost
+    public partial class AnalysisBoardForm : Form, ITrainingHost
     {
         #region Square Training
 
-        private const int TRAINING_WRONG_MS   = 280;
-        private const int TRAINING_CORRECT_MS = 380;
-        private const string TRAINING_EMPTY_FEN = "8/8/8/8/8/8/8/8 w - - 0 1";
         private static readonly Random _trainingRng = new();
 
         private bool _trainingUiVisible;
@@ -34,18 +31,9 @@ namespace ChessDroid
         // position, which otherwise came back with standard castling rules.
         private string? _trainingPre960Fen;
         private bool _trainingPreFlipped;
-        private int  _trainingTargetRow, _trainingTargetCol;
-        private int  _trainingCorrect, _trainingWrong;
-        private int  _trainingQuestions;   // set from numericupdown at round start
-        private int  _trainingTimeLimitSec; // 0 = no limit
-        internal bool _trainingAwaitingNext;
-        private DateTime _trainingRoundStart;
-        private bool _trainingInWrongFlash, _trainingInCorrectFlash;
-        private int  _trainingFlashMs;
-        private int  _trainingCorrectRow, _trainingCorrectCol;
-
-        internal System.Windows.Forms.Timer? _trainingClockTimer;
-        internal System.Windows.Forms.Timer? _trainingFlashTimer;
+        // Square training and Board Vision (Modes/Training/SquareController.cs, VisionController.cs).
+        internal readonly SquareController _square;
+        internal readonly VisionController _vision;
 
         internal TrainingPanel _trainingPanel = null!;
 
@@ -75,27 +63,6 @@ namespace ChessDroid
 
         // Training's Puzzles (Modes/Training/PuzzleController.cs).
         internal readonly PuzzleController _puzzles;
-
-        // Board Vision state
-        // Endgame Drills state
-        private int     _visionCorrect;
-        private int     _visionWrong;
-        private int     _visionStreak;
-        private int     _visionBestStreak;
-        private DateTime _visionStartTime;
-        private string  _visionCurrentSquare = "a1";
-
-        // Board Vision UI refs
-
-        // Board Vision sub-mode
-        private string  _visionSubMode = "training";
-        private int     _visionTimedSeconds = 5;
-        internal System.Windows.Forms.Timer? _visionQuestionTimer;
-        private int     _visionSecondsRemaining;
-        private int     _visionLives;
-        private int     _visionGlobalDurationSeconds = 180;
-        private int     _visionGlobalSecondsRemaining;
-        internal System.Windows.Forms.Timer? _visionGlobalTimer;
 
 
         // ── BtnTraining_Click (replaces the old ShowDialog version) ──────────
@@ -187,12 +154,10 @@ namespace ChessDroid
             // button, or the general bot toggle) is the only way out of a running drill.
             if (DrillBotActive) { lblStatus.Text = "Stop the drill first"; return; }
 
-            _trainingClockTimer?.Stop();
-            _trainingFlashTimer?.Stop();
+            _square.Halt();
             _openingAutoplayTimer?.Stop();
             _puzzles.Halt(hideFinishedButtons: true);
-            _visionQuestionTimer?.Stop();
-            _visionGlobalTimer?.Stop();
+            _vision.Halt();
             _openingRecreatePhase  = false;
             _openingRecreateLocked = false;
             if (_trainingPanel._btnOpHint     != null) _trainingPanel._btnOpHint.Enabled     = false;
@@ -276,8 +241,7 @@ namespace ChessDroid
 
         internal void TrainingShowStartPanel()
         {
-            _trainingClockTimer?.Stop();
-            _trainingFlashTimer?.Stop();
+            _square.Halt();
             _openingAutoplayTimer?.Stop();
             _puzzles.Halt(hideFinishedButtons: false);
             _openingRecreatePhase  = false;
@@ -306,14 +270,6 @@ namespace ChessDroid
             boardControl.InteractionEnabled = false;
         }
 
-        private string TrainingModeKey()
-        {
-            string diff = _trainingPanel._rbTrainingEasy?.Checked == true ? "Easy" : "Challenge";
-            string side = _trainingPanel._rbTrainingRandom?.Checked == true ? "Random"
-                        : _trainingPanel._rbTrainingBlack?.Checked == true  ? "Black" : "White";
-            return $"{diff}-{side}";
-        }
-
         internal void TrainingStartRound()
         {
             boardControl.InteractionEnabled = true;
@@ -322,194 +278,14 @@ namespace ChessDroid
             trainingController.Enter(_trainingSubMode);
             CurrentModeController = trainingController;
             if (_trainingSubMode == TrainingSubMode.Opening) { OpeningTrainingStart();  return; }
-            if (_trainingSubMode == TrainingSubMode.Vision)  { VisionTrainingStart();   return; }
+            if (_trainingSubMode == TrainingSubMode.Vision)  { _vision.Start();   return; }
             if (_trainingSubMode == TrainingSubMode.Puzzle)
             {
                 _puzzles.Start(); return;
             }
             if (_trainingSubMode == TrainingSubMode.Drill) { DrillStart(); return; }
 
-            _trainingPreFen = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _trainingQuestions   = (int)(_trainingPanel._numQuestions?.Value ?? 10);
-            _trainingTimeLimitSec = (int)(_trainingPanel._numTimeLimit?.Value ?? 0);
-            _analysis.Cancel();
-
-            bool playAsBlack = _trainingPanel._rbTrainingBlack?.Checked == true ||
-                               (_trainingPanel._rbTrainingRandom?.Checked == true && _trainingRng.Next(2) == 1);
-            boardControl.IsFlipped = playAsBlack;
-            boardControl.TrainingMode            = true;
-            boardControl.HoverSquareLabelEnabled = _trainingPanel._rbTrainingEasy?.Checked == true;
-            boardControl.HideCoordinates         = _trainingPanel._rbTrainingEasy?.Checked != true;
-            boardControl.LoadFEN(TRAINING_EMPTY_FEN);
-
-            _trainingCorrect = 0;
-            _trainingWrong = 0;
-            _trainingAwaitingNext = false;
-            _trainingInWrongFlash = false;
-            _trainingInCorrectFlash = false;
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            _trainingPanel._pnlTrainingStart!.Visible = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlTrainingGame!.Visible = true;
-
-            _trainingRoundStart = DateTime.Now;
-            _trainingClockTimer?.Start();
-            TrainingNextQuestion();
-        }
-
-        private void TrainingNextQuestion()
-        {
-            _trainingAwaitingNext = false;
-            boardControl.ClearTrainingHighlight();
-
-            if (_trainingPanel._rbTrainingRandom?.Checked == true)
-                boardControl.IsFlipped = _trainingRng.Next(2) == 1;
-
-            _trainingTargetRow = _trainingRng.Next(0, 8);
-            _trainingTargetCol = _trainingRng.Next(0, 8);
-            string name = $"{(char)('a' + _trainingTargetCol)}{8 - _trainingTargetRow}";
-
-            if (_trainingPanel._lblTrainingRound != null)
-                _trainingPanel._lblTrainingRound.Text = $"Question  {_trainingCorrect + _trainingWrong + 1}  /  {_trainingQuestions}";
-            if (_trainingPanel._lblTrainingTarget != null)
-                _trainingPanel._lblTrainingTarget.Text = name;
-
-            TrainingUpdateStats();
-        }
-
-        internal void TrainingSquareClicked(int row, int col)
-        {
-            if (!_trainingGameActive || _trainingAwaitingNext) return;
-            _trainingAwaitingNext = true;
-            _trainingFlashMs = 0;
-
-            if (row == _trainingTargetRow && col == _trainingTargetCol)
-            {
-                _trainingCorrect++;
-                _trainingInWrongFlash = false;
-                _trainingInCorrectFlash = true;
-                boardControl.SetTrainingHighlight(row, col, TrainingColors.Ok);
-            }
-            else
-            {
-                _trainingWrong++;
-                _trainingInWrongFlash = true;
-                _trainingInCorrectFlash = false;
-                _trainingCorrectRow = _trainingTargetRow;
-                _trainingCorrectCol = _trainingTargetCol;
-                boardControl.SetTrainingHighlight(row, col, TrainingColors.Error);
-            }
-
-            TrainingUpdateStats();
-            _trainingFlashTimer?.Start();
-        }
-
-        internal void TrainingFlashTimer_Tick(object? sender, EventArgs e)
-        {
-            _trainingFlashMs += 16;
-
-            if (_trainingInWrongFlash && _trainingFlashMs >= TRAINING_WRONG_MS)
-            {
-                _trainingInWrongFlash = false;
-                _trainingInCorrectFlash = true;
-                _trainingFlashMs = 0;
-                boardControl.SetTrainingHighlight(_trainingCorrectRow, _trainingCorrectCol,
-                    TrainingColors.Ok);
-                return;
-            }
-
-            if (_trainingInCorrectFlash && _trainingFlashMs >= TRAINING_CORRECT_MS)
-            {
-                _trainingInCorrectFlash = false;
-                _trainingFlashTimer?.Stop();
-                boardControl.ClearTrainingHighlight();
-
-                if (_trainingCorrect + _trainingWrong >= _trainingQuestions || TrainingCheckTimeExpired())
-                    TrainingShowResult();
-                else
-                    TrainingNextQuestion();
-            }
-        }
-
-        internal void TrainingUpdateStats()
-        {
-            if (_trainingPanel._lblTrainingScore != null)
-                _trainingPanel._lblTrainingScore.Text = $"{_trainingCorrect} ✓     {_trainingWrong} ✗";
-
-            if (_trainingPanel._lblTrainingTimer != null)
-            {
-                double elapsed = (DateTime.Now - _trainingRoundStart).TotalSeconds;
-                if (_trainingTimeLimitSec > 0)
-                {
-                    double remaining = _trainingTimeLimitSec - elapsed;
-                    if (remaining < 0) remaining = 0;
-                    _trainingPanel._lblTrainingTimer.Text = $"{remaining:F1}s remaining";
-                    _trainingPanel._lblTrainingTimer.ForeColor = remaining <= 10 ? Color.OrangeRed : SystemColors.ControlText;
-                }
-                else
-                {
-                    _trainingPanel._lblTrainingTimer.Text = $"{elapsed:F1}s";
-                    _trainingPanel._lblTrainingTimer.ForeColor = SystemColors.ControlText;
-                }
-            }
-        }
-
-        internal bool TrainingCheckTimeExpired()
-        {
-            if (_trainingTimeLimitSec <= 0) return false;
-            return (DateTime.Now - _trainingRoundStart).TotalSeconds >= _trainingTimeLimitSec;
-        }
-
-        internal void TrainingShowResult()
-        {
-            _trainingClockTimer?.Stop();
-            double elapsed = (DateTime.Now - _trainingRoundStart).TotalSeconds;
-
-            boardControl.ClearTrainingHighlight();
-            boardControl.TrainingMode = false;
-            RestoreBoardAfterTraining();
-
-            if (_trainingPanel._lblTrainingFinalScore != null)
-                _trainingPanel._lblTrainingFinalScore.Text = $"{_trainingCorrect} / {_trainingQuestions} correct  ·  {elapsed:F1}s";
-
-            // Personal best
-            string key = TrainingModeKey();
-            bool newPB = false;
-            if (config != null)
-            {
-                if (!config.TrainingPersonalBests.TryGetValue(key, out var pb))
-                    pb = new TrainingPersonalBest();
-
-                if (_trainingCorrect > pb.BestCorrect ||
-                    (_trainingCorrect == pb.BestCorrect && elapsed < pb.BestTime))
-                {
-                    pb.BestCorrect = _trainingCorrect;
-                    pb.BestQuestions = _trainingQuestions;
-                    pb.BestTime = elapsed;
-                    pb.BestTimePerQuestion = _trainingCorrect > 0 ? elapsed / _trainingCorrect : double.MaxValue;
-                    pb.LastSet = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    config.TrainingPersonalBests[key] = pb;
-                    config.Save();
-                    newPB = true;
-                }
-
-                if (_trainingPanel._lblTrainingPB != null)
-                {
-                    string pbText = pb.BestTime == double.MaxValue
-                        ? ""
-                        : $"PB ({key}): {pb.BestCorrect}/{pb.BestQuestions} in {pb.BestTime:F1}s";
-                    _trainingPanel._lblTrainingPB.Text = newPB ? $"New personal best!  {pbText}" : pbText;
-                }
-            }
-
-            if (_trainingPanel._lblOpMissedMoves != null) _trainingPanel._lblOpMissedMoves.Visible = false;
-            _trainingPanel._pnlTrainingGame!.Visible = false;
-            _trainingPanel._pnlTrainingResult!.Visible = true;
-
-            _ = TriggerAutoAnalysis();
+            _square.Start();
         }
 
         // ── Opening Training ───────────────────────────────────────────────
@@ -538,9 +314,9 @@ namespace ChessDroid
             HighlightButton(_trainingPanel._btnDrillMode,  mode == TrainingSubMode.Drill);
             if (_trainingPanel._btnTrainingStart != null)
                 _trainingPanel._btnTrainingStart.Text = mode == TrainingSubMode.Drill ? "Load position" : "Start";
-            if (mode == TrainingSubMode.Square) UpdateSquarePBLabel();
+            if (mode == TrainingSubMode.Square) _square.UpdatePBLabel();
             if (mode == TrainingSubMode.Puzzle) _puzzles.SetSubMode(_puzzles.SubMode);
-            if (mode == TrainingSubMode.Vision) UpdateVisionPBLabel();
+            if (mode == TrainingSubMode.Vision) _vision.UpdatePBLabel();
             // Re-measure description height now that the panel has its real width
             if (mode == TrainingSubMode.Drill && IsHandleCreated)
                 BeginInvoke(() => SetDrillDescription(_trainingPanel._lblDrillDesc?.Text ?? ""));
@@ -1151,301 +927,7 @@ namespace ChessDroid
             await _match.StartWatchAsync(chapter.ChapterName, chapter.Fen, dlg.WhiteEngine, dlg.BlackEngine);
         }
 
-        // ── Board Vision ───────────────────────────────────────────────────────
-
-        private static readonly string[] _allSquares = Enumerable.Range(0, 64)
-            .Select(i => $"{(char)('a' + i % 8)}{i / 8 + 1}").ToArray();
-
-        private static bool IsLightSquareName(string sq)
-        {
-            int col  = sq[0] - 'a'; // 0-7
-            int rank = sq[1] - '0'; // 1-8
-            return (col + rank) % 2 == 0;
-        }
-
-        private void VisionTrainingStart()
-        {
-            _visionCorrect    = 0;
-            _visionWrong      = 0;
-            _visionStreak     = 0;
-            _visionBestStreak = 0;
-            _visionLives      = 3;
-            _visionStartTime  = DateTime.Now;
-
-            _trainingPreFen     = boardControl.GetFEN();
-            _trainingPreFlipped = boardControl.IsFlipped;
-            _trainingGameActive = true;
-            SetModeSwitchersEnabled(false);
-
-            boardControl.TrainingMode      = false;
-            boardControl.MonochromeMode    = true;
-            boardControl.HideCoordinates   = true;
-            boardControl.IsFlipped         = false;
-            isNavigating = true;
-            boardControl.LoadFEN(TRAINING_EMPTY_FEN);
-            isNavigating = false;
-
-            _materialTop.Visible    = false;
-            _materialBottom.Visible = false;
-
-            bool hasTimed = _visionSubMode != "training";
-            if (_trainingPanel._lblVisionTimer       != null) { _trainingPanel._lblVisionTimer.Visible       = hasTimed;                        _trainingPanel._lblVisionTimer.Text = ""; }
-            if (_trainingPanel._lblVisionLives       != null) { _trainingPanel._lblVisionLives.Visible       = _visionSubMode == "survival";    UpdateVisionLivesLabel(); }
-            if (_trainingPanel._lblVisionGlobalTimer != null) { _trainingPanel._lblVisionGlobalTimer.Visible = _visionSubMode == "timed";       _trainingPanel._lblVisionGlobalTimer.Text = ""; }
-
-            if (_visionSubMode == "timed")
-            {
-                _visionGlobalSecondsRemaining = _visionGlobalDurationSeconds;
-                UpdateVisionGlobalTimerLabel();
-                _visionGlobalTimer?.Start();
-            }
-
-            _trainingPanel._pnlTrainingStart!.Visible  = false;
-            _trainingPanel._pnlTrainingResult!.Visible = false;
-            _trainingPanel._pnlVisionGame!.Visible     = true;
-
-            VisionLoadNext();
-        }
-
-        internal void VisionLoadNext()
-        {
-            if (_trainingPanel._btnVisionNext != null) _trainingPanel._btnVisionNext.Visible = false;
-            _visionCurrentSquare = _allSquares[_trainingRng.Next(_allSquares.Length)];
-            if (_trainingPanel._lblVisionQuestion != null)
-                _trainingPanel._lblVisionQuestion.Text = $"Is  {_visionCurrentSquare}  light or dark?";
-            if (_trainingPanel._lblVisionScore != null)
-                _trainingPanel._lblVisionScore.Text = $"✓ {_visionCorrect}   ✗ {_visionWrong}   Streak: {_visionStreak}";
-            if (_trainingPanel._btnVisionLight != null) _trainingPanel._btnVisionLight.Enabled = true;
-            if (_trainingPanel._btnVisionDark  != null) _trainingPanel._btnVisionDark.Enabled  = true;
-
-            if (_visionSubMode != "training")
-            {
-                _visionSecondsRemaining = _visionTimedSeconds;
-                UpdateVisionTimerLabel();
-                _visionQuestionTimer?.Start();
-            }
-        }
-
-        internal void VisionAnswer(bool guessedLight)
-        {
-            _visionQuestionTimer?.Stop();
-            if (_trainingPanel._btnVisionLight != null) _trainingPanel._btnVisionLight.Enabled = false;
-            if (_trainingPanel._btnVisionDark  != null) _trainingPanel._btnVisionDark.Enabled  = false;
-            VisionHandleResult(IsLightSquareName(_visionCurrentSquare) == guessedLight, timeout: false);
-        }
-
-        private void VisionHandleResult(bool correct, bool timeout)
-        {
-            string squareAnswer = IsLightSquareName(_visionCurrentSquare) ? "Light" : "Dark";
-            if (correct)
-            {
-                _visionCorrect++;
-                _visionStreak++;
-                if (_trainingPanel._lblVisionQuestion != null)
-                    _trainingPanel._lblVisionQuestion.Text = $"{_visionCurrentSquare} — {squareAnswer} ✓";
-            }
-            else
-            {
-                _visionWrong++;
-                _visionStreak = 0;
-                if (_visionSubMode == "survival") { _visionLives--; UpdateVisionLivesLabel(); }
-                if (_trainingPanel._lblVisionQuestion != null)
-                    _trainingPanel._lblVisionQuestion.Text = $"{_visionCurrentSquare} — {squareAnswer}  {(timeout ? "⏱" : "✗")}";
-            }
-
-            if (_trainingPanel._lblVisionScore != null)
-                _trainingPanel._lblVisionScore.Text = $"✓ {_visionCorrect}   ✗ {_visionWrong}   Streak: {_visionStreak}";
-            if (_trainingPanel._lblVisionTimer != null) _trainingPanel._lblVisionTimer.Text = "";
-            if (_visionStreak > _visionBestStreak) _visionBestStreak = _visionStreak;
-
-            if (_visionSubMode == "survival" && _visionLives <= 0)
-            {
-                ScheduleInvoke(900, VisionSurvivalEnd);
-                return;
-            }
-
-            bool manualNext = _visionSubMode == "training" && _trainingPanel._chkVisionAutoNext?.Checked == false;
-            if (manualNext)
-                { if (_trainingPanel._btnVisionNext != null) _trainingPanel._btnVisionNext.Visible = true; }
-            else
-                ScheduleInvoke(correct ? 350 : 700, VisionLoadNext);
-        }
-
-        internal void SetVisionSubMode(string subMode) // "training" | "timed" | "survival"
-        {
-            _visionSubMode = subMode;
-            bool hasTimed = subMode != "training";
-            if (_trainingPanel._pnlVisionTimeRow       != null) _trainingPanel._pnlVisionTimeRow.Visible       = hasTimed;
-            if (_trainingPanel._pnlVisionGlobalTimeRow != null) _trainingPanel._pnlVisionGlobalTimeRow.Visible = subMode == "timed";
-            if (_trainingPanel._pnlVisionAutoNextRow   != null) _trainingPanel._pnlVisionAutoNextRow.Visible   = subMode == "training";
-            if (_trainingPanel._pnlVisionSettings != null)
-                _trainingPanel._pnlVisionSettings.Height = subMode == "timed" ? 180 : hasTimed ? 150 : 146;
-            if (_trainingPanel._lblVisionDesc != null)
-                _trainingPanel._lblVisionDesc.Text = subMode == "survival"
-                    ? "3 lives — wrong or timeout costs a life.\nRun ends when lives reach zero."
-                    : subMode == "timed"
-                    ? "Answer before time runs out.\nTimeout counts as wrong."
-                    : "Is the square light or dark?\nAll 64 squares — no visual clues.";
-            HighlightButton(_trainingPanel._btnVisionSubTraining, subMode == "training");
-            HighlightButton(_trainingPanel._btnVisionSubTimed,    subMode == "timed");
-            HighlightButton(_trainingPanel._btnVisionSubSurvival, subMode == "survival");
-            UpdateVisionPBLabel();
-        }
-
-        internal void UpdateSquarePBLabel()
-        {
-            if (_trainingPanel._lblSquareSettingsPB == null || config == null) return;
-            string key = TrainingModeKey();
-            _trainingPanel._lblSquareSettingsPB.Text = config.TrainingPersonalBests.TryGetValue(key, out var pb) && pb.BestTime != double.MaxValue
-                ? $"Best: {pb.BestCorrect}/{pb.BestQuestions} correct  ·  {pb.BestTime:F1}s"
-                : "";
-        }
-
-        internal void UpdateVisionPBLabel()
-        {
-            if (_trainingPanel._lblVisionSettingsPB == null || config == null) return;
-            string key = _visionSubMode == "survival" ? "Vision-Survival"
-                : $"Vision-Timed-{_visionGlobalDurationSeconds}";
-            if (_visionSubMode == "training")
-                { _trainingPanel._lblVisionSettingsPB.Text = ""; return; }
-            _trainingPanel._lblVisionSettingsPB.Text = config.TrainingPersonalBests.TryGetValue(key, out var pb) && pb.BestCorrect > 0
-                ? $"Best: {pb.BestCorrect} correct"
-                : "";
-        }
-
-        internal void SelectVisionTime(int seconds)
-        {
-            _visionTimedSeconds = seconds;
-            HighlightButton(_trainingPanel._visionTimeBtn3,  seconds == 3);
-            HighlightButton(_trainingPanel._visionTimeBtn5,  seconds == 5);
-            HighlightButton(_trainingPanel._visionTimeBtn10, seconds == 10);
-        }
-
-        internal void SelectVisionGlobalTime(int seconds)
-        {
-            _visionGlobalDurationSeconds = seconds;
-            HighlightButton(_trainingPanel._visionGlobalBtn1, seconds == 60);
-            HighlightButton(_trainingPanel._visionGlobalBtn3, seconds == 180);
-            HighlightButton(_trainingPanel._visionGlobalBtn5, seconds == 300);
-            UpdateVisionPBLabel();
-        }
-
-        internal void VisionGlobalTimer_Tick(object? sender, EventArgs e)
-        {
-            _visionGlobalSecondsRemaining--;
-            UpdateVisionGlobalTimerLabel();
-            if (_visionGlobalSecondsRemaining <= 0)
-            {
-                _visionGlobalTimer!.Stop();
-                _visionQuestionTimer?.Stop();
-                if (_trainingPanel._btnVisionLight != null) _trainingPanel._btnVisionLight.Enabled = false;
-                if (_trainingPanel._btnVisionDark  != null) _trainingPanel._btnVisionDark.Enabled  = false;
-                if (!IsDisposed) Invoke((Action)VisionTimedEnd);
-            }
-        }
-
-        private void UpdateVisionGlobalTimerLabel()
-        {
-            if (_trainingPanel._lblVisionGlobalTimer == null) return;
-            int m = _visionGlobalSecondsRemaining / 60;
-            int s = _visionGlobalSecondsRemaining % 60;
-            _trainingPanel._lblVisionGlobalTimer.Text = $"⏱ {m}:{s:D2}";
-            _trainingPanel._lblVisionGlobalTimer.ForeColor = _visionGlobalSecondsRemaining <= 10
-                ? Color.FromArgb(220, 80, 80)
-                : (Parent?.ForeColor ?? Color.White);
-        }
-
-        private void VisionTimedEnd()
-        {
-            if (config != null)
-            {
-                string key = $"Vision-Timed-{_visionGlobalDurationSeconds}";
-                if (!config.TrainingPersonalBests.TryGetValue(key, out var pb))
-                    pb = new TrainingPersonalBest();
-                double elapsed = _visionGlobalDurationSeconds; // timed mode always runs full duration
-                double tpq     = _visionCorrect > 0 ? elapsed / _visionCorrect : double.MaxValue;
-                if (_visionCorrect > pb.BestCorrect ||
-                    (_visionCorrect == pb.BestCorrect && tpq < pb.BestTimePerQuestion))
-                {
-                    pb.BestCorrect         = _visionCorrect;
-                    pb.BestQuestions       = _visionCorrect + _visionWrong;
-                    pb.BestTime            = elapsed;
-                    pb.BestTimePerQuestion = tpq;
-                    pb.LastSet             = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    config.TrainingPersonalBests[key] = pb;
-                }
-                if (_visionBestStreak > config.VisionBestStreak)
-                    config.VisionBestStreak = _visionBestStreak;
-                config.Save();
-            }
-            VisionEnd($"✓ {_visionCorrect} correct   ✗ {_visionWrong} wrong", $"Best streak: {_visionBestStreak}");
-        }
-
-        internal void VisionQuestionTimer_Tick(object? sender, EventArgs e)
-        {
-            _visionSecondsRemaining--;
-            UpdateVisionTimerLabel();
-            if (_visionSecondsRemaining <= 0)
-            {
-                _visionQuestionTimer!.Stop();
-                if (_trainingPanel._btnVisionLight != null) _trainingPanel._btnVisionLight.Enabled = false;
-                if (_trainingPanel._btnVisionDark  != null) _trainingPanel._btnVisionDark.Enabled  = false;
-                VisionHandleResult(false, timeout: true);
-            }
-        }
-
-        private void UpdateVisionTimerLabel()
-        {
-            if (_trainingPanel._lblVisionTimer == null) return;
-            _trainingPanel._lblVisionTimer.Text = _visionSecondsRemaining > 0 ? $"⏱ {_visionSecondsRemaining}" : "";
-            _trainingPanel._lblVisionTimer.ForeColor = _visionSecondsRemaining <= 2
-                ? Color.FromArgb(220, 80, 80)
-                : (Parent?.ForeColor ?? Color.White);
-        }
-
-        private void UpdateVisionLivesLabel()
-        {
-            if (_trainingPanel._lblVisionLives == null) return;
-            _trainingPanel._lblVisionLives.Text = _visionLives switch { >= 3 => "♥ ♥ ♥", 2 => "♥ ♥", 1 => "♥", _ => "✗" };
-            _trainingPanel._lblVisionLives.ForeColor = _visionLives <= 1 ? Color.FromArgb(220, 80, 80) : Color.FromArgb(200, 80, 80);
-        }
-
-        private void VisionSurvivalEnd()
-        {
-            if (config != null)
-            {
-                string key = "Vision-Survival";
-                if (!config.TrainingPersonalBests.TryGetValue(key, out var pb))
-                    pb = new TrainingPersonalBest();
-                double elapsed = (DateTime.Now - _visionStartTime).TotalSeconds;
-                double tpq     = _visionCorrect > 0 ? elapsed / _visionCorrect : double.MaxValue;
-                if (_visionCorrect > pb.BestCorrect ||
-                    (_visionCorrect == pb.BestCorrect && tpq < pb.BestTimePerQuestion))
-                {
-                    pb.BestCorrect         = _visionCorrect;
-                    pb.BestQuestions       = _visionCorrect + _visionWrong;
-                    pb.BestTime            = elapsed;
-                    pb.BestTimePerQuestion = tpq;
-                    pb.LastSet             = DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-                    config.TrainingPersonalBests[key] = pb;
-                }
-                if (_visionBestStreak > config.VisionBestStreak)
-                    config.VisionBestStreak = _visionBestStreak;
-                config.Save();
-            }
-            VisionEnd($"✓ {_visionCorrect} correct   Best streak: {_visionBestStreak}", "");
-        }
-
         // ── Training helpers ───────────────────────────────────────────────────
-
-        private void VisionEnd(string scoreText, string pbText)
-        {
-            _trainingPanel._pnlVisionGame!.Visible     = false;
-            _trainingPanel._pnlTrainingResult!.Visible = true;
-            if (_trainingPanel._lblTrainingFinalScore != null) _trainingPanel._lblTrainingFinalScore.Text = scoreText;
-            if (_trainingPanel._lblTrainingPB        != null) _trainingPanel._lblTrainingPB.Text = pbText;
-            if (_trainingPanel._lblOpMissedMoves     != null) _trainingPanel._lblOpMissedMoves.Visible = false;
-        }
 
         private void ScheduleInvoke(int delayMs, Action action)
         {
@@ -1478,33 +960,43 @@ namespace ChessDroid
         }
 
         // ── What Training's controllers use of the window ─────────────────────
-        AppConfig? IPuzzleHost.Config => config;
-        ChessBoardControl IPuzzleHost.Board => boardControl;
-        TrainingPanel IPuzzleHost.Panel => _trainingPanel;
-        bool IPuzzleHost.PuzzlesShown => _trainingUiVisible && _trainingSubMode == TrainingSubMode.Puzzle;
-        void IPuzzleHost.SetStatus(string text) => lblStatus.Text = text;
-        void IPuzzleHost.SetNavigating(bool on) => isNavigating = on;
-        void IPuzzleHost.PlayMoveSound(bool isCapture, string san) => PlayMoveSound(isCapture, san);
-        string IPuzzleHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
-        void IPuzzleHost.After(int delayMs, Action action) => ScheduleInvoke(delayMs, action);
-        void IPuzzleHost.Post(Action action) => BeginInvoke(action);
-        void IPuzzleHost.BeginRound()
+        AppConfig? ITrainingHost.Config => config;
+        ChessBoardControl ITrainingHost.Board => boardControl;
+        TrainingPanel ITrainingHost.Panel => _trainingPanel;
+        bool ITrainingHost.IsShown(TrainingSubMode mode) => _trainingUiVisible && _trainingSubMode == mode;
+        bool ITrainingHost.RoundActive => _trainingGameActive;
+        void ITrainingHost.RunNow(Action action) { if (!IsDisposed) Invoke(action); }
+        void ITrainingHost.CancelAnalysis() => _analysis.Cancel();
+        void ITrainingHost.AnalyzeBoard() => _ = TriggerAutoAnalysis();
+        void ITrainingHost.HideMaterialStrips()
+        {
+            _materialTop.Visible    = false;
+            _materialBottom.Visible = false;
+        }
+        Color? ITrainingHost.ParentForeColor => Parent?.ForeColor;
+        void ITrainingHost.SetStatus(string text) => lblStatus.Text = text;
+        void ITrainingHost.SetNavigating(bool on) => isNavigating = on;
+        void ITrainingHost.PlayMoveSound(bool isCapture, string san) => PlayMoveSound(isCapture, san);
+        string ITrainingHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
+        void ITrainingHost.After(int delayMs, Action action) => ScheduleInvoke(delayMs, action);
+        void ITrainingHost.Post(Action action) => BeginInvoke(action);
+        void ITrainingHost.BeginRound()
         {
             _trainingPreFen     = boardControl.GetFEN();
             _trainingPreFlipped = boardControl.IsFlipped;
             _trainingGameActive = true;
             SetModeSwitchersEnabled(false);
         }
-        void IPuzzleHost.RestoreBoard() => RestoreBoardAfterTraining();
-        void IPuzzleHost.RestoreBoardKeepMode()
+        void ITrainingHost.RestoreBoard() => RestoreBoardAfterTraining();
+        void ITrainingHost.RestoreBoardKeepMode()
         {
             boardControl.IsFlipped = _trainingPreFlipped;
             if (_trainingPreFen != null) boardControl.LoadFEN(_trainingPreFen);
             _trainingPreFen    = null;
             _trainingGameActive = false;
         }
-        void IPuzzleHost.ShowHint(string uci, Button? button, Action? onExpire) => ShowTrainingHint(uci, button, onExpire);
-        void IPuzzleHost.Highlight(Button? button, bool active) => HighlightButton(button, active);
+        void ITrainingHost.ShowHint(string uci, Button? button, Action? onExpire) => ShowTrainingHint(uci, button, onExpire);
+        void ITrainingHost.Highlight(Button? button, bool active) => HighlightButton(button, active);
 
         internal void ApplyTrainingTheme()
         {
@@ -1513,9 +1005,7 @@ namespace ChessDroid
             // Re-apply mode + sub-mode + rush time button highlights with current theme
             SetTrainingMode(_trainingSubMode);
             _puzzles.RefreshHighlights();
-            SetVisionSubMode(_visionSubMode);
-            SelectVisionTime(_visionTimedSeconds);
-            SelectVisionGlobalTime(_visionGlobalDurationSeconds);
+            _vision.RefreshHighlights();
         }
 
         #endregion

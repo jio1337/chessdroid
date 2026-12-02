@@ -130,25 +130,10 @@ namespace ChessDroid.Views
 
         private void BuildUi()
         {
-            _form._trainingClockTimer = new System.Windows.Forms.Timer { Interval = 100 };
-            _form._trainingClockTimer.Tick += (_, _) =>
-            {
-                _form.TrainingUpdateStats();
-                if (_form._trainingGameActive && !_form._trainingAwaitingNext && _form.TrainingCheckTimeExpired())
-                {
-                    _form._trainingAwaitingNext = true;
-                    _form._trainingFlashTimer?.Stop();
-                    _form.boardControl.ClearTrainingHighlight();
-                    _form.TrainingShowResult();
-                }
-            };
-            _form._trainingFlashTimer = new System.Windows.Forms.Timer { Interval = 16 };
-            _form._trainingFlashTimer.Tick += _form.TrainingFlashTimer_Tick;
-
             _form._openingAutoplayTimer = new System.Windows.Forms.Timer { Interval = 900 };
             _form._openingAutoplayTimer.Tick += _form.OpeningAutoplayTimer_Tick;
 
-            _form.boardControl.SquareClicked += _form.TrainingSquareClicked;
+            _form.boardControl.SquareClicked += _form._square.SquareClicked;
 
             // Local font factory — every call returns a new instance (safe for WinForms disposal)
             Font F(float size, bool bold = false) =>
@@ -189,8 +174,8 @@ namespace ChessDroid.Views
                 Font = F(10f),
                 AutoSize = true, Location = new Point(0, 50)
             };
-            _rbTrainingEasy.CheckedChanged    += (_, _) => _form.UpdateSquarePBLabel();
-            rbTrainingChallenge.CheckedChanged += (_, _) => _form.UpdateSquarePBLabel();
+            _rbTrainingEasy.CheckedChanged    += (_, _) => _form._square.UpdatePBLabel();
+            rbTrainingChallenge.CheckedChanged += (_, _) => _form._square.UpdatePBLabel();
             pnlMode.Controls.AddRange(new Control[] { lblMode, _rbTrainingEasy, rbTrainingChallenge });
 
             var pnlPerspective = new Panel { Dock = DockStyle.Top, Height = 50 };
@@ -217,9 +202,9 @@ namespace ChessDroid.Views
                 Font = F(10f),
                 AutoSize = true, Location = new Point(160, 24)
             };
-            rbTrainingWhite.CheckedChanged   += (_, _) => _form.UpdateSquarePBLabel();
-            _rbTrainingBlack.CheckedChanged  += (_, _) => _form.UpdateSquarePBLabel();
-            _rbTrainingRandom.CheckedChanged += (_, _) => _form.UpdateSquarePBLabel();
+            rbTrainingWhite.CheckedChanged   += (_, _) => _form._square.UpdatePBLabel();
+            _rbTrainingBlack.CheckedChanged  += (_, _) => _form._square.UpdatePBLabel();
+            _rbTrainingRandom.CheckedChanged += (_, _) => _form._square.UpdatePBLabel();
             pnlPerspective.Controls.AddRange(new Control[]
                 { lblPerspective, rbTrainingWhite, _rbTrainingBlack, _rbTrainingRandom });
 
@@ -321,7 +306,7 @@ namespace ChessDroid.Views
                 foreach (var key in new[] { "Easy-White", "Easy-Black", "Easy-Random", "Challenge-White", "Challenge-Black", "Challenge-Random" })
                     _form.config.TrainingPersonalBests.Remove(key);
                 _form.config.Save();
-                _form.UpdateSquarePBLabel();
+                _form._square.UpdatePBLabel();
             };
 
             // ── Wrap square settings into collapsible panel ────────────
@@ -571,9 +556,9 @@ namespace ChessDroid.Views
                 Text = "Survival", Font = F(9f, true),
                 Location = new Point(176, 4), Size = new Size(82, 24), FlatStyle = FlatStyle.Flat
             };
-            _btnVisionSubTraining.Click += (_, _) => _form.SetVisionSubMode("training");
-            _btnVisionSubTimed.Click    += (_, _) => _form.SetVisionSubMode("timed");
-            _btnVisionSubSurvival.Click += (_, _) => _form.SetVisionSubMode("survival");
+            _btnVisionSubTraining.Click += (_, _) => _form._vision.SetSubMode("training");
+            _btnVisionSubTimed.Click    += (_, _) => _form._vision.SetSubMode("timed");
+            _btnVisionSubSurvival.Click += (_, _) => _form._vision.SetSubMode("survival");
             pnlVisionSub.Controls.AddRange(new Control[] { _btnVisionSubTraining, _btnVisionSubTimed, _btnVisionSubSurvival });
 
             // Time picker row (Timed / Survival)
@@ -586,9 +571,9 @@ namespace ChessDroid.Views
             _visionTimeBtn3  = new Button { Text = "3s",  Font = F(9f), Location = new Point(50,  3), Size = new Size(34, 22), FlatStyle = FlatStyle.Flat };
             _visionTimeBtn5  = new Button { Text = "5s",  Font = F(9f), Location = new Point(88,  3), Size = new Size(34, 22), FlatStyle = FlatStyle.Flat };
             _visionTimeBtn10 = new Button { Text = "10s", Font = F(9f), Location = new Point(126, 3), Size = new Size(38, 22), FlatStyle = FlatStyle.Flat };
-            _visionTimeBtn3.Click  += (_, _) => _form.SelectVisionTime(3);
-            _visionTimeBtn5.Click  += (_, _) => _form.SelectVisionTime(5);
-            _visionTimeBtn10.Click += (_, _) => _form.SelectVisionTime(10);
+            _visionTimeBtn3.Click  += (_, _) => _form._vision.SelectTime(3);
+            _visionTimeBtn5.Click  += (_, _) => _form._vision.SelectTime(5);
+            _visionTimeBtn10.Click += (_, _) => _form._vision.SelectTime(10);
             _pnlVisionTimeRow.Controls.AddRange(new Control[] { lblVisionTimeLabel, _visionTimeBtn3, _visionTimeBtn5, _visionTimeBtn10 });
 
             // Global timer row (Timed only)
@@ -601,9 +586,9 @@ namespace ChessDroid.Views
             _visionGlobalBtn1 = new Button { Text = "1m", Font = F(9f), Location = new Point(50,  3), Size = new Size(34, 22), FlatStyle = FlatStyle.Flat };
             _visionGlobalBtn3 = new Button { Text = "3m", Font = F(9f), Location = new Point(88,  3), Size = new Size(34, 22), FlatStyle = FlatStyle.Flat };
             _visionGlobalBtn5 = new Button { Text = "5m", Font = F(9f), Location = new Point(126, 3), Size = new Size(34, 22), FlatStyle = FlatStyle.Flat };
-            _visionGlobalBtn1.Click += (_, _) => _form.SelectVisionGlobalTime(60);
-            _visionGlobalBtn3.Click += (_, _) => _form.SelectVisionGlobalTime(180);
-            _visionGlobalBtn5.Click += (_, _) => _form.SelectVisionGlobalTime(300);
+            _visionGlobalBtn1.Click += (_, _) => _form._vision.SelectGlobalTime(60);
+            _visionGlobalBtn3.Click += (_, _) => _form._vision.SelectGlobalTime(180);
+            _visionGlobalBtn5.Click += (_, _) => _form._vision.SelectGlobalTime(300);
             _pnlVisionGlobalTimeRow.Controls.AddRange(new Control[] { lblVisionGlobalLabel, _visionGlobalBtn1, _visionGlobalBtn3, _visionGlobalBtn5 });
 
             _lblVisionDesc = new Label
@@ -641,7 +626,7 @@ namespace ChessDroid.Views
                 foreach (var key in new[] { "Vision-Timed-60", "Vision-Timed-180", "Vision-Timed-300", "Vision-Survival" })
                     _form.config.TrainingPersonalBests.Remove(key);
                 _form.config.Save();
-                _form.UpdateVisionPBLabel();
+                _form._vision.UpdatePBLabel();
             };
 
             var pnlVisionTopGap = new Panel { Dock = DockStyle.Top, Height = 8 };
@@ -875,15 +860,15 @@ namespace ChessDroid.Views
                 Location = new Point(130, 2), Size = new Size(120, 38), FlatStyle = FlatStyle.Flat,
                 Anchor = AnchorStyles.None
             };
-            _btnVisionLight.Click += (_, _) => _form.VisionAnswer(true);
-            _btnVisionDark.Click  += (_, _) => _form.VisionAnswer(false);
+            _btnVisionLight.Click += (_, _) => _form._vision.Answer(true);
+            _btnVisionDark.Click  += (_, _) => _form._vision.Answer(false);
             _btnVisionNext = new Button
             {
                 Text = "Next  →", Font = F(9f, true),
                 Dock = DockStyle.Top, Height = 28, FlatStyle = FlatStyle.Flat,
                 Visible = false
             };
-            _btnVisionNext.Click += (_, _) => { if (_btnVisionNext != null) _btnVisionNext.Visible = false; _form.VisionLoadNext(); };
+            _btnVisionNext.Click += (_, _) => { if (_btnVisionNext != null) _btnVisionNext.Visible = false; _form._vision.LoadNext(); };
             pnlVisionButtons.Controls.AddRange(new Control[] { _btnVisionLight, _btnVisionDark });
             pnlVisionButtons.Resize += (_, _) =>
             {
@@ -972,18 +957,14 @@ namespace ChessDroid.Views
             Controls.AddRange(new Control[]
                 { _pnlTrainingStart, _pnlTrainingGame, _pnlPuzzleGame, _pnlVisionGame, _pnlTrainingResult });
 
-            _form._visionQuestionTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _form._visionQuestionTimer.Tick += _form.VisionQuestionTimer_Tick;
-            _form._visionGlobalTimer = new System.Windows.Forms.Timer { Interval = 1000 };
-            _form._visionGlobalTimer.Tick += _form.VisionGlobalTimer_Tick;
 
             _form.SetTrainingMode(TrainingSubMode.Square); // initialize Square mode as default
             _form._puzzles.SetSubMode("training"); // initialize puzzle sub-mode
             _form._puzzles.SelectRushTime(3);            // default 3 min
             _form._puzzles.SelectRating(0, int.MaxValue); // default Any
-            _form.SetVisionSubMode("training");
-            _form.SelectVisionTime(5);
-            _form.SelectVisionGlobalTime(180);
+            _form._vision.SetSubMode("training");
+            _form._vision.SelectTime(5);
+            _form._vision.SelectGlobalTime(180);
             _form.ApplyTrainingTheme();
         }
     }

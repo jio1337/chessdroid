@@ -241,10 +241,24 @@ internal sealed class FormDriver
     public bool BoardTrainingMode => Board.TrainingMode;
     public bool MaterialStripsVisible => Get<Control>("_materialTop").Visible;
 
-    // Square/Vision state: the form's fields, or (after the extraction) their controller's.
-    private T ReadTraining<T>(string name) => Read<T>(name);
-    private void WriteTraining(string name, object value)
-        => typeof(AnalysisBoardForm).GetField(name, Flags)!.SetValue(_form, value);
+    // Square/Vision state, in Modes/Training/SquareController.cs and VisionController.cs.
+    private static readonly Dictionary<string, (string controller, string field)> TrainingFields = new()
+    {
+        ["_trainingTargetRow"] = ("_square", "_targetRow"),
+        ["_trainingTargetCol"] = ("_square", "_targetCol"),
+        ["_visionCurrentSquare"] = ("_vision", "_currentSquare"),
+        ["_visionGlobalDurationSeconds"] = ("_vision", "_globalDurationSeconds"),
+    };
+
+    private (object owner, FieldInfo field) TrainingField(string name)
+    {
+        var (controllerName, fieldName) = TrainingFields[name];
+        var controller = Get<object>(controllerName);
+        return (controller, controller.GetType().GetField(fieldName, Flags)!);
+    }
+
+    private T ReadTraining<T>(string name) { var (o, f) = TrainingField(name); return (T)f.GetValue(o)!; }
+    private void WriteTraining(string name, object value) { var (o, f) = TrainingField(name); f.SetValue(o, value); }
 
     public bool PuzzleAnalyzeVisible
     {

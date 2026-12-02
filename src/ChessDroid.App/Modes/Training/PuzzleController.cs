@@ -5,35 +5,6 @@ using ChessDroid.Views;
 
 namespace ChessDroid.Modes.Training
 {
-    /// <summary>What Training's Puzzles need from the window that shows them.</summary>
-    internal interface IPuzzleHost
-    {
-        AppConfig? Config { get; }
-        ChessBoardControl Board { get; }
-        TrainingPanel Panel { get; }
-        /// <summary>Training is open on Puzzles (a delayed step of a puzzle that was left does nothing).</summary>
-        bool PuzzlesShown { get; }
-
-        void SetStatus(string text);
-        /// <summary>The board is being moved by code (the puzzle's own moves), not by the player.</summary>
-        void SetNavigating(bool on);
-        void PlayMoveSound(bool isCapture, string san);
-        string ToSan(string uciMove, string fenBefore);
-        /// <summary>Runs <paramref name="action"/> on the window's thread after <paramref name="delayMs"/> (not once it closed).</summary>
-        void After(int delayMs, Action action);
-        /// <summary>Queues <paramref name="action"/> on the window's thread.</summary>
-        void Post(Action action);
-        /// <summary>A puzzle round starts: remember the board, lock Training's mode buttons.</summary>
-        void BeginRound();
-        /// <summary>The round is over: the board as it was before it.</summary>
-        void RestoreBoard();
-        /// <summary>As <see cref="RestoreBoard"/>, keeping the mode-controller record (Rush and Gauntlet ends).</summary>
-        void RestoreBoardKeepMode();
-        /// <summary>Highlights the square the hint's move starts from, with <paramref name="button"/> off until it fades.</summary>
-        void ShowHint(string uci, Button? button, Action? onExpire);
-        void Highlight(Button? button, bool active);
-    }
-
     /// <summary>
     /// Training's Puzzles: Training (endless, with streaks), Rush (against the clock),
     /// Gauntlet (until the first mistake) and the Daily puzzle. Owns the puzzle queue, the
@@ -43,9 +14,9 @@ namespace ChessDroid.Modes.Training
     /// </summary>
     internal sealed class PuzzleController
     {
-        private readonly IPuzzleHost _host;
+        private readonly ITrainingHost _host;
 
-        public PuzzleController(IPuzzleHost host) => _host = host;
+        public PuzzleController(ITrainingHost host) => _host = host;
 
         private TrainingPanel P => _host.Panel;
         private ChessBoardControl Board => _host.Board;
@@ -125,7 +96,7 @@ namespace ChessDroid.Modes.Training
         private int     _streakBest;
         private int     _hintsUsed;
 
-        private bool RoundActive => _host.PuzzlesShown && Active;
+        private bool RoundActive => _host.IsShown(TrainingSubMode.Puzzle) && Active;
 
         /// <summary>Training opened: puzzles come from <paramref name="folder"/>; Puzzles is offered only when it has some.</summary>
         public void UseFolder(string folder)
