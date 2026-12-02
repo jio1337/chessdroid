@@ -1,0 +1,83 @@
+namespace ChessDroid.Tests.App.FormTests;
+
+/// <summary>
+/// Position analysis and game review (Analyze) in the real main window against Stockfish 18
+/// at a fixed depth (skipped where the engine is absent, e.g. CI). Written against the code
+/// before the analysis was moved out of the form, and passing on both.
+/// </summary>
+[Collection("Form")]
+public class AnalysisFormTests
+{
+    // Blackburne Shilling: 5.Nxf7?? loses to 5...Qxg2, and the game ends 7...Nf3#.
+    private const string ShillingGame = "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 4. Nxe5 Qg5 5. Nxf7 Qxg2 6. Rf1 Qxe4+ 7. Be2 Nf3# 0-1";
+    // Out of every book: White to move, a quiet middlegame.
+    private const string Middlegame = "r1bq1rk1/pp3ppp/2n1pn2/3p4/1bPP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8";
+
+    [EngineFact]
+    public void APositionGetsItsLinesArrowAndEvalAndRevisitingItUsesTheCache() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(10);
+        Assert.Equal("Analysis complete (depth 10)", d.Status);
+        Assert.NotEmpty(d.BookArrows);                       // the start position is in the book:
+        Assert.Empty(d.EngineArrows);                        // book arrows instead of the engine's
+
+        await d.AnalyseAfter(() => d.LoadFen(Middlegame));
+        Assert.Equal("Analysis complete (depth 10)", d.Status);
+        Assert.Empty(d.BookArrows);
+        Assert.Single(d.EngineArrows);                       // one arrow: the best line's first move
+        Assert.NotEqual("0", d.EvalBar);
+        Assert.Contains("Opening: Out of book", d.AnalysisText);
+        Assert.Matches(@"(?m)^[+-]\d+\.\d\d \S", d.AnalysisText);   // the best line, e.g. "-3.78 c5 b6 ..."
+
+        await d.AnalyseAfter(() => d.UserMove(d.EngineArrows[0]));
+        Assert.Equal("Analysis complete (depth 10)", d.Status);
+        await d.AnalyseAfter(() => Assert.True(d.Key(Keys.Left)));
+        Assert.Equal("Analysis complete (depth 10) (cached)", d.Status);
+    });
+
+    [EngineFact]
+    public void MateAndStalemateAreRecognisedWithoutTheEngine() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(10);
+        await d.AnalyseAfter(() => d.LoadFen("R6k/6pp/8/8/8/8/8/6K1 b - - 1 1"));   // Ra8#
+        Assert.Equal("Checkmate — White wins", d.Status);
+        Assert.Equal("M1", d.EvalBar);
+        Assert.Empty(d.EngineArrows);
+
+        await d.AnalyseAfter(() => d.LoadFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1"));    // stalemate
+        Assert.Equal("Stalemate — Draw", d.Status);
+        Assert.Equal("0", d.EvalBar);
+    });
+
+    [EngineFact]
+    public void AnalyzeReviewsTheGameAndMarksTheBlunder() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(8);
+        d.ImportPgn(ShillingGame);
+        await d.StartReview(8);
+        Assert.False(d.ReviewRunning);
+        Assert.Matches(@"^Game review — White \d+[.,]\d% {2}Black \d+[.,]\d%$", d.Status);
+        Assert.Equal("??", d.ReviewSymbol(9));               // 5.Nxf7??
+        Assert.Contains("Game Review", d.AnalysisText);
+        Assert.Contains("5. Nxf7??", d.AnalysisText);         // a key moment
+
+        // The review is kept: its evals feed the analysis of the positions it went through.
+        await d.AnalyseAfter(() => d.ClickMoveListRow(4, blackHalf: false));   // 5.Nxf7
+        Assert.EndsWith("(cached)", d.Status);
+    });
+
+    [EngineFact]
+    public void AnalyzeCanBeCancelled() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(8);
+        d.ImportPgn(ShillingGame);
+        var review = d.StartReview(18);
+        await Task.Delay(300);
+        Assert.True(d.ReviewRunning);
+        d.CancelReview();
+        await review;
+        Assert.False(d.ReviewRunning);
+        Assert.Equal("Classification cancelled", d.Status);
+        Assert.Null(d.ReviewSymbol(9));
+    });
+}

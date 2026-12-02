@@ -252,6 +252,73 @@ internal sealed class FormDriver
         return sans;
     }
 
+    // ── Analysis ─────────────────────────────────────────────────────────
+    /// <summary>
+    /// Starts the analysis engine (Stockfish 18) at a fixed depth, as choosing it in Settings
+    /// does, and waits for the start position's analysis.
+    /// </summary>
+    public async Task StartAnalysisEngineAsync(int depth)
+    {
+        var config = Get<AppConfig>("config");
+        config.EnginesFolder = EngineFactAttribute.EnginesFolder;
+        config.SelectedEngine = "stockfish18.exe";
+        config.EngineDepth = depth;
+        await (Task)Invoke("InitializeEngineAsync")!;
+        await WaitForAnalysisAsync();
+    }
+
+    /// <summary>Does <paramref name="action"/> (a move, a key, loading a position) and waits for the new position's analysis.</summary>
+    public Task AnalyseAfter(Action action)
+    {
+        Get<Label>("lblStatus").Text = "";   // the previous position's "Analysis complete" must not count
+        action();
+        return WaitForAnalysisAsync();
+    }
+
+    /// <summary>Waits until the position on the board has been analysed (fixed depth).</summary>
+    public Task WaitForAnalysisAsync()
+        => WaitUntil(() => Status.StartsWith("Analysis complete", StringComparison.Ordinal)
+                           || Status.StartsWith("Checkmate", StringComparison.Ordinal)
+                           || Status.StartsWith("Stalemate", StringComparison.Ordinal), "the analysis", 30);
+
+    /// <summary>The board's arrows (from-to squares, e.g. "e2e4"): engine lines, book moves, threats.</summary>
+    public List<string> EngineArrows => Arrows("engineArrows");
+    public List<string> BookArrows => Arrows("_bookArrows");
+    public List<string> ThreatArrows => Arrows("_threatArrows");
+
+    private List<string> Arrows(string field)
+    {
+        var list = (System.Collections.IEnumerable)typeof(ChessBoardControl).GetField(field, Flags)!.GetValue(Board)!;
+        var result = new List<string>();
+        foreach (var o in list)
+        {
+            var t = (System.Runtime.CompilerServices.ITuple)o;
+            result.Add($"{(char)('a' + (int)t[1]!)}{8 - (int)t[0]!}{(char)('a' + (int)t[3]!)}{8 - (int)t[2]!}");
+        }
+        return result;
+    }
+
+    /// <summary>Starts Analyze (game review) of the main line at <paramref name="depth"/>, as its dialog's OK does.</summary>
+    public Task StartReview(int depth) => (Task)Invoke("ClassifyMoves", Tree.GetMainLine(), depth)!;
+    public bool ReviewRunning => Get<CancellationTokenSource?>("_classifyCts") != null;
+    public void CancelReview() => Invoke("CancelClassification");
+    /// <summary>The review symbol ("??", "!", ...) shown next to the main line's move <paramref name="ply"/> (1-based).</summary>
+    public string? ReviewSymbol(int ply)
+    {
+        var node = Tree.GetMainLine()[ply - 1];
+        return AnalysisBoardForm.ReviewSymbolFor(Get<Dictionary<MoveNode, MoveReviewResult>?>("_classificationLookup"), node);
+    }
+    /// <summary>What the eval bar heads for: centipawns (White's view), or "M3" / "M-2" for a mate.</summary>
+    public string EvalBar
+    {
+        get
+        {
+            var bar = Get<EvalBarControl>("evalBar");
+            T F<T>(string name) => (T)typeof(EvalBarControl).GetField(name, Flags)!.GetValue(bar)!;
+            return F<bool>("isMate") ? "M" + F<int>("mateIn") : F<double>("_targetEvaluation").ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+    }
+
     /// <summary>Plays a move on the board as the user would (drag/click).</summary>
     public void UserMove(string uci) { Board.MakeMove(uci); Application.DoEvents(); }
 
