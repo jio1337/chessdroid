@@ -529,6 +529,25 @@ namespace ChessDroid.Services
             return string.Join(", ", text.Split(ThreatListSeparator, StringSplitOptions.None).Where(p => !drop(p.Trim())));
         }
 
+        /// <summary>
+        /// The label of a best move that is the only one keeping the position: "only saving move",
+        /// "only winning move" when the side to move is already decisively better (+1.50 or more),
+        /// otherwise "only good move".
+        /// </summary>
+        private static string OnlyMoveLabel(string evaluation, string fen, bool isSavingMove)
+        {
+            if (isSavingMove) return "⚡ only saving move";
+            double? best = MovesExplanation.ParseEvaluation(evaluation);
+            double sideEval = 0.0;
+            if (best.HasValue)
+            {
+                var parts = fen.Split(' ');
+                bool whiteToMove = parts.Length > 1 && parts[1] == "w";
+                sideEval = whiteToMove ? best.Value : -best.Value;
+            }
+            return sideEval >= 1.50 ? "⚡ only winning move" : "⚡ only good move";
+        }
+
         public void DisplayMoveLine(
             string label,
             string sanMove,
@@ -595,28 +614,9 @@ namespace ChessDroid.Services
                 if (!string.IsNullOrEmpty(cleanedExplanation))
                 {
                     // Add "only winning/saving/good move" indicator if applicable
-                    string criticalPrefix = "";
-                    if (isOnlyWinningMove)
-                    {
-                        if (isSavingMove)
-                        {
-                            criticalPrefix = "⚡ only saving move, ";
-                        }
-                        else
-                        {
-                            // "only winning move" only when the position is already decisive (>= 1.50).
-                            // For slight/clear advantages, "only good move" is more accurate.
-                            double? bestParsed = MovesExplanation.ParseEvaluation(evaluation);
-                            double sideEval = 0.0;
-                            if (bestParsed.HasValue)
-                            {
-                                var fenPts = completeFen.Split(' ');
-                                bool wtm = fenPts.Length > 1 && fenPts[1] == "w";
-                                sideEval = wtm ? bestParsed.Value : -bestParsed.Value;
-                            }
-                            criticalPrefix = sideEval >= 1.50 ? "⚡ only winning move, " : "⚡ only good move, ";
-                        }
-                    }
+                    string criticalPrefix = isOnlyWinningMove
+                        ? OnlyMoveLabel(evaluation, completeFen, isSavingMove) + ", "
+                        : "";
 
                     // Add classification label if provided (e.g., "BLUNDER" for second/third best when only winning move)
                     if (classification.HasValue && !string.IsNullOrEmpty(classification.Value.label))
@@ -664,8 +664,7 @@ namespace ChessDroid.Services
                     // Show "only winning/saving move" first if applicable
                     else if (isOnlyWinningMove)
                     {
-                        string preciseLabel = isSavingMove ? "⚡ only saving move" : "⚡ only winning move";
-                        AppendTextWithFormat(preciseLabel, richTextBox.BackColor, explanationColor, FontStyle.Italic);
+                        AppendTextWithFormat(OnlyMoveLabel(evaluation, completeFen, isSavingMove), richTextBox.BackColor, explanationColor, FontStyle.Italic);
                         if (!string.IsNullOrEmpty(defensesText) || !string.IsNullOrEmpty(threatsText))
                         {
                             AppendTextWithFormat(" | ", richTextBox.BackColor, GetThemeColor(Color.Gray, Color.DarkSlateGray), FontStyle.Regular);
