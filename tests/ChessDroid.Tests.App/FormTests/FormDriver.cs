@@ -30,6 +30,8 @@ internal sealed class FormDriver
         => Get<ListBox>("moveListBox").Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
     public int SelectedRow => Get<ListBox>("moveListBox").SelectedIndex;
     public string CurrentSan => Tree.CurrentNode.SanMove ?? "";
+    /// <summary>The position the game in the move list starts from.</summary>
+    public string StartFen => Tree.Root.FEN;
     public IReadOnlyList<string> LegalMoves => Board.GetAllLegalMovesUci();
 
     /// <summary>Is the toolbar button for this action enabled? Names are the user-facing buttons.</summary>
@@ -404,6 +406,79 @@ internal sealed class FormDriver
         await WaitUntil(() => DrillWatchActive, "Watch Engines to start", 30);
         pick.Dispose();
     }
+
+    // ── Drills ───────────────────────────────────────────────────────────
+    /// <summary>Opens Training on Drills, its study and position lists.</summary>
+    public void OpenDrills()
+    {
+        Click("Training");
+        PanelControl<Button>("_btnDrillMode").PerformClick();
+    }
+
+    public IReadOnlyList<string> DrillStudies => ComboItems("_cmbDrillStudy");
+    public IReadOnlyList<string> DrillPositions => ComboItems("_cmbDrillChapter");
+    public void SelectDrillStudy(int index) => PanelControl<ComboBox>("_cmbDrillStudy").SelectedIndex = index;
+    public void SelectDrillPosition(int index) => PanelControl<ComboBox>("_cmbDrillChapter").SelectedIndex = index;
+    public string DrillDescription => PanelControl<RichTextBox>("_lblDrillDesc").Text;
+    public int DrillDescriptionHeight => PanelControl<RichTextBox>("_lblDrillDesc").Height;
+
+    /// <summary>The drill panel's "Practice vs Bot" / "Stop Practice" button.</summary>
+    public void ClickDrillPractice() => PanelControl<Button>("_btnDrillVsBot").PerformClick();
+    public string DrillPracticeButtonText => PanelControl<Button>("_btnDrillVsBot").Text;
+    public bool DrillBotActive => Read<bool>("DrillBotActive");
+
+    /// <summary>The drill panel's controls a drill game locks, by user-facing name, with whether each is enabled.</summary>
+    public IReadOnlyDictionary<string, bool> DrillLocks => new Dictionary<string, bool>
+    {
+        ["Study"] = PanelControl<Control>("_cmbDrillStudy").Enabled,
+        ["Position"] = PanelControl<Control>("_cmbDrillChapter").Enabled,
+        ["Load position"] = PanelControl<Control>("_btnTrainingStart").Enabled,
+        ["Watch engines"] = PanelControl<Control>("_btnDrillWatchEngines").Enabled,
+        ["Square"] = PanelControl<Control>("_btnSqMode").Enabled,
+        ["Opening"] = PanelControl<Control>("_btnOpMode").Enabled,
+        ["Puzzles"] = PanelControl<Control>("_btnPuzzleMode").Enabled,
+        ["Vision"] = PanelControl<Control>("_btnVisionMode").Enabled,
+        ["Drills"] = PanelControl<Control>("_btnDrillMode").Enabled,
+    };
+
+    /// <summary>Engines are looked for in <paramref name="folder"/>, with <paramref name="selected"/> the configured one.</summary>
+    public void UseEngines(string folder, string selected)
+    {
+        Config.EnginesFolder = folder;
+        Config.SelectedEngine = selected;
+    }
+
+    /// <summary>
+    /// Presses "Practice vs Bot" and answers its dialog as a user would (Start, or Cancel with
+    /// <paramref name="cancel"/>), dismissing the "Elo targeting not supported" notice if shown.
+    /// </summary>
+    public async Task StartDrillPracticeAsync(bool cancel = false)
+    {
+        bool answered = false;
+        var pick = new System.Windows.Forms.Timer { Interval = 100 };
+        pick.Tick += (_, _) =>
+        {
+            var notice = FindWindow(null, "Elo Targeting Not Supported");
+            if (notice != IntPtr.Zero) PostMessage(notice, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+            var dialog = Application.OpenForms.OfType<BotSettingsDialog>().FirstOrDefault();
+            if (dialog == null || answered) return;
+            answered = true;
+            if (cancel) dialog.DialogResult = DialogResult.Cancel;
+            else dialog.btnStart.PerformClick();
+        };
+        pick.Start();
+        try
+        {
+            ClickDrillPractice();
+            await WaitUntil(() => answered, "the Practice vs Bot dialog", 10);
+            await WaitUntil(() => cancel || DrillBotActive || DrillPracticeButtonText == "⚔ Practice vs Bot",
+                "the practice game to start or fail", 30);
+        }
+        finally { pick.Dispose(); }
+    }
+
+    private IReadOnlyList<string> ComboItems(string field)
+        => PanelControl<ComboBox>(field).Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
 
     public bool DrillWatchActive => Read<bool>("DrillWatchActive");
     private Button DrillWatchButton
