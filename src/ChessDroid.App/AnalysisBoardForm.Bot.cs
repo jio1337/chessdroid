@@ -203,8 +203,7 @@ namespace ChessDroid
         private void FinishDrillPractice()
         {
             RestoreChallengeSnapshot(triggerAnalysis: false);
-            SetDrillControlsEnabled(true);
-            if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
+            _drills.PracticeEnded();
             if (CurrentModeController is TrainingModeController) CurrentModeController = null;
         }
 

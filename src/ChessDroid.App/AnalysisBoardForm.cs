@@ -185,7 +185,7 @@ namespace ChessDroid
 
         /// <summary>
         /// CHESSDROID_AUDIT.md §4, third slice: BtnStartMatch_Click and
-        /// DrillWatchEnginesAsync each had their own copy of "if (bot game active) {
+        /// the drill's Watch Engines each had their own copy of "if (bot game active) {
         /// lblStatus.Text = "Stop bot mode first"; return; }" — a smaller duplicated family
         /// than RequireAnalysisMode/RequireMatchNotRunning (2 sites, not 4 or 7), same shape
         /// and same zero-behavior-change consolidation. Not merged into either of those: this
@@ -220,8 +220,6 @@ namespace ChessDroid
         private bool _boardColorSavedMonochrome;
         private int  _boardColorSavedIndex = -1;
         private System.Windows.Forms.Timer? _boardColorHoverTimer;
-        internal System.Windows.Forms.Timer? _drillHoverTimer;
-        internal int _drillHoverLastIdx = -1;
 
         private readonly AudioService _audioService = new();
 
@@ -244,6 +242,7 @@ namespace ChessDroid
             _square = new Modes.Training.SquareController(this);
             _vision = new Modes.Training.VisionController(this);
             _opening = new Modes.Training.OpeningController(this);
+            _drills = new Modes.Training.DrillController(this);
 
             InitializeComponent();
             AssignThemeRoles();
@@ -747,20 +746,6 @@ namespace ChessDroid
             int? idx = ChessDroid.Controls.ComboBoxHoverHelper.GetHoveredIndex(cmbBoardColor);
             if (idx == null) return;
             ApplyBoardColorPreview(idx.Value);
-        }
-
-        internal void DrillHoverTimer_Tick(object? sender, EventArgs e)
-        {
-            if (_trainingPanel._cmbDrillChapter == null) return;
-            int? idx = ChessDroid.Controls.ComboBoxHoverHelper.GetHoveredIndex(_trainingPanel._cmbDrillChapter);
-            if (idx == null || idx == _drillHoverLastIdx) return;
-            _drillHoverLastIdx = idx.Value;
-            string study = _trainingPanel._cmbDrillStudy?.SelectedItem?.ToString() ?? "";
-            var chapters = GetChaptersForStudy(study);
-            var ch = idx.Value < chapters.Count ? chapters[idx.Value] : null;
-            if (ch == null) return;
-            SetDrillDescription(ch.Description);
-            boardControl.LoadFEN(ch.Fen);
         }
 
         private void CmbBoardColor_DropDownClosed(object? sender, EventArgs e)

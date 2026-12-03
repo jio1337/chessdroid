@@ -655,7 +655,7 @@ namespace ChessDroid.Views
                 Text = "⚔ Practice vs Bot", Dock = DockStyle.Top, Height = 28,
                 Font = F(9f), FlatStyle = FlatStyle.Flat
             };
-            _btnDrillVsBot.Click += (_, _) => _ = _form.DrillPracticeAsync();
+            _btnDrillVsBot.Click += (_, _) => _ = _form._drills.PracticeAsync();
             var pnlDrillVsBotGap = new Panel { Dock = DockStyle.Top, Height = 4 };
             _btnDrillWatchEngines = new Button
             {
@@ -665,28 +665,13 @@ namespace ChessDroid.Views
             _btnDrillWatchEngines.Click += (_, _) =>
             {
                 if (_form.DrillWatchActive) { _form.StopEngineMatch(); return; }
-                _ = _form.DrillWatchEnginesAsync();
+                _ = _form._drills.WatchAsync();
             };
             var pnlDrillWatchGap = new Panel { Dock = DockStyle.Top, Height = 6 };
-            _cmbDrillStudy.SelectedIndexChanged += (_, _) => _form.PopulateDrillChapters();
-            _cmbDrillChapter.SelectedIndexChanged += (_, _) =>
-            {
-                var ch = _form.SelectedDrillChapter();
-                _form.SetDrillDescription(ch?.Description ?? "");
-                if (ch != null && _form._trainingSubMode == TrainingSubMode.Drill)
-                    _form.boardControl.LoadFEN(ch.Fen);
-            };
-            _cmbDrillChapter.DropDown += (_, _) =>
-            {
-                _form._drillHoverLastIdx = -1;
-                if (_form._drillHoverTimer == null)
-                {
-                    _form._drillHoverTimer = new System.Windows.Forms.Timer { Interval = 50 };
-                    _form._drillHoverTimer.Tick += _form.DrillHoverTimer_Tick;
-                }
-                _form._drillHoverTimer.Start();
-            };
-            _cmbDrillChapter.DropDownClosed += (_, _) => _form._drillHoverTimer?.Stop();
+            _cmbDrillStudy.SelectedIndexChanged += (_, _) => _form._drills.ListPositions();
+            _cmbDrillChapter.SelectedIndexChanged += (_, _) => _form._drills.PositionPicked();
+            _cmbDrillChapter.DropDown += (_, _) => _form._drills.PositionListOpened();
+            _cmbDrillChapter.DropDownClosed += (_, _) => _form._drills.PositionListClosed();
             // DockStyle.Top: last = topmost
             _pnlDrillSettings.Controls.AddRange(new Control[]
                 { _btnDrillVsBot, pnlDrillVsBotGap, _btnDrillWatchEngines, pnlDrillWatchGap, _lblDrillDesc, _cmbDrillChapter, lblChapter, _cmbDrillStudy, lblStudy });

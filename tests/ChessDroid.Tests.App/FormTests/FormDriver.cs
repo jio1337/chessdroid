@@ -338,7 +338,7 @@ internal sealed class FormDriver
     public Control ShowDrillDescription(string text)
     {
         Invoke("SetTrainingMode", TrainingSubMode.Drill);
-        Invoke("SetDrillDescription", text);
+        Drills.SetDescription(text);
         var panel = Get<object>("_trainingPanel");
         return (Control)panel.GetType().GetField("_lblDrillDesc", Flags)!.GetValue(panel)!;
     }
@@ -402,7 +402,7 @@ internal sealed class FormDriver
             ((Button)typeof(DrillWatchDialog).GetField("btnStart", Flags)!.GetValue(dialog)!).PerformClick();
         };
         pick.Start();
-        _ = (Task)Invoke("DrillWatchEnginesAsync")!;
+        _ = Drills.WatchAsync();
         await WaitUntil(() => DrillWatchActive, "Watch Engines to start", 30);
         pick.Dispose();
     }
@@ -495,7 +495,7 @@ internal sealed class FormDriver
         finally { pick.Dispose(); }
     }
 
-    private IReadOnlyList<string> ComboItems(string field)
+    private List<string> ComboItems(string field)
         => PanelControl<ComboBox>(field).Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
 
     public bool DrillWatchActive => Read<bool>("DrillWatchActive");
@@ -712,6 +712,7 @@ internal sealed class FormDriver
     // ── Internals ────────────────────────────────────────────────────────
     private ChessBoardControl Board => Get<ChessBoardControl>("boardControl");
     private MoveTree Tree => Get<MoveTree>("moveTree");
+    private ChessDroid.Modes.Training.DrillController Drills => Get<ChessDroid.Modes.Training.DrillController>("_drills");
     private ChessDroid.Modes.AnalysisController Analysis => Get<ChessDroid.Modes.AnalysisController>("_analysis");
 
     private static string ButtonField(string button) => button switch

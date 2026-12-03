@@ -7,7 +7,7 @@ using ChessDroid.Views;
 
 namespace ChessDroid
 {
-    public partial class AnalysisBoardForm : Form, ITrainingHost
+    public partial class AnalysisBoardForm : Form, IDrillHost
     {
         #region Square Training
 
@@ -38,9 +38,8 @@ namespace ChessDroid
         // Opening training (Modes/Training/OpeningController.cs).
         internal readonly OpeningController _opening;
 
-        // Drills
-        private List<EndgameChapter> _drillChapters = new();
-        private string?  _drillsFolder;
+        // Training's Drills (Modes/Training/DrillController.cs).
+        internal readonly DrillController _drills;
 
         // Training's Puzzles (Modes/Training/PuzzleController.cs).
         internal readonly PuzzleController _puzzles;
@@ -82,13 +81,7 @@ namespace ChessDroid
 
             _puzzles.UseFolder(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Puzzles"));
 
-            _drillsFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Drills");
-            if (EndgameDrillService.HasDrills(_drillsFolder))
-            {
-                _drillChapters = EndgameDrillService.LoadFromFolder(_drillsFolder);
-                if (_trainingPanel._btnDrillMode != null) _trainingPanel._btnDrillMode.Visible = true;
-                PopulateDrillStudies();
-            }
+            _drills.UseFolder(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Drills"));
 
             _analysis.Cancel();
             lblStatus.Text = "";
@@ -133,10 +126,10 @@ namespace ChessDroid
             if (DrillWatchActive) { StopEngineMatch(); return; }
 
             // Drill vs Bot deliberately keeps the training panel visible while the bot game
-            // is live (see DrillPracticeAsync's "no StopTraining — we keep the training panel
+            // is live (see DrillController.PracticeAsync's "no StopTraining — we keep the training panel
             // visible" comment). Letting StopTraining run anyway — reachable via BtnMatch_Click
             // or BtnTraining_Click, both of which call it whenever _trainingUiVisible is true —
-            // would hide the drill UI and re-enable every button SetDrillControlsEnabled just
+            // would hide the drill UI and re-enable every button the drill just
             // locked (New Game, mode switchers, etc.) while the bot engine keeps playing
             // underneath, unseen. Block instead; StopBotMode() (the drill's own Stop Practice
             // button, or the general bot toggle) is the only way out of a running drill.
@@ -279,7 +272,7 @@ namespace ChessDroid
             {
                 _puzzles.Start(); return;
             }
-            if (_trainingSubMode == TrainingSubMode.Drill) { DrillStart(); return; }
+            if (_trainingSubMode == TrainingSubMode.Drill) { _drills.Start(); return; }
 
             _square.Start();
         }
@@ -313,226 +306,10 @@ namespace ChessDroid
             if (mode == TrainingSubMode.Vision) _vision.UpdatePBLabel();
             // Re-measure description height now that the panel has its real width
             if (mode == TrainingSubMode.Drill && IsHandleCreated)
-                BeginInvoke(() => SetDrillDescription(_trainingPanel._lblDrillDesc?.Text ?? ""));
+                BeginInvoke(() => _drills.RefreshDescription());
         }
 
         // ── Puzzle Training ────────────────────────────────────────────────────
-
-        // ── Endgame Drills ─────────────────────────────────────────────────────
-
-        private void SetDrillControlsEnabled(bool enabled)
-        {
-            if (_trainingPanel._cmbDrillStudy         != null) _trainingPanel._cmbDrillStudy.Enabled         = enabled;
-            if (_trainingPanel._cmbDrillChapter       != null) _trainingPanel._cmbDrillChapter.Enabled       = enabled;
-            if (_trainingPanel._btnTrainingStart      != null) _trainingPanel._btnTrainingStart.Enabled      = enabled;
-            if (_trainingPanel._btnDrillWatchEngines  != null) _trainingPanel._btnDrillWatchEngines.Enabled  = enabled;
-            // Lock mode-switcher buttons so the user can't leave drill mode mid-game
-            if (_trainingPanel._btnSqMode     != null) _trainingPanel._btnSqMode.Enabled     = enabled;
-            if (_trainingPanel._btnOpMode     != null) _trainingPanel._btnOpMode.Enabled     = enabled;
-            if (_trainingPanel._btnPuzzleMode != null) _trainingPanel._btnPuzzleMode.Enabled = enabled;
-            if (_trainingPanel._btnVisionMode != null) _trainingPanel._btnVisionMode.Enabled = enabled;
-            if (_trainingPanel._btnDrillMode  != null) _trainingPanel._btnDrillMode.Enabled  = enabled;
-        }
-
-        internal void SetDrillDescription(string text)
-        {
-            if (_trainingPanel._lblDrillDesc == null || _trainingPanel._pnlDrillSettings == null) return;
-            _trainingPanel._lblDrillDesc.Text = text;
-            const int baseHeight = 152; // panel height without the description
-            const int maxDescHeight = 120; // max visible lines before scrollbar kicks in
-            if (string.IsNullOrEmpty(text))
-            {
-                _trainingPanel._lblDrillDesc.Height = 0;
-            }
-            else
-            {
-                int w = Math.Max(_trainingPanel._pnlDrillSettings.ClientSize.Width, 80);
-                var sz = TextRenderer.MeasureText(text, _trainingPanel._lblDrillDesc.Font,
-                    new Size(w, 9999), TextFormatFlags.WordBreak);
-                _trainingPanel._lblDrillDesc.Height = Math.Min(sz.Height + 6, maxDescHeight);
-            }
-            _trainingPanel._pnlDrillSettings.Height = baseHeight + _trainingPanel._lblDrillDesc.Height;
-        }
-
-        private List<EndgameChapter> GetChaptersForStudy(string? study)
-            => _drillChapters.Where(c => c.StudyName == study).ToList();
-
-        private void PopulateDrillStudies()
-        {
-            if (_trainingPanel._cmbDrillStudy == null) return;
-            _trainingPanel._cmbDrillStudy.Items.Clear();
-            foreach (var name in EndgameDrillService.GetStudyNames(_drillChapters))
-                _trainingPanel._cmbDrillStudy.Items.Add(name);
-            if (_trainingPanel._cmbDrillStudy.Items.Count > 0) _trainingPanel._cmbDrillStudy.SelectedIndex = 0;
-        }
-
-        internal void PopulateDrillChapters()
-        {
-            if (_trainingPanel._cmbDrillStudy == null || _trainingPanel._cmbDrillChapter == null) return;
-            string? study = _trainingPanel._cmbDrillStudy.SelectedItem?.ToString();
-            _trainingPanel._cmbDrillChapter.Items.Clear();
-            int n = 1;
-            foreach (var ch in GetChaptersForStudy(study))
-                _trainingPanel._cmbDrillChapter.Items.Add($"Ch.{n++}: {ch.ChapterName}");
-            if (_trainingPanel._cmbDrillChapter.Items.Count > 0) _trainingPanel._cmbDrillChapter.SelectedIndex = 0;
-        }
-
-        internal EndgameChapter? SelectedDrillChapter()
-        {
-            if (_trainingPanel._cmbDrillStudy == null || _trainingPanel._cmbDrillChapter == null) return null;
-            string? study = _trainingPanel._cmbDrillStudy.SelectedItem?.ToString();
-            int idx = _trainingPanel._cmbDrillChapter.SelectedIndex;
-            if (idx < 0) return null;
-            var chapters = GetChaptersForStudy(study);
-            return idx < chapters.Count ? chapters[idx] : null;
-        }
-
-        private void DrillStart()
-        {
-            var chapter = SelectedDrillChapter();
-            if (chapter == null) { lblStatus.Text = "Select a position first."; return; }
-
-            StopTraining(backToAnalysisPosition: false);
-
-            boardControl.LoadFEN(chapter.Fen);
-            moveTree.Clear(chapter.Fen);
-            UpdateMoveList();
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-
-            // Flip board to match the active side
-            if (!chapter.WhiteToMove && !boardControl.IsFlipped) boardControl.FlipBoard();
-            else if (chapter.WhiteToMove && boardControl.IsFlipped) boardControl.FlipBoard();
-
-            lblStatus.Text = chapter.ChapterName;
-            _ = TriggerAutoAnalysis();
-        }
-
-        internal async Task DrillPracticeAsync()
-        {
-            var chapter = SelectedDrillChapter();
-            if (chapter == null) { lblStatus.Text = "Select a position first."; return; }
-
-            // Button acts as toggle — stop if already running
-            if (BotActive) { StopBotMode(); return; }
-
-            if (!RequireMatchNotRunning("Stop the engine match first")) return;
-            if (string.IsNullOrEmpty(config?.SelectedEngine)) { lblStatus.Text = "No engine configured — click ⚙ to set up"; return; }
-
-            var settings = AskBotSettings(drillMode: true);
-            if (settings == null) return;
-            // User always plays the active side in the drill position
-            settings.BotPlaysWhite = !chapter.WhiteToMove;
-
-            // Lock down drill controls — training panel stays visible the whole session
-            SetDrillControlsEnabled(false);
-            if (_trainingPanel._btnDrillVsBot != null) { _trainingPanel._btnDrillVsBot.Text = "⏹ Stop Practice"; _trainingPanel._btnDrillVsBot.Enabled = true; }
-
-            // Board setup (no StopTraining — we keep the training panel visible)
-            CancelClassification();
-            _analysis.ClearArrows();
-            boardControl.LoadFEN(chapter.Fen);
-            moveTree.Clear(chapter.Fen);
-            var bot = new BotSession(this, config!, settings, isDrill: true);
-            bot.Begin(chapter.Fen);
-            moveListBox.ClearMoves();
-            _analysis.Cache.Clear();
-            _analysis.Review = null;
-            _analysis.ReviewLookup = null;
-            consoleFormatter?.SetActiveClassification(null);
-            analysisOutput.Clear();
-            evalBar?.Reset();
-            UpdateMoveList();
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-
-            // Flip board so user plays the active side
-            bool userPlaysBlack = settings.BotPlaysWhite;
-            if (userPlaysBlack != boardControl.IsFlipped) boardControl.FlipBoard();
-
-            lblStatus.Text = "Starting bot engine...";
-            var (error, eloUnsupported) = await bot.StartEngineAsync(chess960: false);
-            if (error != null)
-            {
-                lblStatus.Text = error;
-                SetDrillControlsEnabled(true);
-                if (_trainingPanel._btnDrillVsBot != null) _trainingPanel._btnDrillVsBot.Text = "⚔ Practice vs Bot";
-                return;
-            }
-            if (eloUnsupported != null) WarnEloUnsupported(eloUnsupported);
-
-            _bot = bot;
-            var drillBotController = new TrainingModeController(this);
-            drillBotController.Enter(TrainingSubMode.Drill);
-            CurrentModeController = drillBotController;
-            btnPlayBot.Text = "⏹";
-            toolTip.SetToolTip(btnPlayBot, "Stop Bot");
-            boardControl.InteractionEnabled = true;
-            ApplyModeGating();
-
-            // Always challenge mode for drills — no eval bar, no engine lines, no hints
-            ApplyChallengeMode();
-
-            string colorLabel = userPlaysBlack ? "Black" : "White";
-            lblStatus.Text = $"Drill — {chapter.ChapterName}  |  {bot.DifficultyLabel()}  |  You play {colorLabel}";
-
-            // Bot moves first only if it's their turn in the drill starting position
-            bool botMovesFirst = settings.BotPlaysWhite == chapter.WhiteToMove;
-            if (botMovesFirst)
-                bot.RequestBotMove();
-            // No TriggerAutoAnalysis — challenge mode suppresses analysis anyway
-        }
-
-        internal async Task DrillWatchEnginesAsync()
-        {
-            var chapter = SelectedDrillChapter();
-            if (chapter == null) { lblStatus.Text = "Select a position first."; return; }
-
-            if (!RequireMatchNotRunning("Stop the engine match first")) return;
-            if (!RequireBotModeNotActive("Stop bot mode first")) return;
-
-            string[] availableEngines = Directory.Exists(config?.GetEnginesPath())
-                ? Directory.GetFiles(config!.GetEnginesPath(), "*.exe")
-                    .Select(Path.GetFileName).Where(f => f != null).Cast<string>().ToArray()
-                : Array.Empty<string>();
-
-            if (availableEngines.Length == 0) { lblStatus.Text = "No engines found in Engines folder"; return; }
-
-            using var dlg = new DrillWatchDialog(ThemeService.IsDarkTheme(config?.Theme),
-                availableEngines, config?.EngineProfiles ?? new(), config?.SelectedEngine ?? "");
-            if (dlg.ShowDialog() != DialogResult.OK) return;
-
-            string enginesPath = config!.GetEnginesPath();
-            string whitePath = Path.Combine(enginesPath, dlg.WhiteEngine);
-            string blackPath = Path.Combine(enginesPath, dlg.BlackEngine);
-            if (!File.Exists(whitePath) || !File.Exists(blackPath))
-            { lblStatus.Text = "Engine file not found"; return; }
-
-            // Lock drill controls
-            SetDrillControlsEnabled(false);
-            _match.BeginWatch();
-            var drillWatchController = new TrainingModeController(this);
-            drillWatchController.Enter(TrainingSubMode.Drill);
-            CurrentModeController = drillWatchController;
-            if (_trainingPanel._btnDrillWatchEngines != null) { _trainingPanel._btnDrillWatchEngines.Text = "⏹ Stop Watch"; _trainingPanel._btnDrillWatchEngines.Enabled = true; }
-
-            // Board setup
-            boardControl.LoadFEN(chapter.Fen);
-            moveTree.Clear(chapter.Fen);
-            moveListBox.ClearMoves();
-            _analysis.Cache.Clear();
-            analysisOutput.Clear();
-            evalBar?.Reset();
-            UpdateMoveList();
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-
-            // Flip to match active side
-            if (!chapter.WhiteToMove && !boardControl.IsFlipped) boardControl.FlipBoard();
-            else if (chapter.WhiteToMove && boardControl.IsFlipped) boardControl.FlipBoard();
-
-            await _match.StartWatchAsync(chapter.ChapterName, chapter.Fen, dlg.WhiteEngine, dlg.BlackEngine);
-        }
 
         // ── Training helpers ───────────────────────────────────────────────────
 
@@ -605,6 +382,86 @@ namespace ChessDroid
         }
         void ITrainingHost.ShowHint(string uci, Button? button, Action? onExpire) => ShowTrainingHint(uci, button, onExpire);
         void ITrainingHost.Highlight(Button? button, bool active) => HighlightButton(button, active);
+
+        // ── IDrillHost ──
+        bool IDrillHost.DrillsSelected => _trainingSubMode == TrainingSubMode.Drill;
+        bool IDrillHost.BotActive => BotActive;
+        void IDrillHost.StopBot() => StopBotMode();
+        bool IDrillHost.MatchIdle(string message) => RequireMatchNotRunning(message);
+        bool IDrillHost.BotIdle(string message) => RequireBotModeNotActive(message);
+        BotSettings? IDrillHost.AskBotSettings() => AskBotSettings(drillMode: true);
+        void IDrillHost.WarnEloUnsupported(string engineName) => WarnEloUnsupported(engineName);
+        void IDrillHost.LeaveTraining() => StopTraining(backToAnalysisPosition: false);
+
+        void IDrillHost.ShowPosition(string fen)
+        {
+            boardControl.LoadFEN(fen);
+            moveTree.Clear(fen);
+            UpdateMoveList();
+            UpdateFenDisplay();
+            UpdateTurnLabel();
+        }
+
+        BotSession IDrillHost.PreparePractice(string fen, BotSettings settings)
+        {
+            // Board setup (no StopTraining — we keep the training panel visible)
+            CancelClassification();
+            _analysis.ClearArrows();
+            boardControl.LoadFEN(fen);
+            moveTree.Clear(fen);
+            var bot = new BotSession(this, config!, settings, isDrill: true);
+            bot.Begin(fen);
+            moveListBox.ClearMoves();
+            _analysis.Cache.Clear();
+            _analysis.Review = null;
+            _analysis.ReviewLookup = null;
+            consoleFormatter?.SetActiveClassification(null);
+            analysisOutput.Clear();
+            evalBar?.Reset();
+            UpdateMoveList();
+            UpdateFenDisplay();
+            UpdateTurnLabel();
+            return bot;
+        }
+
+        void IDrillHost.BeginPractice(BotSession bot)
+        {
+            _bot = bot;
+            var drillBotController = new TrainingModeController(this);
+            drillBotController.Enter(TrainingSubMode.Drill);
+            CurrentModeController = drillBotController;
+            btnPlayBot.Text = "⏹";
+            toolTip.SetToolTip(btnPlayBot, "Stop Bot");
+            boardControl.InteractionEnabled = true;
+            ApplyModeGating();
+
+            // Always challenge mode for drills — no eval bar, no engine lines, no hints
+            ApplyChallengeMode();
+        }
+
+        void IDrillHost.BeginWatch()
+        {
+            _match.BeginWatch();
+            var drillWatchController = new TrainingModeController(this);
+            drillWatchController.Enter(TrainingSubMode.Drill);
+            CurrentModeController = drillWatchController;
+        }
+
+        void IDrillHost.PrepareWatch(string fen)
+        {
+            boardControl.LoadFEN(fen);
+            moveTree.Clear(fen);
+            moveListBox.ClearMoves();
+            _analysis.Cache.Clear();
+            analysisOutput.Clear();
+            evalBar?.Reset();
+            UpdateMoveList();
+            UpdateFenDisplay();
+            UpdateTurnLabel();
+        }
+
+        Task IDrillHost.StartWatchAsync(string name, string fen, string whiteEngine, string blackEngine)
+            => _match.StartWatchAsync(name, fen, whiteEngine, blackEngine);
 
         internal void ApplyTrainingTheme()
         {
