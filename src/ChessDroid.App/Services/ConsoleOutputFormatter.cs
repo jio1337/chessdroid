@@ -602,7 +602,8 @@ namespace ChessDroid.Services
 
             // explanation/threatsText/defensesText arrive precomputed (ComputeMoveLineContent),
             // already cleaned/filtered — see that method for what used to run inline here.
-            if (!string.IsNullOrEmpty(explanation) || !string.IsNullOrEmpty(threatsText) || !string.IsNullOrEmpty(defensesText))
+            // An only move gets its line even with nothing else to say about it.
+            if (!string.IsNullOrEmpty(explanation) || !string.IsNullOrEmpty(threatsText) || !string.IsNullOrEmpty(defensesText) || isOnlyWinningMove)
             {
                 ResetBackground();
 
