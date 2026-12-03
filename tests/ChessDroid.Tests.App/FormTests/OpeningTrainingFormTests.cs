@@ -235,6 +235,29 @@ public sealed class OpeningTrainingFormTests
     });
 
     [Fact]
+    public void TheLabelUnderOpeningFollowsRandomAndSelected() => FormTestHost.Run(d =>
+    {
+        const string RandomText = "(random opening each round)";
+        d.OpenOpeningTraining(null, watches: 0);
+        var random = d.PanelControl<RadioButton>("_rbOpRandom");
+        var selected = d.PanelControl<RadioButton>("_rbOpSelected");
+        Assert.Equal(RandomText, d.PanelText("_lblSelectedOpening"));
+
+        selected.Checked = true;                              // nothing picked yet
+        Assert.Equal("(choose an opening)", d.PanelText("_lblSelectedOpening"));
+        random.Checked = true;
+        Assert.Equal(RandomText, d.PanelText("_lblSelectedOpening"));
+
+        d.PickOpening(Italian);
+        Assert.Equal("C50  Italian Game", d.PanelText("_lblSelectedOpening"));
+        random.Checked = true;
+        Assert.Equal(RandomText, d.PanelText("_lblSelectedOpening"));
+        selected.Checked = true;                              // the pick is still there
+        Assert.Equal("C50  Italian Game", d.PanelText("_lblSelectedOpening"));
+        return Task.CompletedTask;
+    });
+
+    [Fact]
     public void RandomPicksAnOpeningFromTheCatalog() => FormTestHost.Run(d =>
     {
         d.OpenOpeningTraining(null, watches: 0);

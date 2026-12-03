@@ -250,7 +250,13 @@ internal sealed class FormDriver
         {
             1 => "_rbWatches1", 2 => "_rbWatches2", 3 => "_rbWatches3", _ => "_rbWatchesNone",
         }).Checked = true;
-        if (opening == null) { PanelControl<RadioButton>("_rbOpRandom").Checked = true; return; }
+        if (opening == null) PanelControl<RadioButton>("_rbOpRandom").Checked = true;
+        else PickOpening(opening);
+    }
+
+    /// <summary>Picks <paramref name="opening"/> as "Choose…" does (it also selects "Selected").</summary>
+    public void PickOpening(ChessDroid.Services.OpeningEntry opening)
+    {
         WriteTraining("_pickedOpening", opening);
         PanelControl<RadioButton>("_rbOpSelected").Checked = true;
     }

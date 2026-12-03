@@ -64,6 +64,15 @@ namespace ChessDroid.Modes.Training
             if (P._btnOpHint != null) P._btnOpHint.Enabled = false;
         }
 
+        /// <summary>"Selected" is on: the label under it names the picked opening, or asks for one.</summary>
+        public void ShowPicked()
+        {
+            if (P._lblSelectedOpening == null) return;
+            P._lblSelectedOpening.Text = _pickedOpening != null
+                ? $"{_pickedOpening.Eco}  {_pickedOpening.Name}"
+                : "(choose an opening)";
+        }
+
         /// <summary>"Choose…": picks the opening to train from the catalog.</summary>
         public void SelectOpening()
         {

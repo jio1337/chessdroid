@@ -350,6 +350,11 @@ namespace ChessDroid.Views
                 if (_rbOpRandom.Checked && _lblSelectedOpening != null)
                     _lblSelectedOpening.Text = "(random opening each round)";
             };
+            // Back on "Selected" the label kept saying "random"; it names the pick again.
+            _rbOpSelected.CheckedChanged += (_, _) =>
+            {
+                if (_rbOpSelected.Checked) _form._opening.ShowPicked();
+            };
 
             var pnlWatchesRow = new Panel { Dock = DockStyle.Top, Height = 30 };
             var lblWatches = new Label
