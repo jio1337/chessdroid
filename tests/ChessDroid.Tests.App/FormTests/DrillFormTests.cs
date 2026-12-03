@@ -82,6 +82,16 @@ public class DrillFormTests
         Assert.Equal(game, d.Fen);
     });
 
+    // Opening Training fills the position list; only in Drills does that put a drill on the board.
+    [Fact]
+    public void OpeningTrainingOnAnotherModeLeavesTheBoardAlone() => FormTestHost.Run(d =>
+    {
+        d.LoadFen("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1");
+        string fen = d.Fen;
+        d.Click("Training");                                   // opens on Square
+        Assert.Equal(fen, d.Fen);
+    });
+
     [Fact]
     public void LoadPositionLeavesTrainingWithTheDrillOnTheBoardFromItsSideToMove() => FormTestHost.Run(d =>
     {
@@ -94,6 +104,7 @@ public class DrillFormTests
         d.PressTrainingStart();                                // "Load position"
         Assert.False(d.TrainingOpen);
         Assert.Equal(drill.Fen, d.Fen);
+        Assert.Equal(drill.Fen, d.StartFen);                   // a new game from the drill
         Assert.Equal(drill.Fen, d.FenBox);
         Assert.Empty(d.MoveListRows);
         Assert.True(d.BoardFlipped);                           // Black to move: seen from Black
@@ -119,9 +130,12 @@ public class DrillFormTests
         d.SelectDrillStudy(s);
         d.SelectDrillPosition(p);
         var drill = Study(EndgameDrillService.GetStudyNames(Chapters.Value)[s])[p];
+        Assert.True(d.Config.ShowBestLine && d.Config.ShowEvalBar);
 
         await d.StartDrillPracticeAsync();
         Assert.True(d.DrillBotActive);
+        Assert.Equal(drill.Fen, d.StartFen);                   // a new game from the drill
+        Assert.False(d.Config.ShowBestLine || d.Config.ShowEvalBar);   // always a challenge
         Assert.Equal("⏹ Stop Practice", d.DrillPracticeButtonText);
         Assert.All(d.DrillLocks, kv => Assert.False(kv.Value, kv.Key + " is still enabled"));
         Assert.True(d.TrainingOpen);                           // the panel stays during the game
@@ -138,6 +152,7 @@ public class DrillFormTests
         d.ClickDrillPractice();                                // Stop Practice
         Assert.False(d.DrillBotActive);
         Assert.Equal("Drill stopped", d.Status);
+        Assert.True(d.Config.ShowBestLine && d.Config.ShowEvalBar);    // the settings come back
         Assert.Equal("⚔ Practice vs Bot", d.DrillPracticeButtonText);
         Assert.All(d.DrillLocks, kv => Assert.True(kv.Value, kv.Key + " is still disabled"));
         Assert.True(d.TrainingOpen);
@@ -192,6 +207,7 @@ public class DrillFormTests
     {
         d.Config.ShowAnimations = false;
         d.UseEngines(FakeEngines("fakeuciengine"), "fakeuciengine.exe");
+        d.Click("Flip");                                       // seen from Black before
         await d.StartDrillWatchAsync("fakeuciengine.exe", "fakeuciengine.exe");
         var drill = Chapters.Value[0];
 

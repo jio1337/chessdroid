@@ -422,8 +422,26 @@ internal sealed class FormDriver
     public string DrillDescription => PanelControl<RichTextBox>("_lblDrillDesc").Text;
     public int DrillDescriptionHeight => PanelControl<RichTextBox>("_lblDrillDesc").Height;
 
-    /// <summary>The drill panel's "Practice vs Bot" / "Stop Practice" button.</summary>
-    public void ClickDrillPractice() => PanelControl<Button>("_btnDrillVsBot").PerformClick();
+    /// <summary>
+    /// The drill panel's "Practice vs Bot" / "Stop Practice" button, when no dialog is expected
+    /// (stopping, or a refusal): a Play vs Bot dialog it opens is cancelled and fails the test.
+    /// </summary>
+    public void ClickDrillPractice()
+    {
+        bool opened = false;
+        var guard = new System.Windows.Forms.Timer { Interval = 100 };
+        guard.Tick += (_, _) =>
+        {
+            var dialog = Application.OpenForms.OfType<BotSettingsDialog>().FirstOrDefault();
+            if (dialog == null) return;
+            opened = true;
+            dialog.DialogResult = DialogResult.Cancel;
+        };
+        guard.Start();
+        try { PanelControl<Button>("_btnDrillVsBot").PerformClick(); }
+        finally { guard.Dispose(); }
+        if (opened) throw new InvalidOperationException("Practice vs Bot opened its dialog");
+    }
     public string DrillPracticeButtonText => PanelControl<Button>("_btnDrillVsBot").Text;
     public bool DrillBotActive => Read<bool>("DrillBotActive");
 
@@ -469,7 +487,7 @@ internal sealed class FormDriver
         pick.Start();
         try
         {
-            ClickDrillPractice();
+            PanelControl<Button>("_btnDrillVsBot").PerformClick();
             await WaitUntil(() => answered, "the Practice vs Bot dialog", 10);
             await WaitUntil(() => cancel || DrillBotActive || DrillPracticeButtonText == "⚔ Practice vs Bot",
                 "the practice game to start or fail", 30);
