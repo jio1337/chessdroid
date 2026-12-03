@@ -64,6 +64,24 @@ public class DrillFormTests
         Assert.True(d.TrainingOpen);
     });
 
+    // Training remembers Drills as its mode; reopening it filled the position list, which put
+    // the first drill on the board before the Chess960 game was saved, so closing Training
+    // brought back that drill (in Chess960 mode) instead of the game.
+    [Fact]
+    public void ReopeningTrainingOnDrillsStillBringsTheChess960GameBack() => FormTestHost.Run(d =>
+    {
+        d.OpenDrills();
+        d.Click("Training");                                   // closed, Drills remembered
+        d.LoadFen("rk2r1bq/ppp1pppp/3p4/8/8/3P4/PPP1PPPP/RK2R1BQ w KQkq - 0 1");
+        Assert.True(d.Is960);
+        string game = d.Fen;
+
+        d.Click("Training");                                   // opens on Drills
+        d.Click("Training");                                   // closes
+        Assert.True(d.Is960);
+        Assert.Equal(game, d.Fen);
+    });
+
     [Fact]
     public void LoadPositionLeavesTrainingWithTheDrillOnTheBoardFromItsSideToMove() => FormTestHost.Run(d =>
     {

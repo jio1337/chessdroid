@@ -77,6 +77,9 @@ namespace ChessDroid
 
         private void StartTrainingUI()
         {
+            // Saved first: filling the drill list below can put a drill on the board.
+            _trainingPre960Fen = _chess960Active ? boardControl.GetFEN() : null;
+
             _puzzles.UseFolder(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Puzzles"));
 
             _drillsFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Drills");
@@ -99,7 +102,6 @@ namespace ChessDroid
 
             // Training is standard chess (puzzles, openings, drills expect e1g1 castling);
             // in Chess960 mode the board would send king-takes-rook (e1h1) instead.
-            _trainingPre960Fen = _chess960Active ? boardControl.GetFEN() : null;
             SetChess960Mode(false);
 
             _trainingUiVisible = true;
