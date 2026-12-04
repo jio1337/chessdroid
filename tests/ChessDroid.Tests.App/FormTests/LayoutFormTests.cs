@@ -145,6 +145,59 @@ public class LayoutFormTests
         Assert.False(d.ShownFlag("lblTurn") && d.BoundsOf("lblTurn").Right > d.BoundsOf("cmbBoardColor").Left);
     });
 
+    private static readonly string[] BoardButtons = { "btnNewGame", "btnFlipBoard", "btnTakeBack", "btnPrevMove", "btnNextMove", "btnAutoPlay", "btnPlayBot" };
+    private static readonly int[] BoardButtonGaps = { 4, 4, 4, 2, 2, 4 };
+    private static readonly string[] Launchers = { "btnEditPosition", "btnTraining", "btnMatch", "btnTournament", "btnChess960", "btnStats" };
+
+    [Fact]
+    public void TheToolbarRowsFitItsWidth() => FormTestHost.Run(d =>
+    {
+        foreach (var size in new[] { new Size(1400, 900), new Size(1700, 1000) })
+        {
+            d.SetWindowSize(size.Width, size.Height);
+            int w = d.LocalBoundsOf("pnlBoardControls").Width;
+
+            // Row 1: the pickers at the right.
+            var pieces = d.LocalBoundsOf("cmbPieces");
+            Assert.Equal((w - 4, 0, 95), (pieces.Right, pieces.Top, pieces.Width));
+            var colors = d.LocalBoundsOf("cmbBoardColor");
+            Assert.Equal((d.LocalBoundsOf("lblPieces").Left - 4, 110), (colors.Right, colors.Width));
+            Assert.Equal(new Point(4, 3), d.LocalBoundsOf("lblTurn").Location);
+
+            // Row 2: the board's buttons, then the launchers; 40 x 28 each.
+            void Row(string[] buttons, int[] gaps, int y)
+            {
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    var b = d.LocalBoundsOf(buttons[i]);
+                    int x = i == 0 ? 4 : d.LocalBoundsOf(buttons[i - 1]).Right + gaps[i - 1];
+                    Assert.Equal(new Rectangle(x, y, 40, 28), b);
+                }
+            }
+            Row(BoardButtons, BoardButtonGaps, 28);
+            Row(Launchers, Launchers.Select(_ => 4).ToArray(), 60);
+
+            // Row 3: FEN box filling the width, then Load, Copy and Settings.
+            Assert.Equal(new Point(4, 94), d.LocalBoundsOf("lblFen").Location);
+            var fen = d.LocalBoundsOf("txtFen");
+            Assert.Equal((39, 91, w - 4 - 35 - 100 - 28 - 16), (fen.X, fen.Y, fen.Width));
+            var load = d.LocalBoundsOf("btnLoadFen");
+            var copy = d.LocalBoundsOf("btnCopyFen");
+            Assert.Equal((fen.Right + 4, 91, 50), (load.X, load.Y, load.Width));
+            Assert.Equal((load.Right + 4, 91, 50), (copy.X, copy.Y, copy.Width));
+            Assert.Equal(new Point(copy.Right + 4, 91), d.LocalBoundsOf("btnSettings").Location);
+
+            // Row 4: the status line across the width.
+            var status = d.LocalBoundsOf("lblStatus");
+            Assert.Equal((4, 121, w - 8), (status.X, status.Y, status.Width));
+        }
+
+        // The Chess960 badge stays through a resize.
+        d.LoadFen("rk2r1bq/ppp1pppp/3p4/8/8/3P4/PPP1PPPP/RK2R1BQ w KQkq - 0 1");
+        d.SetWindowSize(1400, 900);
+        Assert.True(d.ShownFlag("lblChess960Badge"));
+    });
+
     [Fact]
     public void TheStripsShowTheCapturedPiecesAndTheLead() => FormTestHost.Run(d =>
     {

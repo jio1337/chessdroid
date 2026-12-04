@@ -615,6 +615,8 @@ internal sealed class FormDriver
         return _form.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
     }
 
+    /// <summary>A control's bounds within its parent, by field name.</summary>
+    public Rectangle LocalBoundsOf(string field) => Get<Control>(field).Bounds;
     public bool VisibleOf(string field) => Get<Control>(field).Visible;
     /// <summary>Whether a control would show (its own Visible flag, whatever its parents do).</summary>
     public bool ShownFlag(string field)
