@@ -214,7 +214,7 @@ namespace ChessDroid
             _challengeSnapshot = null;
             ApplyTheme();
             ApplyConsoleFont();
-            LeftPanel_Resize(leftPanel, EventArgs.Empty);
+            _layout.ArrangeBoard();
             evalBar?.Reset();
             if (triggerAnalysis)
             {
@@ -234,7 +234,7 @@ namespace ChessDroid
             config.ShowThirdLine = false;
             config.ShowEngineArrows = false;
             config.ShowEvalBar = false;
-            LeftPanel_Resize(leftPanel, EventArgs.Empty);
+            _layout.ArrangeBoard();
             config.ShowTacticalAnalysis = false;
             config.ShowPositionalAnalysis = false;
             config.ShowEndgameAnalysis = false;

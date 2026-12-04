@@ -181,18 +181,10 @@ namespace ChessDroid
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
 
         [DllImport("user32.dll")] private static extern IntPtr GetFocus();
-        private string _hoverPreviewSaved = "";
-        private int    _pieceSavedIndex = -1;
-        private System.Windows.Forms.Timer? _hoverPreviewTimer;
 
-        // Board color hover preview
-        private string _boardColorSavedLight = "";
-        private string _boardColorSavedDark = "";
-        private bool _boardColorSavedRainbow;
-        private bool _boardColorSavedWave;
-        private bool _boardColorSavedMonochrome;
-        private int  _boardColorSavedIndex = -1;
-        private System.Windows.Forms.Timer? _boardColorHoverTimer;
+        // The window's layout and the toolbar's piece-set and board-colour pickers (Views/).
+        internal readonly Views.BoardLayout _layout;
+        private Views.BoardStylePickers? _pickers;
 
         private readonly AudioService _audioService = new();
 
@@ -217,6 +209,8 @@ namespace ChessDroid
             _opening = new Modes.Training.OpeningController(this);
             _drills = new Modes.Training.DrillController(this);
             _nav = new Modes.NavigationController(this);
+            // Before the designer code: its splitters already report moves.
+            _layout = new Views.BoardLayout(config, LayoutParts);
 
             InitializeComponent();
             AssignThemeRoles();
@@ -266,8 +260,9 @@ namespace ChessDroid
             InitializeSounds();
             InitializeServices();
             InitializeMatchControls();
-            PopulatePiecesComboBox();
-            PopulateBoardColorComboBox();
+            _pickers = new Views.BoardStylePickers(config, cmbPieces, cmbBoardColor, boardControl, _materialTop, _materialBottom);
+            _pickers.ListPieceSets();
+            _pickers.ListBoardColors();
 
             // Initialize move tree with starting position
             moveTree = new MoveTree(boardControl.GetFEN());
@@ -279,11 +274,11 @@ namespace ChessDroid
                 outerSplit.Panel2MinSize = 280;
                 splitRightPanels.Panel1MinSize = 80;
                 splitRightPanels.Panel2MinSize = 200;
-                ApplyPanelLayout(config?.PanelLayout ?? "BMA");
+                _layout.ApplyPanelLayout(config?.PanelLayout ?? "BMA");
 
                 pnlBoardControls.Height = 148;
-                LeftPanel_Resize(leftPanel, EventArgs.Empty);
-                PnlBoardControls_Resize(pnlBoardControls, EventArgs.Empty);
+                _layout.ArrangeBoard();
+                _layout.ArrangeToolbar(_chess960Active);
                 this.MinimumSize = this.Size;
                 _trainingPanel = new TrainingPanel(this);
                 rightPanel.Controls.Add(_trainingPanel);
@@ -502,112 +497,6 @@ namespace ChessDroid
             oldService?.Dispose();
         }
 
-        private void PopulatePiecesComboBox()
-        {
-            // Wire hover-preview events once (guard against double-subscribe on re-populate)
-            cmbPieces.DropDown     -= CmbPieces_DropDown;
-            cmbPieces.DropDownClosed -= CmbPieces_DropDownClosed;
-            cmbPieces.DropDown     += CmbPieces_DropDown;
-            cmbPieces.DropDownClosed += CmbPieces_DropDownClosed;
-
-            if (_hoverPreviewTimer == null)
-            {
-                _hoverPreviewTimer = new System.Windows.Forms.Timer { Interval = 50 };
-                _hoverPreviewTimer.Tick += HoverPreviewTimer_Tick;
-            }
-
-            try
-            {
-                string templatesFolder = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Templates");
-                cmbPieces.Items.Clear();
-
-                if (Directory.Exists(templatesFolder))
-                {
-                    string[] siteFolders = Directory.GetDirectories(templatesFolder);
-                    foreach (string folder in siteFolders)
-                    {
-                        cmbPieces.Items.Add(Path.GetFileName(folder));
-                    }
-                }
-
-                // Select configured site or default to first available
-                string? templateToUse = null;
-                if (!string.IsNullOrEmpty(config?.SelectedSite) && cmbPieces.Items.Contains(config.SelectedSite))
-                {
-                    cmbPieces.SelectedItem = config.SelectedSite;
-                    templateToUse = config.SelectedSite;
-                }
-                else if (cmbPieces.Items.Count > 0)
-                {
-                    cmbPieces.SelectedIndex = 0;
-                    templateToUse = cmbPieces.Items[0]?.ToString();
-                }
-
-                // Explicitly update the board (event might not fire during init)
-                if (!string.IsNullOrEmpty(templateToUse))
-                {
-                    boardControl.SetTemplateSet(templateToUse);
-                    _materialTop?.SetTemplateSet(templateToUse);
-                    _materialBottom?.SetTemplateSet(templateToUse);
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"Error loading piece templates: {ex.Message}");
-            }
-        }
-
-        private void CmbPieces_SelectedIndexChanged(object? sender, EventArgs e)
-        {
-            string? selectedTemplate = cmbPieces.SelectedItem?.ToString();
-            if (!string.IsNullOrEmpty(selectedTemplate))
-            {
-                boardControl.SetTemplateSet(selectedTemplate);
-                _materialTop?.SetTemplateSet(selectedTemplate);
-                _materialBottom?.SetTemplateSet(selectedTemplate);
-
-                if (config != null && config.SelectedSite != selectedTemplate)
-                {
-                    config.SelectedSite = selectedTemplate;
-                    config.Save();
-                }
-            }
-        }
-
-        private void CmbPieces_DropDown(object? sender, EventArgs e)
-        {
-            _hoverPreviewSaved = cmbPieces.SelectedItem?.ToString() ?? "";
-            _pieceSavedIndex   = cmbPieces.SelectedIndex;
-            _hoverPreviewTimer?.Start();
-        }
-
-        private void HoverPreviewTimer_Tick(object? sender, EventArgs e)
-        {
-            int? idx = ChessDroid.Controls.ComboBoxHoverHelper.GetHoveredIndex(cmbPieces);
-            if (idx == null) return;
-            string? hovered = cmbPieces.Items[idx.Value]?.ToString();
-            if (string.IsNullOrEmpty(hovered)) return;
-            boardControl.SetTemplateSet(hovered);
-            _materialTop?.SetTemplateSet(hovered);
-            _materialBottom?.SetTemplateSet(hovered);
-        }
-
-        private void CmbPieces_DropDownClosed(object? sender, EventArgs e)
-        {
-            _hoverPreviewTimer?.Stop();
-
-            // If index changed, user committed — SelectedIndexChanged will apply and save
-            if (cmbPieces.SelectedIndex != _pieceSavedIndex) return;
-
-            // User cancelled — revert board visuals (combo is already at saved index)
-            if (!string.IsNullOrEmpty(_hoverPreviewSaved))
-            {
-                boardControl.SetTemplateSet(_hoverPreviewSaved);
-                _materialTop?.SetTemplateSet(_hoverPreviewSaved);
-                _materialBottom?.SetTemplateSet(_hoverPreviewSaved);
-            }
-        }
-
         private void ApplyBoardFxFromConfig()
         {
             boardControl.GradientBoard    = config.GradientBoard;
@@ -620,124 +509,8 @@ namespace ChessDroid
             catch { boardControl.BoardFrameColor = System.Drawing.Color.FromArgb(80, 50, 25); }
         }
 
-        private void PopulateBoardColorComboBox()
-        {
-            cmbBoardColor.DropDown     -= CmbBoardColor_DropDown;
-            cmbBoardColor.DropDownClosed -= CmbBoardColor_DropDownClosed;
-            cmbBoardColor.DropDown     += CmbBoardColor_DropDown;
-            cmbBoardColor.DropDownClosed += CmbBoardColor_DropDownClosed;
-
-            if (_boardColorHoverTimer == null)
-            {
-                _boardColorHoverTimer = new System.Windows.Forms.Timer { Interval = 50 };
-                _boardColorHoverTimer.Tick += BoardColorHoverTimer_Tick;
-            }
-
-            cmbBoardColor.Items.Clear();
-            foreach (var (name, _, _) in SettingsForm.ColorPresets)
-                cmbBoardColor.Items.Add(name);
-            cmbBoardColor.Items.Add("🌈 Rainbow");
-            cmbBoardColor.Items.Add("🌊 Wave");
-            cmbBoardColor.Items.Add("◻ Monochromatic");
-
-            if (boardControl.RainbowMode)
-                cmbBoardColor.SelectedIndex = SettingsForm.ColorPresets.Length;
-            else if (boardControl.WaveMode)
-                cmbBoardColor.SelectedIndex = SettingsForm.ColorPresets.Length + 1;
-            else if (boardControl.MonochromeMode)
-                cmbBoardColor.SelectedIndex = SettingsForm.ColorPresets.Length + 2;
-            else
-            {
-                int match = Array.FindIndex(SettingsForm.ColorPresets, p =>
-                    string.Equals(p.Light, config.LightSquareColor, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(p.Dark,  config.DarkSquareColor,  StringComparison.OrdinalIgnoreCase));
-                cmbBoardColor.SelectedIndex = match;
-            }
-        }
-
-        private void CmbBoardColor_SelectedIndexChanged(object? sender, EventArgs e)
-        {
-            int idx = cmbBoardColor.SelectedIndex;
-            if (idx < 0) return;
-
-            ApplyBoardColorPreview(idx);
-
-            // Always save on real selection — hover never fires SelectedIndexChanged
-            if (config != null)
-            {
-                config.MonochromeBoard = idx == SettingsForm.ColorPresets.Length + 2;
-                if (idx < SettingsForm.ColorPresets.Length)
-                {
-                    var (_, light, dark) = SettingsForm.ColorPresets[idx];
-                    config.LightSquareColor = light;
-                    config.DarkSquareColor  = dark;
-                }
-                config.Save();
-            }
-        }
-
-        private void ApplyBoardColorPreview(int idx)
-        {
-            if (idx == SettingsForm.ColorPresets.Length)
-            {
-                boardControl.RainbowMode    = true;
-                boardControl.MonochromeMode = false;
-                return;
-            }
-            if (idx == SettingsForm.ColorPresets.Length + 1)
-            {
-                boardControl.WaveMode       = true;
-                boardControl.MonochromeMode = false;
-                return;
-            }
-            if (idx == SettingsForm.ColorPresets.Length + 2)
-            {
-                boardControl.RainbowMode    = false;
-                boardControl.WaveMode       = false;
-                boardControl.MonochromeMode = true;
-                return;
-            }
-            boardControl.RainbowMode    = false;
-            boardControl.WaveMode       = false;
-            boardControl.MonochromeMode = false;
-            var (_, light, dark) = SettingsForm.ColorPresets[idx];
-            boardControl.SetSquareColors(ColorTranslator.FromHtml(light), ColorTranslator.FromHtml(dark));
-        }
-
-        private void CmbBoardColor_DropDown(object? sender, EventArgs e)
-        {
-            _boardColorSavedLight      = config.LightSquareColor;
-            _boardColorSavedDark       = config.DarkSquareColor;
-            _boardColorSavedRainbow    = boardControl.RainbowMode;
-            _boardColorSavedWave       = boardControl.WaveMode;
-            _boardColorSavedMonochrome = boardControl.MonochromeMode;
-            _boardColorSavedIndex = cmbBoardColor.SelectedIndex;
-            _boardColorHoverTimer?.Start();
-        }
-
-        private void BoardColorHoverTimer_Tick(object? sender, EventArgs e)
-        {
-            int? idx = ChessDroid.Controls.ComboBoxHoverHelper.GetHoveredIndex(cmbBoardColor);
-            if (idx == null) return;
-            ApplyBoardColorPreview(idx.Value);
-        }
-
-        private void CmbBoardColor_DropDownClosed(object? sender, EventArgs e)
-        {
-            _boardColorHoverTimer?.Stop();
-
-            // If the selected index changed, user committed — SelectedIndexChanged will save it
-            if (cmbBoardColor.SelectedIndex != _boardColorSavedIndex) return;
-
-            // User closed without committing — revert board visuals only (combo is already at saved index)
-            boardControl.RainbowMode    = _boardColorSavedRainbow;
-            boardControl.WaveMode       = _boardColorSavedWave;
-            boardControl.MonochromeMode = _boardColorSavedMonochrome;
-            if (!_boardColorSavedRainbow && !_boardColorSavedWave && !_boardColorSavedMonochrome)
-                boardControl.SetSquareColors(
-                    ColorTranslator.FromHtml(_boardColorSavedLight),
-                    ColorTranslator.FromHtml(_boardColorSavedDark));
-        }
+        private void CmbPieces_SelectedIndexChanged(object? sender, EventArgs e) => _pickers?.PieceSetPicked();
+        private void CmbBoardColor_SelectedIndexChanged(object? sender, EventArgs e) => _pickers?.BoardColorPicked();
 
         private void InitializeMatchControls()
         {
@@ -757,220 +530,22 @@ namespace ChessDroid
 
         }
 
-        private string _currentPanelLayout = "";
-
-        private void ApplyPanelLayout(string layout)
-        {
-            if (string.IsNullOrEmpty(layout) || layout.Length != 3) layout = "BMA";
-
-            Panel PanelFor(char c) => c switch { 'B' => leftPanel, 'M' => middlePanel, _ => rightPanel };
-
-            void SetSlot(Control.ControlCollection slot, Panel panel)
-            {
-                if (slot.Count > 0 && slot[0] == panel) return;
-                slot.Clear();
-                panel.Dock = DockStyle.Fill;
-                slot.Add(panel);
-            }
-
-            SetSlot(outerSplit.Panel1.Controls, PanelFor(layout[0]));
-            SetSlot(splitRightPanels.Panel1.Controls, PanelFor(layout[1]));
-            SetSlot(splitRightPanels.Panel2.Controls, PanelFor(layout[2]));
-
-            bool layoutChanged = layout != _currentPanelLayout;
-            _currentPanelLayout = layout;
-
-            if (layoutChanged)
-            {
-                // Read before either splitter moves: moving the outer one shifts the inner one,
-                // and that shift is saved over the move list's width.
-                int savedBoardWidth = config!.BoardSplitterDistance;
-                int savedMovesWidth = config.SplitterDistance;
-                bool showStrips = config?.ShowMaterialStrips != false;
-                int sh = showStrips ? 22 : 0;
-                int sg = showStrips ? 2 : 0;
-                int evalBarTotal = config?.ShowEvalBar != false ? 32 : 0;
-                int boardIdealW = Math.Max(300, outerSplit.Height - 2 * sh - 2 * sg) + evalBarTotal + 10;
-
-                // Outer split: left slot width
-                int outerDist = layout[0] switch
-                {
-                    'B' when savedBoardWidth > 0 => savedBoardWidth,
-                    'B' => boardIdealW,
-                    'M' => 155,
-                    _   => Math.Max(220, outerSplit.Width / 3)
-                };
-                outerSplit.SplitterDistance = Math.Clamp(outerDist,
-                    outerSplit.Panel1MinSize,
-                    Math.Max(outerSplit.Panel1MinSize + 1, outerSplit.Width - outerSplit.Panel2MinSize));
-
-                // Inner split: middle slot width
-                int innerAvail = Math.Max(1, outerSplit.Width - outerSplit.SplitterDistance - 6);
-                int innerDist = layout[1] switch
-                {
-                    'B' => Math.Min(boardIdealW, Math.Max(300, innerAvail - 220)),
-                    'M' when layout[0] == 'B' && savedMovesWidth > 0 => savedMovesWidth,
-                    'M' => 155,
-                    _   => Math.Max(220, innerAvail - 155)
-                };
-                int innerMax = Math.Max(splitRightPanels.Panel1MinSize + 1, innerAvail - splitRightPanels.Panel2MinSize);
-                splitRightPanels.SplitterDistance = Math.Clamp(innerDist, splitRightPanels.Panel1MinSize, innerMax);
-            }
-
-            LeftPanel_Resize(leftPanel, EventArgs.Empty);
-        }
+        /// <summary>The controls Views/BoardLayout arranges (null while the designer code runs).</summary>
+        private Views.LayoutParts LayoutParts() => new(
+            outerSplit, splitRightPanels, leftPanel, middlePanel, rightPanel,
+            boardControl, evalBar, _materialTop, _materialBottom, _lblBlackEngineInfo, _lblWhiteEngineInfo,
+            pnlBoardControls, lblTurn, cmbPieces, lblPieces, cmbBoardColor,
+            new[] { btnNewGame, btnFlipBoard, btnTakeBack, btnPrevMove, btnNextMove, btnAutoPlay, btnPlayBot },
+            new[] { btnEditPosition, btnTraining, btnMatch, btnTournament, btnChess960 }, btnStats, lblChess960Badge,
+            lblFen, txtFen, btnLoadFen, btnCopyFen, btnSettings, lblStatus);
 
         #region Event Handlers
 
-        // The saved distances are the board's width (board first) and the move list's (right
-        // after the board), read back only in that layout (ApplyPanelLayout). Saving them in
-        // any other layout overwrote them with another panel's width. Before the first
-        // ApplyPanelLayout the designer's own arrangement (board, moves, analysis) is shown.
-        private string ShownPanelLayout => _currentPanelLayout.Length == 3 ? _currentPanelLayout : "BMA";
+        private void OuterSplit_SplitterMoved(object? sender, SplitterEventArgs e) => _layout.OuterSplitterMoved(outerSplit.SplitterDistance);
+        private void SplitRightPanels_SplitterMoved(object? sender, SplitterEventArgs e) => _layout.InnerSplitterMoved(splitRightPanels.SplitterDistance);
+        private void LeftPanel_Resize(object? sender, EventArgs e) => _layout.ArrangeBoard();
+        private void PnlBoardControls_Resize(object? sender, EventArgs e) => _layout.ArrangeToolbar(_chess960Active);
 
-        private void OuterSplit_SplitterMoved(object? sender, SplitterEventArgs e)
-        {
-            if (!ShownPanelLayout.StartsWith('B')) return;
-            config.BoardSplitterDistance = outerSplit.SplitterDistance;
-            config.Save();
-        }
-
-        private void SplitRightPanels_SplitterMoved(object? sender, SplitterEventArgs e)
-        {
-            if (!ShownPanelLayout.StartsWith("BM", StringComparison.Ordinal)) return;
-            config.SplitterDistance = splitRightPanels.SplitterDistance;
-            config.Save();
-        }
-
-        private void LeftPanel_Resize(object? sender, EventArgs e)
-        {
-            if (boardControl == null || _materialTop == null || _materialBottom == null
-                || _lblBlackEngineInfo == null || _lblWhiteEngineInfo == null)
-                return;
-
-            if (sender is Panel panel)
-            {
-                const int evalBarWidth = 24;
-                const int evalBarGap   = 8;
-                bool showEvalBar = config?.ShowEvalBar != false;
-                evalBar.Visible  = showEvalBar;
-                int evalBarTotal = showEvalBar ? evalBarWidth + evalBarGap : 0;
-
-                bool showStrips = config?.ShowMaterialStrips != false;
-                int STRIP_H  = showStrips ? 22 : 0;
-                int STRIP_GAP = showStrips ? 2 : 0;
-                _materialTop.Visible    = showStrips;
-                _materialBottom.Visible = showStrips;
-
-                const int V_PAD = 8;
-                int availableWidth  = panel.Width  - 20 - evalBarTotal;
-                int availableHeight = panel.Height - 2 * STRIP_H - 2 * STRIP_GAP - 2 * V_PAD;
-
-                int boardSize = Math.Min(availableWidth, availableHeight);
-                boardSize = Math.Max(boardSize, 300);
-
-                int groupWidth = boardSize + evalBarTotal;
-                int groupX = Math.Max(panel.Width - groupWidth - 5, 5);
-                int topSpace = Math.Max(V_PAD, (panel.Height - boardSize - 2 * STRIP_H - 2 * STRIP_GAP) / 2);
-
-                int boardX = groupX + evalBarTotal;
-                boardControl.Size     = new Size(boardSize, boardSize);
-                boardControl.Location = new Point(boardX, topSpace + STRIP_H + STRIP_GAP);
-
-                evalBar.Location = new Point(groupX, boardControl.Top);
-                evalBar.Size     = new Size(evalBarWidth, boardControl.Height);
-
-                _materialTop.Location = new Point(boardX, topSpace);
-                _materialTop.Size     = new Size(boardSize, STRIP_H);
-                _materialBottom.Location = new Point(boardX, boardControl.Bottom + STRIP_GAP);
-                _materialBottom.Size     = new Size(boardSize, STRIP_H);
-
-                // Player labels — swap positions when board is flipped. Up to half the strip:
-                // captured pieces fill from the left, and "Mackenzie, George Henry [2400]" needs
-                // more than the 170px engine names did (longer still is ellipsised + tooltip).
-                int infoW = Math.Min(260, boardSize / 2);
-                int infoH = Math.Max(STRIP_H, 14);
-                bool flipped = boardControl.IsFlipped;
-                var topInfoLabel    = flipped ? _lblWhiteEngineInfo : _lblBlackEngineInfo;
-                var bottomInfoLabel = flipped ? _lblBlackEngineInfo : _lblWhiteEngineInfo;
-                topInfoLabel.Location    = new Point(boardX + boardSize - infoW, topSpace);
-                topInfoLabel.Size        = new Size(infoW, infoH);
-                bottomInfoLabel.Location = new Point(boardX + boardSize - infoW, boardControl.Bottom + STRIP_GAP);
-                bottomInfoLabel.Size     = new Size(infoW, infoH);
-            }
-        }
-
-        private void PnlBoardControls_Resize(object? sender, EventArgs e)
-        {
-            if (lblTurn == null || pnlBoardControls == null) return;
-
-            int w = pnlBoardControls.Width;
-            const int pad = 4;
-            const int gap = 4;
-
-            // Row 1 (Y=3): "White to move" label left, BoardColor + Pieces selectors right
-            lblTurn.Location = new Point(pad, 3);
-            cmbPieces.Width = 95;
-            cmbPieces.Location = new Point(w - cmbPieces.Width - pad, 0);
-            lblPieces.Location = new Point(cmbPieces.Left - lblPieces.Width - gap, 3);
-            cmbBoardColor.Width = 110;
-            cmbBoardColor.Location = new Point(lblPieces.Left - cmbBoardColor.Width - gap, 0);
-            lblTurn.Visible = (pad + lblTurn.Width + gap) < cmbBoardColor.Left;
-
-            // Row 2a (Y=28): board controls — New / Flip / TakeBack / Prev / Next / AutoPlay / Bot
-            const int btnW = 40;
-            const int btnH = 28;
-            const int row2a = 28;
-
-            foreach (var b in new[] { btnNewGame, btnFlipBoard, btnTakeBack, btnPrevMove,
-                                      btnNextMove, btnAutoPlay, btnPlayBot })
-                b.Size = new Size(btnW, btnH);
-
-            btnNewGame.Location   = new Point(pad, row2a);
-            btnFlipBoard.Location = new Point(btnNewGame.Right  + gap, row2a);
-            btnTakeBack.Location  = new Point(btnFlipBoard.Right + gap, row2a);
-            btnPrevMove.Location  = new Point(btnTakeBack.Right  + gap, row2a);
-            btnNextMove.Location  = new Point(btnPrevMove.Right  + 2,   row2a);
-            btnAutoPlay.Location  = new Point(btnNextMove.Right  + 2,   row2a);
-            btnPlayBot.Location   = new Point(btnAutoPlay.Right  + gap, row2a);
-
-            // Row 2b (Y=58): feature launchers — Edit / Training / Match / Tournament / 960
-            const int row2b = 60;
-
-            foreach (var b in new[] { btnEditPosition, btnTraining, btnMatch, btnTournament, btnChess960 })
-                b.Size = new Size(btnW, btnH);
-
-            btnEditPosition.Location = new Point(pad, row2b);
-            btnTraining.Location     = new Point(btnEditPosition.Right + gap, row2b);
-            btnMatch.Location        = new Point(btnTraining.Right     + gap, row2b);
-            btnTournament.Location   = new Point(btnMatch.Right        + gap, row2b);
-            btnChess960.Location     = new Point(btnTournament.Right   + gap, row2b);
-            btnStats.Size            = new Size(btnW, btnH);
-            btnStats.Location        = new Point(btnChess960.Right     + gap, row2b);
-            // Chess960 badge at the end of this row (row 1 has no room beside "White to move").
-            lblChess960Badge.Location = new Point(btnStats.Right + 3 * gap, row2b + (btnH - lblChess960Badge.Height) / 2);
-            lblChess960Badge.Visible  = _chess960Active && lblChess960Badge.Right + pad <= w;
-
-            // Row 3 (Y=90): FEN row — label | input | Load | Copy | ⚙
-            const int fenY     = 91;
-            const int fenLblW  = 35;
-            const int fenBtnW  = 50;
-            const int settingsW = 28;
-            int inputW = Math.Max(60, w - pad - fenLblW - 2 * fenBtnW - settingsW - 4 * gap);
-
-            lblFen.Location   = new Point(pad, fenY + 3);
-            txtFen.Location   = new Point(pad + fenLblW, fenY);
-            txtFen.Width      = inputW;
-            btnLoadFen.Location  = new Point(txtFen.Right + gap, fenY);
-            btnLoadFen.Width     = fenBtnW;
-            btnCopyFen.Location  = new Point(btnLoadFen.Right + gap, fenY);
-            btnCopyFen.Width     = fenBtnW;
-            btnSettings.Location = new Point(btnCopyFen.Right + gap, fenY);
-
-            // Row 4 (Y=118): Status text
-            lblStatus.Location = new Point(pad, 121);
-            lblStatus.Width    = w - 2 * pad;
-        }
 
         private void BoardControl_MoveMade(object? sender, MoveEventArgs e)
         {
@@ -1052,7 +627,7 @@ namespace ChessDroid
             _chess960Active = on;
             boardControl.Chess960Mode = on;
             _ = engineService?.SetChess960Async(on);
-            PnlBoardControls_Resize(null, EventArgs.Empty);   // show/hide the Chess960 badge
+            _layout.ArrangeToolbar(_chess960Active);   // show/hide the Chess960 badge
         }
 
         /// <summary>The game's starting position: a Chess960 game restarts from its own start.</summary>
@@ -1203,17 +778,17 @@ namespace ChessDroid
                     consoleFormatter?.Clear();
                     _ = TriggerAutoAnalysis();
                 }
-                LeftPanel_Resize(leftPanel, EventArgs.Empty);
+                _layout.ArrangeBoard();
                 boardControl.SetSquareColors(
                     ColorTranslator.FromHtml(config.LightSquareColor),
                     ColorTranslator.FromHtml(config.DarkSquareColor));
-                PopulateBoardColorComboBox(); // re-sync preset selector after custom color edits
+                _pickers!.ListBoardColors(); // re-sync preset selector after custom color edits
                 boardControl.ShowSquareLabels = config.ShowSquareLabels;
                 boardControl.HideCoordinates  = !config.ShowCoordinates;
                 boardControl.ShowLastMoveHighlight = config.ShowLastMoveHighlight;
                 boardControl.ShowLegalMoves = config.ShowLegalMoves;
                 boardControl.MovementMode = config.MovementMode;
-                ApplyPanelLayout(config.PanelLayout);
+                _layout.ApplyPanelLayout(config.PanelLayout);
                 if (!config.ShowThreatArrows) boardControl.ClearThreatArrows();
                 if (_evalGraph != null) _evalGraph.Visible = config.ShowEvalGraph;
                 boardControl.AnimationDurationMs = config.AnimationDurationMs;
@@ -1232,7 +807,7 @@ namespace ChessDroid
         {
             boardControl.FlipBoard();
             UpdateMaterialStrips();
-            LeftPanel_Resize(leftPanel, EventArgs.Empty);
+            _layout.ArrangeBoard();
         }
 
         private void BtnTakeBack_Click(object? sender, EventArgs e) => _nav.TakeBack();
@@ -1384,58 +959,7 @@ namespace ChessDroid
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
-        internal void UpdateMaterialStrips()
-        {
-            if (_materialTop == null || _materialBottom == null) return;
-
-            string fen = boardControl.GetFEN();
-            string placement = fen.Contains(' ') ? fen[..fen.IndexOf(' ')] : fen;
-
-            // Count pieces currently on the board
-            var counts = new Dictionary<char, int>();
-            foreach (char c in placement)
-                if (char.IsLetter(c)) counts[c] = counts.GetValueOrDefault(c) + 1;
-
-            static int PieceVal(char p) => char.ToLowerInvariant(p) switch { 'q' => 9, 'r' => 5, 'b' => 3, 'n' => 3, 'p' => 1, _ => 0 };
-
-            // Black pieces captured by white (lowercase chars)
-            var whiteCaptured = new List<char>();
-            foreach (var (p, start) in new (char, int)[] { ('p', 8), ('n', 2), ('b', 2), ('r', 2), ('q', 1) })
-            {
-                int gone = Math.Max(0, start - counts.GetValueOrDefault(p, 0));
-                for (int i = 0; i < gone; i++) whiteCaptured.Add(p);
-            }
-
-            // White pieces captured by black (uppercase chars)
-            var blackCaptured = new List<char>();
-            foreach (var (p, start) in new (char, int)[] { ('P', 8), ('N', 2), ('B', 2), ('R', 2), ('Q', 1) })
-            {
-                int gone = Math.Max(0, start - counts.GetValueOrDefault(p, 0));
-                for (int i = 0; i < gone; i++) blackCaptured.Add(p);
-            }
-
-            // Sort ascending (pawns first, queen last — chess.com convention)
-            whiteCaptured.Sort((a, b) => PieceVal(a).CompareTo(PieceVal(b)));
-            blackCaptured.Sort((a, b) => PieceVal(a).CompareTo(PieceVal(b)));
-
-            int whiteGained = whiteCaptured.Sum(PieceVal);
-            int blackGained = blackCaptured.Sum(PieceVal);
-            int diff = whiteGained - blackGained; // >0 = white is winning materially
-
-            // Top strip is near the side at the top of the board; bottom strip near the bottom side.
-            // When unflipped: white at bottom → bottom strip = white's captures, top = black's captures.
-            // When flipped: black at bottom → swap.
-            if (!boardControl.IsFlipped)
-            {
-                _materialTop.UpdateMaterial(blackCaptured.ToArray(), diff < 0 ? -diff : 0);
-                _materialBottom.UpdateMaterial(whiteCaptured.ToArray(), diff > 0 ? diff : 0);
-            }
-            else
-            {
-                _materialTop.UpdateMaterial(whiteCaptured.ToArray(), diff > 0 ? diff : 0);
-                _materialBottom.UpdateMaterial(blackCaptured.ToArray(), diff < 0 ? -diff : 0);
-            }
-        }
+        internal void UpdateMaterialStrips() => _layout.ShowMaterial();
 
         private void AnalysisBoardForm_KeyDown(object? sender, KeyEventArgs e)
         {
