@@ -203,6 +203,7 @@ public class NavigationFormTests
         Assert.Equal("", d.BoardAnnotation);
     });
 
+    // The eval graph was the one way of moving that didn't highlight the move it went to.
     [Fact]
     public void ClickingTheEvalGraphGoesToThatMove() => FormTestHost.Run(d =>
     {
@@ -214,6 +215,7 @@ public class NavigationFormTests
         Assert.Equal(d.Fen, d.FenBox);
         Assert.Equal("White to move", d.TurnLabel);
         Assert.Equal("??", d.BoardAnnotation);
+        Assert.Equal(Sq("e5f4"), d.LastMoveShown);              // highlighted like any other way there
     });
 
     [Fact]

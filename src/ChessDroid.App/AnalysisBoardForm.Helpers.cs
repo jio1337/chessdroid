@@ -56,6 +56,7 @@ namespace ChessDroid
             {
                 moveTree.GoToNode(node);
                 boardControl.LoadFEN(node.FEN);
+                SetLastMoveHighlight();
                 UpdateMoveAnnotation(node);
                 UpdateFenDisplay();
                 UpdateTurnLabel();
