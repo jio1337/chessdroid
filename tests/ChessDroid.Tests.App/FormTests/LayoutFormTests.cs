@@ -90,14 +90,19 @@ public class LayoutFormTests
     [Fact]
     public void AResizedWindowResizesTheBoard() => FormTestHost.Run(d =>
     {
-        d.SetWindowSize(1300, 800);
+        d.SetWindowSize(700, 420);                             // never below 300
+        Assert.Equal(300, d.BoundsOf("boardControl").Width);
+
+        // Sizes that fit a 1024x768 screen (CI's): Windows caps a window at the screen, so
+        // larger ones would all come out the same. A wide board panel leaves the height to
+        // decide the board's size.
+        d.SetWindowSize(1020, 600);
+        d.MoveSplitter(outer: true, 700);
         int small = d.BoundsOf("boardControl").Width;
-        d.SetWindowSize(1600, 1000);
+        d.SetWindowSize(1020, 760);
         int large = d.BoundsOf("boardControl").Width;
         Assert.True(large > small, $"{small} -> {large}");
         AssertBoardGroup(d, evalBar: true, strips: true);
-        d.SetWindowSize(700, 420);                             // never below 300
-        Assert.Equal(300, d.BoundsOf("boardControl").Width);
     });
 
     [Fact]
