@@ -59,6 +59,8 @@ public class BotGameFormTests
         await FormDriver.WaitUntil(() => d.MoveCount == 2 && d.BoardInteractive, "the bot's reply");
         d.Click("Take Back");                                 // ignored in challenge mode
         Assert.Equal(2, d.MoveCount);
+        d.PressBackspace();                                   // the key too (it skips the button)
+        Assert.Equal(2, d.MoveCount);
 
         d.Click("Play Bot");
         Assert.True(d.Config.ShowEvalBar && d.Config.ShowBestLine);   // settings restored

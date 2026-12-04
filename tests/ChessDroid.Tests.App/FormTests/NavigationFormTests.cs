@@ -16,6 +16,9 @@ public class NavigationFormTests
         "1. e4 e5 2. f4 exf4 (2... d5 3. exd5) 3. Bc4 Qh4+ 4. Kf1 1-0\n";
 
     private static readonly string[] KingsGambitMainLine = { "e4", "e5", "f4", "exf4", "Bc4", "Qh4+", "Kf1" };
+    private static readonly string[] LineE4E5Nf3 = { "e4", "e5", "Nf3" };
+    private static readonly string[] LineC4E6 = { "c4", "e6" };
+    private static readonly string[] AutoPlayStoppers = { "Auto Play", "Previous" };
 
     // Squares as the board counts them: row 0 = rank 8, col 0 = a-file.
     private static (int, int, int, int) Sq(string uci)
@@ -30,6 +33,10 @@ public class NavigationFormTests
         Assert.Equal(Sq("e2e4"), d.LastMoveShown);
         Assert.Equal(d.Fen, d.FenBox);
         Assert.Equal("Black to move", d.TurnLabel);
+        d.Click("Previous");                                   // back on the start
+        Assert.Equal((StartFen, "Start position"), (d.Fen, d.Status));
+        Assert.Null(d.LastMoveShown);
+        d.Click("Next");
 
         d.Click("Next"); d.Click("Next"); d.Click("Next");    // 2... exf4
         Assert.Equal(("exf4", "Move 2"), (d.CurrentSan, d.Status));
@@ -102,10 +109,12 @@ public class NavigationFormTests
     public void AClickedEngineLinePlaysIntoTheMoveListAndAPlayedMovePushesItAside() => FormTestHost.Run(async d =>
     {
         d.ClickConsoleLine("e2e4 e7e5 g1f3");
+        Assert.Equal((StartFen, -1), (d.CurrentNodeFen, d.SelectedRow));   // it plays from where it was clicked
+        Assert.Equal(LineE4E5Nf3, d.MainLine());
         await FormDriver.WaitUntil(() => d.Status == "Move 2 (variation)" && d.CurrentSan == "Nf3", "the line to play", 10);
         Assert.Equal(Sq("g1f3"), d.LastMoveShown);
         Assert.Equal(d.Fen, d.FenBox);
-        Assert.Equal(new[] { "e4", "e5", "Nf3" }, d.MainLine());
+        Assert.Equal(LineE4E5Nf3, d.MainLine());
 
         // Clicking the same line again adds nothing.
         d.Key(Keys.Home);
@@ -118,7 +127,7 @@ public class NavigationFormTests
         d.Key(Keys.Home);
         d.UserMove("d2d4");
         Assert.Equal("d4", d.MainLine()[0]);
-        Assert.Equal(1, d.MainLine().Count);
+        Assert.Single(d.MainLine());
     });
 
     // The line plays out with the board in "navigating" mode; a move the user played in the
@@ -134,7 +143,7 @@ public class NavigationFormTests
         Assert.Equal(d.CurrentNodeFen, d.Fen);
         await Task.Delay(1200);                                // the line doesn't carry on
         Assert.Equal("e6", d.CurrentSan);
-        Assert.Equal(new[] { "c4", "e6" }, d.MainLine());      // it replaces the engine's reply
+        Assert.Equal(LineC4E6, d.MainLine());      // it replaces the engine's reply
 
         d.Click("Previous");
         d.Click("Next");
@@ -173,6 +182,19 @@ public class NavigationFormTests
         d.Click("Auto Play");                                  // at the end: nothing to play
         Assert.Equal(">>", d.AutoPlayButton);
 
+        // Clicking it again, or Previous, stops it where it is.
+        foreach (var stop in AutoPlayStoppers)
+        {
+            d.Key(Keys.Home);
+            d.Click("Auto Play");
+            Assert.Equal("||", d.AutoPlayButton);
+            d.Click(stop);
+            Assert.Equal(">>", d.AutoPlayButton);
+            string at = d.Fen;
+            await Task.Delay(300);
+            Assert.Equal(at, d.Fen);
+        }
+
         d.Key(Keys.Home);
         d.Click("Auto Play");
         d.Key(Keys.Right);                                     // stops it, one move on
@@ -187,16 +209,27 @@ public class NavigationFormTests
     {
         d.ImportPgn(KingsGambit);
         d.SetReviewSymbol(3, "?!");                            // 2. f4
+        d.SetReviewSymbol(1, "!");                             // 1. e4
+        d.SetReviewSymbol(7, "??");                            // 4. Kf1
+        d.Click("Next");
+        Assert.Equal("!", d.BoardAnnotation);
+        d.Key(Keys.Home);
+        Assert.Equal("", d.BoardAnnotation);                   // nothing on the start position
+        d.Key(Keys.End);
+        Assert.Equal("??", d.BoardAnnotation);
+        Assert.Equal((7, 5), d.BoardAnnotationSquare);         // on f1
+        d.Key(Keys.Home);
         d.Click("Next"); d.Click("Next");
         Assert.Equal("", d.BoardAnnotation);
         d.Click("Next");
         Assert.Equal("?!", d.BoardAnnotation);
+        Assert.Equal((4, 5), d.BoardAnnotationSquare);         // on f4
         d.Click("Next");
         Assert.Equal("", d.BoardAnnotation);
         d.Click("Previous");
         Assert.Equal("?!", d.BoardAnnotation);
         d.Key(Keys.End);
-        Assert.Equal("", d.BoardAnnotation);
+        Assert.Equal("??", d.BoardAnnotation);
         d.ClickMoveListRow(1, blackHalf: false);
         Assert.Equal("?!", d.BoardAnnotation);
         d.Key(Keys.Home);

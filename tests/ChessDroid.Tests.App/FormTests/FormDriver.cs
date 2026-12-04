@@ -373,6 +373,8 @@ internal sealed class FormDriver
     public bool MatchPanelVisible => Get<Control>("grpEngineMatch").Visible;
     public string SeriesScore => Panel.lblSeriesScore.Text;
     public string AnalysisText => Get<RichTextBox>("analysisOutput").Text;
+    /// <summary>Replaces the console's text (what an analysis of a browsed position does).</summary>
+    public void SetAnalysisText(string text) => Get<RichTextBox>("analysisOutput").Text = text;
     public Color WhiteClockBack => Panel.lblWhiteClock.BackColor;
     public Color BlackClockBack => Panel.lblBlackClock.BackColor;
 
@@ -543,6 +545,11 @@ internal sealed class FormDriver
     /// <summary>The review symbol drawn on the board at the current move ("" when none).</summary>
     public string BoardAnnotation
         => (string)typeof(ChessBoardControl).GetField("_moveAnnotationSymbol", Flags)!.GetValue(Board)!;
+
+    /// <summary>The square the review symbol is drawn on (row 0 = rank 8), or (-1, -1).</summary>
+    public (int row, int col) BoardAnnotationSquare
+        => ((int)typeof(ChessBoardControl).GetField("_annotationRow", Flags)!.GetValue(Board)!,
+            (int)typeof(ChessBoardControl).GetField("_annotationCol", Flags)!.GetValue(Board)!);
 
     /// <summary>Gives the main line's move <paramref name="ply"/> (1-based) the review symbol <paramref name="symbol"/>.</summary>
     public void SetReviewSymbol(int ply, string symbol)

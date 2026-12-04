@@ -137,8 +137,15 @@ public class EngineMatchFormTests
         await FormDriver.WaitUntil(() => d.MoveCount >= seen + 2, "more moves", 60);
         Assert.Equal(browsed, d.Fen);                          // the board stays where the viewer is
 
+        d.SetAnalysisText("(the browsed position's analysis)"); // as an analysis engine would
         d.Key(Keys.End);                                       // back to the live game
         Assert.StartsWith("Engine Match:", d.AnalysisText, StringComparison.Ordinal);
+
+        // The live game's moves belong to the engines.
+        int before = d.MoveCount;
+        d.Click("Take Back");
+        Assert.Equal("Can't take back the engines' moves during a match", d.Status);
+        Assert.True(d.MoveCount >= before);
         d.StopMatch();
         await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
     });
