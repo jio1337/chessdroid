@@ -248,13 +248,11 @@ namespace ChessDroid.Modes
                             _host.PostToUi(Update);
                         }, ct, preserveHashTables: !clearHash);
 
-                    // Engine stopped — only act on terminal positions (checkmate / stalemate).
-                    // For normal stops (navigation, new move) the result is simply discarded.
+                    // Engine stopped without a move. For normal stops (navigation, new move) the
+                    // result is simply discarded; otherwise the engine isn't working (mates and
+                    // stalemates never get here: the legal-move check above finds them).
                     if (!ct.IsCancellationRequested && (lastBestMove == "(none)" || lastBestMove == "0000" || string.IsNullOrEmpty(lastBestMove)))
-                    {
-                        _knownTerminalPositions[cacheKey] = 0;
-                        ShowTerminalPosition(fen);
-                    }
+                        ShowNoEngineAnswer(engineService);
                 }
                 catch (Exception ex)
                 {
@@ -299,9 +297,9 @@ namespace ChessDroid.Modes
 
                 if (string.IsNullOrEmpty(result.bestMove) || result.bestMove == "(none)" || result.bestMove == "0000")
                 {
-                    // No legal moves — checkmate or stalemate
-                    _knownTerminalPositions[cacheKey] = 0;
-                    ShowTerminalPosition(fen);
+                    // No move from the engine. The position has legal moves (the check above
+                    // finds mates and stalemates), so the engine isn't working.
+                    ShowNoEngineAnswer(engineService);
                     return;
                 }
 
@@ -333,6 +331,18 @@ namespace ChessDroid.Modes
                     Debug.WriteLine($"Analysis error: {ex}");
                 }
             }
+        }
+
+        /// <summary>
+        /// The engine gave no move for a position that has legal moves: it isn't running (none
+        /// set up, or it failed) or didn't answer. This used to be read as "no legal moves", so
+        /// every analysed position said "Stalemate — Draw".
+        /// </summary>
+        private void ShowNoEngineAnswer(ChessEngineService engine)
+        {
+            ClearAllArrows();
+            bool running = engine.State is EngineState.Ready or EngineState.Analyzing;
+            _host.SetStatus(running ? "No answer from the engine" : "Engine not running — click ⚙ to check it");
         }
 
         private static bool IsWhiteToMove(string fen)

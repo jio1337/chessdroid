@@ -60,6 +60,21 @@ public class AnalysisFormTests
         Assert.Equal("Analysis complete (depth 12)", d.Status);
     });
 
+    // With no engine running, its empty answer was read as "no legal moves": every analysed
+    // position said "Stalemate — Draw". Real mates and stalemates are found without the engine.
+    [Fact]
+    public void WithNoEngineRunningAPositionIsNotCalledStalemate() => FormTestHost.Run(async d =>
+    {
+        d.LoadFen(Middlegame);
+        await Task.Delay(800);                                 // past the analysis debounce
+        Assert.Equal("Engine not running — click ⚙ to check it", d.Status);
+        Assert.DoesNotContain("Stalemate", d.AnalysisText, StringComparison.Ordinal);
+
+        d.LoadFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");          // a real stalemate
+        await FormDriver.WaitUntil(() => d.Status == "Stalemate — Draw", "the stalemate", 5);
+        Assert.Contains("Stalemate — Draw", d.AnalysisText, StringComparison.Ordinal);
+    });
+
     [Fact]
     public void SavingSettingsAgainKeepsTheMoveListAbleToDraw() => FormTestHost.Run(async d =>
     {
