@@ -586,6 +586,98 @@ internal sealed class FormDriver
         Application.DoEvents();
     }
 
+    // ── Layout ───────────────────────────────────────────────────────────
+    /// <summary>The three main panels left to right: B = board, M = moves, A = analysis ("BMA").</summary>
+    public string PanelOrder
+    {
+        get
+        {
+            char Code(Control slot) => slot.Controls.Count == 0 ? '?'
+                : slot.Controls[0] == Get<Panel>("leftPanel") ? 'B'
+                : slot.Controls[0] == Get<Panel>("middlePanel") ? 'M'
+                : slot.Controls[0] == Get<Panel>("rightPanel") ? 'A' : '?';
+            var outer = Get<SplitContainer>("outerSplit");
+            var inner = Get<SplitContainer>("splitRightPanels");
+            return new string(new[] { Code(outer.Panel1), Code(inner.Panel1), Code(inner.Panel2) });
+        }
+    }
+
+    /// <summary>Drags the splitter left of the second panel (outer) or between the right two (inner) to <paramref name="distance"/>.</summary>
+    public void MoveSplitter(bool outer, int distance)
+        => Get<SplitContainer>(outer ? "outerSplit" : "splitRightPanels").SplitterDistance = distance;
+
+    public int SplitterDistance(bool outer) => Get<SplitContainer>(outer ? "outerSplit" : "splitRightPanels").SplitterDistance;
+
+    /// <summary>A control's bounds in window coordinates, by its field name ("boardControl", "evalBar", ...).</summary>
+    public Rectangle BoundsOf(string field)
+    {
+        var c = Get<Control>(field);
+        return _form.RectangleToClient(c.RectangleToScreen(c.ClientRectangle));
+    }
+
+    public bool VisibleOf(string field) => Get<Control>(field).Visible;
+    /// <summary>Whether a control would show (its own Visible flag, whatever its parents do).</summary>
+    public bool ShownFlag(string field)
+        => (bool)typeof(Control).GetMethod("GetState", Flags)!.Invoke(Get<Control>(field), new object[] { 2 })!;
+
+    public void SetWindowSize(int width, int height) { _form.Size = new Size(width, height); Application.DoEvents(); }
+
+    /// <summary>The captured pieces and material lead shown above and below the board.</summary>
+    public (string top, int topLead, string bottom, int bottomLead) MaterialStrips
+    {
+        get
+        {
+            (string, int) Read(string field)
+            {
+                var strip = Get<MaterialStripControl>(field);
+                var pieces = (char[])typeof(MaterialStripControl).GetField("_pieces", Flags)!.GetValue(strip)!;
+                return (new string(pieces), (int)typeof(MaterialStripControl).GetField("_advantage", Flags)!.GetValue(strip)!);
+            }
+            var (t, tl) = Read("_materialTop");
+            var (b, bl) = Read("_materialBottom");
+            return (t, tl, b, bl);
+        }
+    }
+
+    /// <summary>The piece set on the board and on the two material strips.</summary>
+    public (string board, string top, string bottom) PieceSets
+    {
+        get
+        {
+            string Strip(string field) => (string)typeof(MaterialStripControl).GetField("_templateSet", Flags)!.GetValue(Get<MaterialStripControl>(field))!;
+            return ((string)typeof(ChessBoardControl).GetField("currentTemplateSet", Flags)!.GetValue(Board)!, Strip("_materialTop"), Strip("_materialBottom"));
+        }
+    }
+
+    public IReadOnlyList<string> PieceSetChoices => Get<ComboBox>("cmbPieces").Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+    public string PieceSetPicked => Get<ComboBox>("cmbPieces").SelectedItem?.ToString() ?? "";
+    public void PickPieceSet(string name) => Get<ComboBox>("cmbPieces").SelectedItem = name;
+
+    public IReadOnlyList<string> BoardColorChoices => Get<ComboBox>("cmbBoardColor").Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
+    public int BoardColorPicked => Get<ComboBox>("cmbBoardColor").SelectedIndex;
+    public void PickBoardColor(int index) => Get<ComboBox>("cmbBoardColor").SelectedIndex = index;
+
+    /// <summary>The board's square colours and colour modes.</summary>
+    public (Color light, Color dark, bool rainbow, bool wave, bool mono) BoardColors
+        => ((Color)typeof(ChessBoardControl).GetField("lightSquareColor", Flags)!.GetValue(Board)!,
+            (Color)typeof(ChessBoardControl).GetField("darkSquareColor", Flags)!.GetValue(Board)!,
+            Board.RainbowMode, Board.WaveMode, Board.MonochromeMode);
+
+    /// <summary>
+    /// Opens a picker's list ("pieces" or "colors"), lets <paramref name="whileOpen"/> change the
+    /// board as hovering does, and closes it with Escape (nothing picked).
+    /// </summary>
+    public void BrowsePickerWithoutPicking(string picker, Action<ChessBoardControl> whileOpen)
+    {
+        var combo = Get<ComboBox>(picker == "pieces" ? "cmbPieces" : "cmbBoardColor");
+        Raise(combo, "OnDropDown");
+        whileOpen(Board);
+        Raise(combo, "OnDropDownClosed");
+    }
+
+    private static void Raise(Control c, string method)
+        => c.GetType().GetMethod(method, Flags, new[] { typeof(EventArgs) })!.Invoke(c, new object[] { EventArgs.Empty });
+
     // ── Analysis ─────────────────────────────────────────────────────────
     /// <summary>
     /// Starts the analysis engine (Stockfish 18) at a fixed depth, as choosing it in Settings
