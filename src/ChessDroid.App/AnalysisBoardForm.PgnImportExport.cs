@@ -249,7 +249,7 @@ namespace ChessDroid
             using var dialog = new OpeningExplorerDialog(entries, pgn =>
             {
                 ImportPgn(pgn);
-                NavigateToEnd();
+                _nav.ToEnd();
             }, ThemeService.IsDarkTheme(config?.Theme));
             dialog.ShowDialog(this);
         }
@@ -344,7 +344,7 @@ namespace ChessDroid
                 // arrows and cancelled a PV animation (BoardControl_MoveMade); keep that effect.
                 if (game.Annotations.Count > 0)
                 {
-                    _pvAnimationCts?.Cancel();
+                    _nav.StopLine();
                     boardControl.ClearEngineArrows();
                     boardControl.ClearThreatArrows();
                 }
@@ -441,7 +441,7 @@ namespace ChessDroid
 
                 moveTree.GoToStart();
                 boardControl.LoadFEN(moveTree.CurrentNode.FEN);
-                SetLastMoveHighlight();
+                _nav.ShowLastMove();
                 UpdateMoveListSelection();
                 RefreshEvalGraph();
             }

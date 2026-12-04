@@ -22,9 +22,8 @@ namespace ChessDroid
         internal readonly AnalysisController _analysis;
 
         // Auto-analysis
-        private CancellationTokenSource? _pvAnimationCts;
-        // The engine line playing out on the board right now (AnimatePvLineAsync), if any.
-        private CancellationToken? _pvAnimating;
+        // Moving through the game, auto-play, clicked engine lines (Modes/NavigationController.cs).
+        internal readonly Modes.NavigationController _nav;
 
         // Services
         private ChessEngineService? engineService;
@@ -50,32 +49,6 @@ namespace ChessDroid
         internal bool DrillWatchActive => _match.Watching;
         /// <summary>Stops the engine match or Watch Engines game being played.</summary>
         internal void StopEngineMatch() => _match.Stop();
-
-        /// <summary>True when auto-analysis should run on the currently browsed position:
-        /// always outside a match, or during a match only while browsing away from the
-        /// live tip (the live tip's eval already comes from the match's own annotator).</summary>
-        private bool ShouldAutoAnalyzeDuringNav() => !matchRunning || moveTree.CurrentNode != _match.LiveAnchor;
-
-        // analysisOutput doubles as both the running match log and the single-position
-        // analysis report (rebuilt whenever TriggerAutoAnalysis fires on a browsed position).
-        // The match keeps its own copy of the log (MatchController.Transcript), which
-        // RestoreMatchTranscriptIfBackOnLiveTip puts back once the viewer returns to the
-        // live game.
-
-        private void RestoreMatchTranscriptIfBackOnLiveTip()
-        {
-            if (!matchRunning || moveTree.CurrentNode != _match.LiveAnchor) return;
-            analysisOutput.Clear();
-            analysisOutput.AppendText(_match.Transcript.ToString());
-            analysisOutput.ScrollToCaret();
-            if (!string.IsNullOrEmpty(_match.LiveEval)) UpdateEvalBar(_match.LiveEval);
-
-            // Same leak as the Training panel's arrow bug: analysis of a browsed position
-            // draws engine/book arrows, but landing back on the live tip skips analysis
-            // entirely (ShouldAutoAnalyzeDuringNav is false there), so nothing ever cleared
-            // them — they'd otherwise persist on the board indefinitely while the match plays.
-            _analysis.ClearArrows();
-        }
 
         // A random Chess960 series gets a new position every 2 games (each played with both colours).
         // Always-visible sign that the board plays Chess960 rules (next to "White to move");
@@ -206,8 +179,6 @@ namespace ChessDroid
         private bool _chess960Active;
         private bool _matchPanelActive;
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
-        private System.Windows.Forms.Timer _autoPlayTimer = null!;
-        private bool _autoPlaying;
 
         [DllImport("user32.dll")] private static extern IntPtr GetFocus();
         private string _hoverPreviewSaved = "";
@@ -245,6 +216,7 @@ namespace ChessDroid
             _vision = new Modes.Training.VisionController(this);
             _opening = new Modes.Training.OpeningController(this);
             _drills = new Modes.Training.DrillController(this);
+            _nav = new Modes.NavigationController(this);
 
             InitializeComponent();
             AssignThemeRoles();
@@ -273,7 +245,7 @@ namespace ChessDroid
             _lblWhiteEngineInfo.BringToFront();
 
             _evalGraph = new EvalGraphControl { Dock = DockStyle.Top, Height = 65, Name = "evalGraph" };
-            _evalGraph.MoveNodeSelected += EvalGraph_MoveNodeSelected;
+            _evalGraph.MoveNodeSelected += _nav.GoToGraphPoint;
             rightPanel.Controls.Add(_evalGraph);
             // z-order: lblAnalysis(top) → evalGraph → grpEngineMatch → analysisOutput(fill)
             rightPanel.Controls.SetChildIndex(_evalGraph, rightPanel.Controls.IndexOf(grpEngineMatch));
@@ -471,7 +443,7 @@ namespace ChessDroid
                 analysisOutput,
                 config,
                 MovesExplanation.GenerateMoveExplanation);
-            consoleFormatter.OnSeeLineClicked  += InsertPvIntoMoveTree;
+            consoleFormatter.OnSeeLineClicked  += _nav.InsertLine;
             consoleFormatter.CurrentNodeProvider = () => moveTree.CurrentNode; // review step links
             consoleFormatter.OnNavigateToNode  += node =>
             {
@@ -772,7 +744,7 @@ namespace ChessDroid
             InitializeMatchPanel();
 
             // Move list (Views/MoveListView): rows, drawing and clicks live there.
-            moveListBox.NodeSelected    += NavigateToNode;
+            moveListBox.NodeSelected    += _nav.GoTo;
             moveListBox.ReviewProvider   = () => _analysis.ReviewLookup;
             moveListBox.IsNavigating     = () => isNavigating;
             moveListBox.IsDarkTheme      = () => ThemeService.IsDarkTheme(config?.Theme);
@@ -782,10 +754,6 @@ namespace ChessDroid
             lblChess960Badge.BringToFront();
             toolTip.SetToolTip(lblChess960Badge, "Chess960 rules: castle by moving the king onto its rook.\nLoading a normal position (FEN, PGN, New Game) switches back to standard chess.");
 
-
-            _autoPlayTimer = new System.Windows.Forms.Timer();
-            _autoPlayTimer.Interval = 400;
-            _autoPlayTimer.Tick += AutoPlayTimer_Tick;
 
         }
 
@@ -994,15 +962,8 @@ namespace ChessDroid
 
         private void BoardControl_MoveMade(object? sender, MoveEventArgs e)
         {
-            // Cancel any PV animation in progress. A move made while it plays is the user's
-            // (the animation only loads positions), so it no longer counts as navigating.
-            bool linePlaying = _pvAnimating != null;
-            _pvAnimationCts?.Cancel();
-            if (linePlaying)
-            {
-                _pvAnimating = null;
-                isNavigating = false;
-            }
+            // Stop an engine line playing out (a move made meanwhile is the user's).
+            _nav.StopLineForMove();
 
             // Clear engine arrows and threat arrows (new analysis will redraw them)
             boardControl.ClearEngineArrows();
@@ -1022,49 +983,7 @@ namespace ChessDroid
             }
             if (_puzzles.Active && _puzzles.Locked) return;
 
-            // Skip if we're navigating (not making a new move)
-            if (isNavigating) return;
-
-            // Convert UCI to SAN for display
-            string san = ConvertUciToSan(e.UciMove, moveTree.CurrentNode.FEN);
-
-            // Sound: checkmate (#) → game over, check (+) → check, capture → take, else → move
-            PlayMoveSound(e.IsCapture, san);
-
-            // Add move to tree; promote to main line only when displacing a PV-inserted node.
-            // Never demote a real game move (e.g. from an imported PGN) to a variation.
-            moveTree.AddMove(e.UciMove, san, e.FEN);
-            var _promotionParent = moveTree.CurrentNode.Parent;
-            bool _shouldPromote = _promotionParent != null
-                && _promotionParent.Children.Count > 1
-                && _promotionParent.Children[0] != moveTree.CurrentNode
-                && _promotionParent.Children[0].IsFromPv;
-            if (_shouldPromote)
-                PromoteToMainLine(moveTree.CurrentNode);
-            else
-                moveTree.CurrentNode.IsFromPv = false;
-
-            UpdateMoveAnnotation(moveTree.CurrentNode);
-
-            // Update move list display — guard with isNavigating so the SelectedIndexChanged
-            // event fired by UpdateMoveListSelection() doesn't trigger a spurious analysis.
-            isNavigating = true;
-            try { UpdateMoveList(); }
-            finally { isNavigating = false; }
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-            UpdateMaterialStrips();
-
-            // Auto-analyze if enabled (skip in bot mode — analysis runs after bot responds).
-            // During a match, a viewer's own move (a variation) is analysed like browsing.
-            if (ShouldAutoAnalyzeDuringNav() && !BotActive)
-            {
-                _ = TriggerAutoAnalysis();
-            }
-
-            // Bot mode: trigger bot's response after user's move
-            if (BotActive && !matchRunning)
-                _bot!.UserMoved(boardControl.GetFEN());
+            _nav.MoveMade(e);
         }
 
         // Veto a legal-but-wrong puzzle/opening-training move before it commits to the board,
@@ -1088,7 +1007,7 @@ namespace ChessDroid
 
         internal async Task TriggerAutoAnalysis(bool clearHash = false)
         {
-            if (_autoPlaying) return;
+            if (_nav.AutoPlaying) return;
             if (_trainingGameActive) return;
             // _trainingGameActive only covers an actual training round/puzzle/drill in
             // progress — it's false while just browsing the Training/Drills panel (e.g.
@@ -1145,7 +1064,7 @@ namespace ChessDroid
         private void BtnNewGame_Click(object? sender, EventArgs e)
         {
             CancelClassification();
-            StopAutoPlay();
+            _nav.StopAutoPlay();
             if (BotActive) StopBotMode();
             boardControl.ClearEngineArrows();
             boardControl.ClearMoveAnnotation();
@@ -1203,7 +1122,7 @@ namespace ChessDroid
         private async Task StartChess960GameAsync(int position)
         {
             CancelClassification();
-            StopAutoPlay();
+            _nav.StopAutoPlay();
             if (BotActive) StopBotMode();
             // Was missing — Training has no equivalent toolbar-button block like Match's
             // "Stop the match first", so without this a Chess960 position could be loaded
@@ -1304,195 +1223,10 @@ namespace ChessDroid
             LeftPanel_Resize(leftPanel, EventArgs.Empty);
         }
 
-        private void BtnTakeBack_Click(object? sender, EventArgs e)
-        {
-            StopAutoPlay();
-
-            // No takebacks in challenge mode
-            if (_bot?.Settings.ChallengeMode == true) return;
-
-            // During a match only the viewer's own variation moves can be taken back: the
-            // live game's moves (the anchor and everything before it) belong to the engines.
-            if (matchRunning && _match.LiveAnchor != null && _match.IsOnLiveLine(moveTree.CurrentNode))
-            {
-                lblStatus.Text = "Can't take back the engines' moves during a match";
-                return;
-            }
-
-            int movesToTakeBack = 1;
-            if (_bot != null)
-            {
-                // Back to before the user's last move: that move, plus the bot's reply if it
-                // came. (Always taking back two removed the bot's previous move too when it
-                // hadn't replied yet, leaving the user moving the bot's pieces.)
-                movesToTakeBack = _bot.MovesToTakeBack(PathFromRoot(moveTree.CurrentNode));
-                if (movesToTakeBack == 0) { lblStatus.Text = "No move of yours to take back"; return; }
-            }
-
-            var takenBack = new List<string>();
-            for (int i = 0; i < movesToTakeBack; i++)
-            {
-                if (moveTree.CurrentNode != moveTree.Root)
-                {
-                    var parent = moveTree.CurrentNode.Parent;
-                    if (parent != null)
-                    {
-                        takenBack.Add(moveTree.CurrentNode.FEN);
-                        parent.Children.Remove(moveTree.CurrentNode);
-                        moveTree.CurrentNode = parent;
-                    }
-                }
-            }
-            // Abandon the bot's move in progress (its later moves still play), and uncount
-            // the positions taken back for threefold repetition.
-            _bot?.TookBack(takenBack);
-
-            // Load the position we landed on
-            boardControl.LoadFEN(moveTree.CurrentNode.FEN);
-            SetLastMoveHighlight();
-            UpdateMoveList();
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-            boardControl.InteractionEnabled = true;
-            lblStatus.Text = BotActive ? "Your turn — move taken back" : "Move taken back";
-            RestoreMatchTranscriptIfBackOnLiveTip(); // no-op unless back on a live match's tip
-        }
-
-        /// <summary>The positions (FENs) from the game's start to <paramref name="node"/>.</summary>
-        private static List<string> PathFromRoot(MoveNode node)
-        {
-            var fens = new List<string>();
-            for (var n = node; n != null; n = n.Parent) fens.Add(n.FEN);
-            fens.Reverse();
-            return fens;
-        }
-
-        private void BtnPrevMove_Click(object? sender, EventArgs e)
-        {
-            StopAutoPlay();
-            _pvAnimationCts?.Cancel();
-            if (moveTree.GoBack())
-            {
-                isNavigating = true;
-                try
-                {
-                    boardControl.LoadFEN(moveTree.CurrentNode.FEN);
-                    SetLastMoveHighlight();
-                    UpdateMoveAnnotation(moveTree.CurrentNode);
-                    UpdateFenDisplay();
-                    UpdateTurnLabel();
-                    UpdateMoveListSelection();
-
-                    string statusText = moveTree.CurrentNode == moveTree.Root
-                        ? "Start position"
-                        : $"Move {moveTree.CurrentNode.MoveNumber}";
-                    if (moveTree.CurrentNode.VariationDepth > 0)
-                        statusText += $" (variation)";
-                    lblStatus.Text = statusText;
-
-                    // Auto-analyze if enabled
-                    if (ShouldAutoAnalyzeDuringNav())
-                    {
-                        _ = TriggerAutoAnalysis();
-                    }
-                    else
-                    {
-                        RestoreMatchTranscriptIfBackOnLiveTip();
-                    }
-                }
-                finally
-                {
-                    isNavigating = false;
-                }
-            }
-        }
-
-        private void BtnNextMove_Click(object? sender, EventArgs e)
-        {
-            _pvAnimationCts?.Cancel();
-            if (moveTree.GoForward())
-            {
-                isNavigating = true;
-                try
-                {
-                    boardControl.LoadFEN(moveTree.CurrentNode.FEN);
-                    SetLastMoveHighlight();
-                    if (config?.ShowAnimations == true && !string.IsNullOrEmpty(moveTree.CurrentNode.UciMove))
-                        boardControl.StartAnimation(moveTree.CurrentNode.UciMove);
-                    string navSan = moveTree.CurrentNode.SanMove;
-                    PlayMoveSound(navSan.Contains('x'), navSan);
-                    UpdateMoveAnnotation(moveTree.CurrentNode);
-                    UpdateFenDisplay();
-                    UpdateTurnLabel();
-                    UpdateMoveListSelection();
-
-                    string statusText = $"Move {moveTree.CurrentNode.MoveNumber}";
-                    if (moveTree.CurrentNode.VariationDepth > 0)
-                        statusText += $" (variation)";
-                    lblStatus.Text = statusText;
-
-                    // Auto-analyze if enabled
-                    if (ShouldAutoAnalyzeDuringNav())
-                    {
-                        _ = TriggerAutoAnalysis();
-                    }
-                    else
-                    {
-                        RestoreMatchTranscriptIfBackOnLiveTip();
-                    }
-                }
-                finally
-                {
-                    isNavigating = false;
-                }
-            }
-        }
-
-        private void BtnAutoPlay_Click(object? sender, EventArgs e)
-        {
-            // Was a silent no-op — clicking Auto-Play while an engine match is live did
-            // nothing with zero status feedback ("phantom clicks"), whether the match was
-            // currently at the live position or the user had navigated back in history.
-            if (_match.ServiceRunning)
-            {
-                lblStatus.Text = "Stop the match first";
-                return;
-            }
-            if (_autoPlaying)
-                StopAutoPlay();
-            else
-                StartAutoPlay();
-        }
-
-        private void StartAutoPlay()
-        {
-            if (moveTree.CurrentNode.Next() == null) return; // already at end
-            _autoPlaying = true;
-            _autoPlayTimer.Interval = config.AutoPlayInterval;
-            btnAutoPlay.Text = "||";
-            _analysis.Cancel(); // cancel any in-flight analysis
-            _analysis.ClearArrows();
-            _autoPlayTimer.Start();
-        }
-
-        private void StopAutoPlay()
-        {
-            _autoPlaying = false;
-            _autoPlayTimer.Stop();
-            btnAutoPlay.Text = ">>";
-            if (!matchRunning)
-                _ = TriggerAutoAnalysis(); // analyze the position we landed on
-        }
-
-        private void AutoPlayTimer_Tick(object? sender, EventArgs e)
-        {
-            if (moveTree.CurrentNode.Next() == null)
-            {
-                StopAutoPlay();
-                return;
-            }
-            BtnNextMove_Click(this, EventArgs.Empty);
-        }
+        private void BtnTakeBack_Click(object? sender, EventArgs e) => _nav.TakeBack();
+        private void BtnPrevMove_Click(object? sender, EventArgs e) => _nav.Previous();
+        private void BtnNextMove_Click(object? sender, EventArgs e) => _nav.Next();
+        private void BtnAutoPlay_Click(object? sender, EventArgs e) => _nav.ToggleAutoPlay();
 
         private void BtnLoadFen_Click(object? sender, EventArgs e)
         {
@@ -1592,30 +1326,6 @@ namespace ChessDroid
         }
 
 
-        private void NavigateToNode(MoveNode node)
-        {
-            if (isNavigating) return;
-            isNavigating = true;
-            try
-            {
-                moveTree.GoToNode(node);
-                boardControl.LoadFEN(node.FEN);
-                SetLastMoveHighlight();
-                UpdateMoveAnnotation(node);
-                UpdateFenDisplay();
-                UpdateTurnLabel();
-                UpdateMoveListSelection();
-
-                string statusText = $"Move {node.MoveNumber}";
-                if (!node.IsMainLine) statusText += " (variation)";
-                lblStatus.Text = statusText;
-
-                if (ShouldAutoAnalyzeDuringNav()) _ = TriggerAutoAnalysis();
-                else RestoreMatchTranscriptIfBackOnLiveTip();
-            }
-            finally { isNavigating = false; }
-        }
-
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (_trainingGameActive) return base.ProcessCmdKey(ref msg, keyData);
@@ -1632,25 +1342,25 @@ namespace ChessDroid
             switch (keyData)
             {
                 case Keys.Left when canNavigate:
-                    BtnPrevMove_Click(this, EventArgs.Empty);
+                    _nav.Previous();
                     return true;
                 case Keys.Right when canNavigate:
-                    if (_autoPlaying) StopAutoPlay();
-                    BtnNextMove_Click(this, EventArgs.Empty);
+                    if (_nav.AutoPlaying) _nav.StopAutoPlay();
+                    _nav.Next();
                     return true;
                 case Keys.Up when canNavigate:
                     // Navigate to previous variation at same level
-                    NavigateVariation(-1);
+                    _nav.Variation(-1);
                     return true;
                 case Keys.Down when canNavigate:
                     // Navigate to next variation at same level
-                    NavigateVariation(1);
+                    _nav.Variation(1);
                     return true;
                 case Keys.Home when canNavigate:
-                    NavigateToStart();
+                    _nav.ToStart();
                     return true;
                 case Keys.End when canNavigate:
-                    NavigateToEnd();
+                    _nav.ToEnd();
                     return true;
                 case Keys.N | Keys.Control when btnNewGame.Enabled:
                     BtnNewGame_Click(this, EventArgs.Empty);
@@ -1660,19 +1370,6 @@ namespace ChessDroid
                     return true;
             }
             return base.ProcessCmdKey(ref msg, keyData);
-        }
-
-        private void SetLastMoveHighlight()
-        {
-            if (!config.ShowLastMoveHighlight) { boardControl.LastMove = null; return; }
-            var node = moveTree.CurrentNode;
-            if (string.IsNullOrEmpty(node.UciMove) || node.UciMove.Length < 4) { boardControl.LastMove = null; return; }
-            int fromCol = node.UciMove[0] - 'a';
-            int fromRow = 7 - (node.UciMove[1] - '1');
-            int toCol   = node.UciMove[2] - 'a';
-            int toRow   = 7 - (node.UciMove[3] - '1');
-            boardControl.LastMove = (fromRow, fromCol, toRow, toCol);
-            UpdateMaterialStrips();
         }
 
         internal void UpdateMaterialStrips()
@@ -1725,136 +1422,6 @@ namespace ChessDroid
             {
                 _materialTop.UpdateMaterial(whiteCaptured.ToArray(), diff > 0 ? diff : 0);
                 _materialBottom.UpdateMaterial(blackCaptured.ToArray(), diff < 0 ? -diff : 0);
-            }
-        }
-
-        private void NavigateToStart()
-        {
-            if (_autoPlaying) StopAutoPlay();
-            isNavigating = true;
-            try
-            {
-                moveTree.GoToStart();
-                boardControl.LoadFEN(moveTree.CurrentNode.FEN);
-                SetLastMoveHighlight();
-                boardControl.ClearMoveAnnotation();
-                UpdateFenDisplay();
-                UpdateTurnLabel();
-                UpdateMoveListSelection();
-                lblStatus.Text = "Start position";
-
-                // Auto-analyze if enabled
-                if (ShouldAutoAnalyzeDuringNav())
-                {
-                    _ = TriggerAutoAnalysis();
-                }
-                else
-                {
-                    RestoreMatchTranscriptIfBackOnLiveTip();
-                }
-            }
-            finally
-            {
-                isNavigating = false;
-            }
-        }
-
-        private void NavigateToEnd()
-        {
-            if (_autoPlaying) StopAutoPlay();
-            isNavigating = true;
-            try
-            {
-                moveTree.GoToEnd();
-                boardControl.LoadFEN(moveTree.CurrentNode.FEN);
-                SetLastMoveHighlight();
-                UpdateMoveAnnotation(moveTree.CurrentNode);
-                UpdateFenDisplay();
-                UpdateTurnLabel();
-                UpdateMoveListSelection();
-
-                string statusText = moveTree.CurrentNode == moveTree.Root
-                    ? "Start position"
-                    : $"Move {moveTree.CurrentNode.MoveNumber}";
-                if (moveTree.CurrentNode.VariationDepth > 0)
-                    statusText += $" (variation)";
-                lblStatus.Text = statusText;
-
-                // Auto-analyze if enabled
-                if (ShouldAutoAnalyzeDuringNav())
-                {
-                    _ = TriggerAutoAnalysis();
-                }
-                else
-                {
-                    RestoreMatchTranscriptIfBackOnLiveTip();
-                }
-            }
-            finally
-            {
-                isNavigating = false;
-            }
-        }
-
-        private void NavigateVariation(int direction)
-        {
-            var current = moveTree.CurrentNode;
-            MoveNode? target = direction > 0 ? current.NextVariation() : current.PreviousVariation();
-
-            if (target != null)
-            {
-                isNavigating = true;
-                try
-                {
-                    moveTree.GoToNode(target);
-                    boardControl.LoadFEN(target.FEN);
-                    SetLastMoveHighlight();
-                    UpdateMoveAnnotation(target);
-                    UpdateFenDisplay();
-                    UpdateTurnLabel();
-                    UpdateMoveListSelection();
-
-                    int varIdx = target.GetVariationIndex();
-                    lblStatus.Text = $"Move {target.MoveNumber} - Variation {varIdx + 1}";
-
-                    // Auto-analyze if enabled
-                    if (ShouldAutoAnalyzeDuringNav())
-                    {
-                        _ = TriggerAutoAnalysis();
-                    }
-                    else
-                    {
-                        RestoreMatchTranscriptIfBackOnLiveTip();
-                    }
-                }
-                finally
-                {
-                    isNavigating = false;
-                }
-            }
-        }
-
-        private void UpdateMoveAnnotation(MoveNode? node)
-        {
-            if (node == null || node == moveTree.Root ||
-                _analysis.ReviewLookup == null ||
-                !_analysis.ReviewLookup.TryGetValue(node, out var result) ||
-                string.IsNullOrEmpty(result.Symbol))
-            {
-                boardControl.ClearMoveAnnotation();
-                return;
-            }
-
-            // Decode destination square from UCI move (e.g. "e2e4" -> col=4, row=4)
-            if (node.UciMove.Length >= 4)
-            {
-                int toCol = node.UciMove[2] - 'a';
-                int toRow = 7 - (node.UciMove[3] - '1');
-                boardControl.SetMoveAnnotation(result.Symbol, toRow, toCol);
-            }
-            else
-            {
-                boardControl.ClearMoveAnnotation();
             }
         }
 
