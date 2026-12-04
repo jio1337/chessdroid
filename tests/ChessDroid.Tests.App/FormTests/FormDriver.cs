@@ -855,6 +855,240 @@ internal sealed class FormDriver
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
+    // ── PGN, library, openings ───────────────────────────────────────────
+    /// <summary>The players shown on the board (White's label, Black's label; null when hidden).</summary>
+    public (string? white, string? black) PlayerLabels
+    {
+        get
+        {
+            string? Shown(string field) { var l = Get<Label>(field); return l.Visible ? l.Text : null; }
+            return (Shown("_lblWhiteEngineInfo"), Shown("_lblBlackEngineInfo"));
+        }
+    }
+
+    /// <summary>Points Save / Library at a library in <paramref name="folder"/> (its Games/ subfolder), not the app's.</summary>
+    public void UseLibrary(string folder) => SetLibrary(new ChessDroid.Services.GameLibraryService(folder));
+
+    /// <summary>Clicks Import PGN, pastes <paramref name="text"/> and presses Import (or Cancel).</summary>
+    public void ClickImportPgn(string text, bool cancel = false, params Func<bool>[] then)
+        => WithDialogs(() => Click("Import PGN"), new[] { ImportDialogStep(d => PasteBox(d).Text = text, cancel) }.Concat(then).ToArray());
+
+    /// <summary>Clicks Import PGN, uses its Open File... button on <paramref name="path"/>, then presses Import.</summary>
+    public void ClickImportPgnFromFile(string path)
+    {
+        bool opened = false;
+        WithDialogs(() => Click("Import PGN"),
+            () =>
+            {
+                var d = OpenDialog("Import PGN");
+                if (d == null || opened) return false;
+                opened = true;
+                // The file dialog is modal inside this click: queue its handling first.
+                d.BeginInvoke(() => d.Controls.OfType<Button>().Single(b => b.Text == "Open File...").PerformClick());
+                return true;
+            },
+            FileDialogStep(path),
+            ImportDialogStep(_ => { }, cancel: false));
+    }
+
+    /// <summary>A step for the multi-game picker: selects games (0-based rows) and presses Load.</summary>
+    public static Func<bool> PickGame(int row) => () =>
+    {
+        var picker = Application.OpenForms.OfType<PgnGamePickerDialog>().FirstOrDefault(f => f.Visible);
+        if (picker == null) return false;
+        SelectRows(picker, row);
+        AllControls(picker).OfType<Button>().Single(b => b.Text == "Load").PerformClick();
+        return true;
+    };
+
+    /// <summary>A step for the multi-game picker: selects games, presses Save to Library, then Cancel.</summary>
+    public static Func<bool> SaveGamesToLibraryFromPicker(params int[] rows) => () =>
+    {
+        var picker = Application.OpenForms.OfType<PgnGamePickerDialog>().FirstOrDefault(f => f.Visible);
+        if (picker == null) return false;
+        SelectRows(picker, rows);
+        AllControls(picker).OfType<Button>().Single(b => b.Text == "Save to Library").PerformClick();
+        ((Button)picker.CancelButton!).PerformClick();
+        return true;
+    };
+
+    /// <summary>Clicks Export PGN and saves to <paramref name="path"/> in its file dialog.</summary>
+    public void ClickExportPgn(string path) => WithDialogs(() => Click("Export PGN"), FileDialogStep(path));
+
+    /// <summary>Clicks Library and opens the saved game with this id.</summary>
+    public void OpenFromLibrary(string id) => WithDialogs(() => Click("Library"), () =>
+    {
+        var dialog = Application.OpenForms.OfType<GameLibraryDialog>().FirstOrDefault(f => f.Visible);
+        if (dialog == null) return false;
+        var list = AllControls(dialog).OfType<ListView>().Single();
+        foreach (ListViewItem item in list.Items) item.Selected = ((SavedGame)item.Tag!).Id == id;
+        AllControls(dialog).OfType<Button>().Single(b => b.Text == "Open").PerformClick();
+        return true;
+    });
+
+    /// <summary>Clicks Openings, searches <paramref name="search"/>, loads the first match; returns its moves.</summary>
+    public string LoadOpening(string search)
+    {
+        string moves = "";
+        WithDialogs(() => Click("Openings"), () =>
+        {
+            var dialog = Application.OpenForms.OfType<OpeningExplorerDialog>().FirstOrDefault(f => f.Visible);
+            if (dialog == null) return false;
+            T F<T>(string name) => (T)typeof(OpeningExplorerDialog).GetField(name, Flags)!.GetValue(dialog)!;
+            F<TextBox>("txtSearch").Text = search;
+            var grid = F<DataGridView>("grid");
+            grid.ClearSelection();
+            grid.Rows[0].Selected = true;
+            moves = F<Label>("lblMoves").Text;
+            F<Button>("btnLoad").PerformClick();
+            return true;
+        });
+        return moves;
+    }
+
+    /// <summary>Clicks a toolbar button; true if a dialog opened (it is closed again).</summary>
+    public bool ClickShowsADialog(string button)
+    {
+        bool shown = false;
+        var timer = new System.Windows.Forms.Timer { Interval = 50 };
+        timer.Tick += (_, _) =>
+        {
+            foreach (var f in Application.OpenForms.Cast<Form>().Where(f => f is not AnalysisBoardForm && f.Visible).ToList())
+            { shown = true; f.Close(); }
+        };
+        timer.Start();
+        try { Click(button); }
+        finally { timer.Dispose(); }
+        return shown;
+    }
+
+    // Opens a dialog with `open` (modal) and plays `steps` in order as its dialogs appear. A
+    // dialog left open after 15 s is closed so the test fails instead of hanging.
+    private static void WithDialogs(Action open, params Func<bool>[] steps)
+    {
+        int next = 0;
+        var deadline = DateTime.UtcNow.AddSeconds(15);
+        var timer = new System.Windows.Forms.Timer { Interval = 50 };
+        timer.Tick += (_, _) =>
+        {
+            if (next < steps.Length && steps[next]()) next++;
+            if (DateTime.UtcNow > deadline)
+            {
+                foreach (var f in Application.OpenForms.Cast<Form>().Where(f => f is not AnalysisBoardForm).ToList()) f.Close();
+                IntPtr native = ThreadDialog();
+                if (native != IntPtr.Zero) PostMessage(native, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+            }
+        };
+        timer.Start();
+        try { open(); }
+        finally { timer.Dispose(); }
+        if (next < steps.Length)
+            throw new InvalidOperationException($"Dialog step {next + 1} of {steps.Length} never happened");
+    }
+
+    private static Form? OpenDialog(string title)
+        => Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Text == title && f.Visible);
+
+    private static TextBox PasteBox(Form importDialog) => importDialog.Controls.OfType<TextBox>().Single(t => t.Multiline);
+
+    private static Func<bool> ImportDialogStep(Action<Form> fill, bool cancel) => () =>
+    {
+        var d = OpenDialog("Import PGN");
+        if (d == null || ThreadDialog() != IntPtr.Zero) return false;
+        fill(d);
+        ((Button)(cancel ? d.CancelButton! : d.AcceptButton!)).PerformClick();
+        return true;
+    };
+
+    // A step for the Windows Open/Save file dialog: types the path and presses its OK button.
+    private static Func<bool> FileDialogStep(string path) => () =>
+    {
+        IntPtr dialog = ThreadDialog();
+        if (dialog == IntPtr.Zero) return false;
+        IntPtr name = FileNameBox(dialog);
+        if (name == IntPtr.Zero) return false;
+        // Typed, as a user would: the Save dialog ignores text set directly (WM_SETTEXT).
+        SendMessage(name, 0x00B1, IntPtr.Zero, (IntPtr)(-1));  // EM_SETSEL: all, so typing replaces it
+        foreach (char ch in path) SendMessage(name, 0x0102, (IntPtr)ch, IntPtr.Zero);   // WM_CHAR
+        var typed = new System.Text.StringBuilder(path.Length + 2);
+        if (GetWindowText(name, typed, typed.Capacity) <= 0 || typed.ToString() != path) return false;
+        PostMessage(name, 0x0100, (IntPtr)0x0D, IntPtr.Zero);   // Enter in the box (WM_KEYDOWN VK_RETURN)
+        PostMessage(name, 0x0101, (IntPtr)0x0D, IntPtr.Zero);
+        return true;
+    };
+
+    // The file name box: control id cmb13 (0x47C) in the Open dialog; in the Save dialog an
+    // Edit with id 1001 inside a combo box. Its text is set on the Edit inside it.
+    private static IntPtr FileNameBox(IntPtr dialog)
+    {
+        IntPtr box = IntPtr.Zero, saveEdit = IntPtr.Zero;
+        EnumChildWindows(dialog, (h, _) =>
+        {
+            int id = GetDlgCtrlID(h);
+            if (id == 0x47C) { box = h; return false; }
+            var cls = new System.Text.StringBuilder(16);
+            if (id == 1001 && saveEdit == IntPtr.Zero && GetClassName(h, cls, cls.Capacity) > 0 && cls.ToString() == "Edit")
+                saveEdit = h;
+            return true;
+        }, IntPtr.Zero);
+        if (box == IntPtr.Zero) return saveEdit;
+        if (box == IntPtr.Zero) return box;
+        IntPtr edit = FindWindowEx(box, IntPtr.Zero, "Edit", null);
+        if (edit == IntPtr.Zero)
+        {
+            IntPtr combo = FindWindowEx(box, IntPtr.Zero, "ComboBox", null);
+            if (combo != IntPtr.Zero) edit = FindWindowEx(combo, IntPtr.Zero, "Edit", null);
+        }
+        return edit != IntPtr.Zero ? edit : box;
+    }
+
+    private static void SelectRows(Form dialog, params int[] rows)
+    {
+        var list = AllControls(dialog).OfType<ListView>().Single();
+        foreach (ListViewItem item in list.Items) item.Selected = rows.Contains(item.Index);
+    }
+
+    private static IEnumerable<Control> AllControls(Control root)
+        => root.Controls.Cast<Control>().SelectMany(c => new[] { c }.Concat(AllControls(c)));
+
+    // A visible Windows common dialog (class #32770) opened by this thread.
+    private static IntPtr ThreadDialog()
+    {
+        IntPtr found = IntPtr.Zero;
+        EnumThreadWindows(GetCurrentThreadId(), (h, _) =>
+        {
+            var cls = new System.Text.StringBuilder(32);
+            if (GetClassName(h, cls, cls.Capacity) > 0 && cls.ToString() == "#32770" && IsWindowVisible(h)) { found = h; return false; }
+            return true;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool EnumThreadWindows(uint threadId, EnumWindowsProc callback, IntPtr lParam);
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool IsWindowVisible(IntPtr hWnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern int GetDlgCtrlID(IntPtr hWnd);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int max);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
+    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string? className, string? windowName);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+    private static extern IntPtr SendMessageText(IntPtr hWnd, int msg, IntPtr wParam, string text);
+
+    private void SetLibrary(ChessDroid.Services.GameLibraryService library)
+        => typeof(AnalysisBoardForm).GetField("_libraryService", Flags)!.SetValue(_form, library);
+
     // ── Internals ────────────────────────────────────────────────────────
     private ChessBoardControl Board => Get<ChessBoardControl>("boardControl");
     private MoveTree Tree => Get<MoveTree>("moveTree");

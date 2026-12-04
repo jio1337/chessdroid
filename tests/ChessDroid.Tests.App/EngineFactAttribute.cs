@@ -22,3 +22,13 @@ public sealed class EngineFactAttribute : FactAttribute
         return d?.FullName ?? "";
     }
 }
+
+/// <summary>An <see cref="EngineFactAttribute"/> for a theory: skipped without Engines/stockfish18.exe.</summary>
+public sealed class EngineTheoryAttribute : TheoryAttribute
+{
+    public EngineTheoryAttribute()
+    {
+        if (!File.Exists(Path.Combine(EngineFactAttribute.EnginesFolder, "stockfish18.exe")))
+            Skip = "Needs Engines/stockfish18.exe (gitignored; not available on CI)";
+    }
+}
