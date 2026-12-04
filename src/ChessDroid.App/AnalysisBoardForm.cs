@@ -646,6 +646,16 @@ namespace ChessDroid
             // Apply, or loading a fresh FEN) then clicking "Save to Library" would reuse the
             // old game's id and silently overwrite it with the unrelated new position.
             _libraryGameId = "";
+
+            // Nor is it the previous game any more: its players, headers and review used to
+            // stay after Load FEN / the Position Editor / a new bot game, named on the board
+            // and written by Export and Save into the new position.
+            _pgnHeaders = new(); _importedFinalFen = null;
+            _match.ClearPlayers();
+            SetPlayerLabels(null, null);
+            _analysis.Review = null;
+            _analysis.ReviewLookup = null;
+            consoleFormatter?.SetActiveClassification(null);
         }
 
         private void BtnNewGame_Click(object? sender, EventArgs e)
@@ -661,14 +671,6 @@ namespace ChessDroid
 
             boardControl.ResetBoard();
             ResetPositionState(boardControl.GetFEN());
-            _analysis.Review = null;
-            _analysis.ReviewLookup = null;
-            consoleFormatter?.SetActiveClassification(null);
-            _pgnHeaders = new(); _importedFinalFen = null;
-            _match.ClearPlayers();
-            _lblBlackEngineInfo.Visible = false;
-            _lblWhiteEngineInfo.Visible = false;
-            _libraryGameId = "";
             UpdateFenDisplay();
             UpdateTurnLabel();
             lblStatus.Text = "New game started";
@@ -725,14 +727,6 @@ namespace ChessDroid
             boardControl.LoadFEN(fen);
 
             ResetPositionState(fen);
-            _analysis.Review = null;
-            _analysis.ReviewLookup = null;
-            consoleFormatter?.SetActiveClassification(null);
-            _pgnHeaders = new(); _importedFinalFen = null;
-            _match.ClearPlayers();
-            _lblBlackEngineInfo.Visible = false;
-            _lblWhiteEngineInfo.Visible = false;
-            _libraryGameId = "";
             UpdateFenDisplay();
             UpdateTurnLabel();
             lblStatus.Text = $"Chess 960 — Position {position} (SP-{position})";

@@ -172,6 +172,29 @@ public sealed class PgnLibraryFormTests
         Assert.Equal(3, Library(folder).Count);
     });
 
+    // Loading a FEN (or the Position Editor's Apply, or a new bot game) after a game kept that
+    // game's players and review: the board still named them, and Export / Save wrote them,
+    // with the old game's accuracy, into the unrelated new position.
+    [Fact]
+    public void ANewPositionDropsThePreviousGamesPlayersAndReview() => FormTestHost.Run(d =>
+    {
+        string folder = NewFolder();
+        d.UseLibrary(folder);
+        d.ImportPgn(Annotated);
+        d.LoadFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        Assert.Equal(((string?)null, (string?)null), d.PlayerLabels);
+
+        d.UserMove("d2d4");
+        string pgn = d.ExportPgn();
+        Assert.Contains("[Event \"Chess Analysis\"]", pgn, StringComparison.Ordinal);
+        Assert.Contains("[White \"?\"]", pgn, StringComparison.Ordinal);
+        Assert.DoesNotContain("Annotator", pgn, StringComparison.Ordinal);
+
+        d.Click("Save");
+        Assert.Equal("Saved \"game\" to library", d.Status);
+        Assert.False(Assert.Single(Library(folder)).HasClassification);
+    });
+
     [Fact]
     public void OpeningASavedGameShowsItsPlayersAndSavingUpdatesIt() => FormTestHost.Run(d =>
     {

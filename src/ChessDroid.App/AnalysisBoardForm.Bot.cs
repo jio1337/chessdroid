@@ -61,9 +61,6 @@ namespace ChessDroid
                 string startFen = GameStartFen();
                 boardControl.LoadFEN(startFen);
                 ResetPositionState(startFen);
-                _analysis.Review = null;
-                _analysis.ReviewLookup = null;
-                consoleFormatter?.SetActiveClassification(null);
             }
 
             bot.Begin(boardControl.GetFEN());
