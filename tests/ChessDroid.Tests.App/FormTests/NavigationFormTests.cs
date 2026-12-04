@@ -1,0 +1,212 @@
+namespace ChessDroid.Tests.App.FormTests;
+
+/// <summary>
+/// Moving through a game in the real main window: the status line and last-move highlight of
+/// each way of navigating, moves played into the move list, engine lines clicked in the
+/// console, Take Back, auto-play, review symbols and the eval graph. Written before the
+/// navigation code was moved out of the form.
+/// </summary>
+[Collection("Form")]
+public class NavigationFormTests
+{
+    private const string StartFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
+
+    private const string KingsGambit =
+        "[Event \"Test\"]\n[White \"Anderssen\"]\n[Black \"Kieseritzky\"]\n[Result \"1-0\"]\n\n" +
+        "1. e4 e5 2. f4 exf4 (2... d5 3. exd5) 3. Bc4 Qh4+ 4. Kf1 1-0\n";
+
+    private static readonly string[] KingsGambitMainLine = { "e4", "e5", "f4", "exf4", "Bc4", "Qh4+", "Kf1" };
+
+    // Squares as the board counts them: row 0 = rank 8, col 0 = a-file.
+    private static (int, int, int, int) Sq(string uci)
+        => (7 - (uci[1] - '1'), uci[0] - 'a', 7 - (uci[3] - '1'), uci[2] - 'a');
+
+    [Fact]
+    public void EachWayOfMovingShowsTheMoveItsHighlightAndStatus() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.Click("Next");
+        Assert.Equal(("e4", "Move 1"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("e2e4"), d.LastMoveShown);
+        Assert.Equal(d.Fen, d.FenBox);
+        Assert.Equal("Black to move", d.TurnLabel);
+
+        d.Click("Next"); d.Click("Next"); d.Click("Next");    // 2... exf4
+        Assert.Equal(("exf4", "Move 2"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("e5f4"), d.LastMoveShown);
+
+        d.Key(Keys.Down);                                      // the sibling variation 2... d5
+        Assert.Equal(("d5", "Move 2 - Variation 2"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("d7d5"), d.LastMoveShown);
+
+        d.Click("Next");                                       // 3. exd5, inside the variation
+        Assert.Equal(("exd5", "Move 3 (variation)"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("e4d5"), d.LastMoveShown);
+
+        d.Click("Previous");
+        Assert.Equal(("d5", "Move 2 (variation)"), (d.CurrentSan, d.Status));
+
+        d.Key(Keys.Home);
+        Assert.Equal((StartFen, "Start position"), (d.Fen, d.Status));
+        Assert.Null(d.LastMoveShown);
+
+        d.Click("Previous");                                   // nothing before the start
+        Assert.Equal((StartFen, "Start position"), (d.Fen, d.Status));
+
+        d.Key(Keys.End);
+        Assert.Equal(("Kf1", "Move 4"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("e1f1"), d.LastMoveShown);
+
+        d.Click("Previous");
+        Assert.Equal(("Qh4+", "Move 3"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("d8h4"), d.LastMoveShown);
+
+        d.ClickMoveListRow(4, blackHalf: false);               // the "(2...d5" row
+        Assert.Equal(("d5", "Move 2 (variation)"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("d7d5"), d.LastMoveShown);
+        d.ClickMoveListRow(0, blackHalf: true);
+        Assert.Equal(("e5", "Move 1"), (d.CurrentSan, d.Status));
+        Assert.Equal(Sq("e7e5"), d.LastMoveShown);
+    });
+
+    [Fact]
+    public void AMovePlayedMidGameBecomesAVariationAndTheGameMoveIsFollowed() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.Click("Next"); d.Click("Next");                      // 1... e5
+        var rows = d.MoveListRows.ToList();
+
+        d.UserMove("g1f3");
+        Assert.Equal("Nf3", d.CurrentSan);
+        Assert.Equal(KingsGambitMainLine, d.MainLine());       // the game keeps 2. f4
+        Assert.Equal(Sq("g1f3"), d.LastMoveShown);
+        Assert.Equal(d.Fen, d.FenBox);
+        Assert.Equal("Black to move", d.TurnLabel);
+        Assert.NotEqual(rows, d.MoveListRows);                 // the variation is listed
+
+        // Playing the game's own move follows it: no new variation.
+        rows = d.MoveListRows.ToList();
+        d.Key(Keys.Home);
+        d.UserMove("e2e4");
+        Assert.Equal("e4", d.CurrentSan);
+        Assert.Equal(rows, d.MoveListRows);
+        Assert.Equal(0, d.SelectedRow);
+
+        // A different first move doesn't push the real game aside.
+        d.Key(Keys.Home);
+        d.UserMove("d2d4");
+        Assert.Equal(KingsGambitMainLine, d.MainLine());
+    });
+
+    [Fact]
+    public void AClickedEngineLinePlaysIntoTheMoveListAndAPlayedMovePushesItAside() => FormTestHost.Run(async d =>
+    {
+        d.ClickConsoleLine("e2e4 e7e5 g1f3");
+        await FormDriver.WaitUntil(() => d.Status == "Move 2 (variation)" && d.CurrentSan == "Nf3", "the line to play", 10);
+        Assert.Equal(Sq("g1f3"), d.LastMoveShown);
+        Assert.Equal(d.Fen, d.FenBox);
+        Assert.Equal(new[] { "e4", "e5", "Nf3" }, d.MainLine());
+
+        // Clicking the same line again adds nothing.
+        d.Key(Keys.Home);
+        var rows = d.MoveListRows.ToList();
+        d.ClickConsoleLine("e2e4 e7e5 g1f3");
+        await FormDriver.WaitUntil(() => d.CurrentSan == "Nf3", "the line to play again", 10);
+        Assert.Equal(rows, d.MoveListRows);
+
+        // A move played at the start replaces the engine line as the main line.
+        d.Key(Keys.Home);
+        d.UserMove("d2d4");
+        Assert.Equal("d4", d.MainLine()[0]);
+        Assert.Equal(1, d.MainLine().Count);
+    });
+
+    [Fact]
+    public void TakeBackRemovesTheMoveFromTheGame() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.Key(Keys.End);
+        d.Click("Take Back");
+        Assert.Equal("Qh4+", d.CurrentSan);
+        Assert.Equal(KingsGambitMainLine.Take(6), d.MainLine());
+        Assert.Equal("Move taken back", d.Status);
+        Assert.Equal(Sq("d8h4"), d.LastMoveShown);
+        Assert.Equal(d.Fen, d.FenBox);
+        Assert.Equal("White to move", d.TurnLabel);
+        Assert.Equal(2, d.SelectedRow);
+
+        d.PressBackspace();                                    // Backspace does the same
+        Assert.Equal("Bc4", d.CurrentSan);
+        Assert.Equal(KingsGambitMainLine.Take(5), d.MainLine());
+    });
+
+    [Fact]
+    public void AutoPlayWalksToTheEndAndAnArrowKeyStopsIt() => FormTestHost.Run(async d =>
+    {
+        d.Config.AutoPlayInterval = 50;
+        d.ImportPgn(KingsGambit);
+        d.Click("Auto Play");
+        Assert.Equal("||", d.AutoPlayButton);
+        await FormDriver.WaitUntil(() => d.AutoPlayButton == ">>", "auto-play to reach the end", 10);
+        Assert.Equal(("Kf1", "Move 4"), (d.CurrentSan, d.Status));
+
+        d.Click("Auto Play");                                  // at the end: nothing to play
+        Assert.Equal(">>", d.AutoPlayButton);
+
+        d.Key(Keys.Home);
+        d.Click("Auto Play");
+        d.Key(Keys.Right);                                     // stops it, one move on
+        Assert.Equal(">>", d.AutoPlayButton);
+        string san = d.CurrentSan;
+        await Task.Delay(300);
+        Assert.Equal(san, d.CurrentSan);
+    });
+
+    [Fact]
+    public void ReviewSymbolsAreDrawnOnTheBoardWhileBrowsing() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.SetReviewSymbol(3, "?!");                            // 2. f4
+        d.Click("Next"); d.Click("Next");
+        Assert.Equal("", d.BoardAnnotation);
+        d.Click("Next");
+        Assert.Equal("?!", d.BoardAnnotation);
+        d.Click("Next");
+        Assert.Equal("", d.BoardAnnotation);
+        d.Click("Previous");
+        Assert.Equal("?!", d.BoardAnnotation);
+        d.Key(Keys.End);
+        Assert.Equal("", d.BoardAnnotation);
+        d.ClickMoveListRow(1, blackHalf: false);
+        Assert.Equal("?!", d.BoardAnnotation);
+        d.Key(Keys.Home);
+        Assert.Equal("", d.BoardAnnotation);
+    });
+
+    [Fact]
+    public void ClickingTheEvalGraphGoesToThatMove() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.SetReviewSymbol(4, "??");
+        d.ClickEvalGraph(4);                                   // 2... exf4
+        Assert.Equal(("exf4", "Move 2"), (d.CurrentSan, d.Status));
+        Assert.Equal(1, d.SelectedRow);
+        Assert.Equal(d.Fen, d.FenBox);
+        Assert.Equal("White to move", d.TurnLabel);
+        Assert.Equal("??", d.BoardAnnotation);
+    });
+
+    [Fact]
+    public void CtrlFFlipsAndCtrlNStartsANewGame() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        d.Key(Keys.End);
+        Assert.True(d.Key(Keys.F | Keys.Control));
+        Assert.True(d.BoardFlipped);
+        Assert.True(d.Key(Keys.F | Keys.Control));
+        Assert.False(d.BoardFlipped);
+        Assert.True(d.Key(Keys.N | Keys.Control));
+        Assert.Equal(StartFen, d.Fen);
+        Assert.Empty(d.MoveListRows);
+    });
+}

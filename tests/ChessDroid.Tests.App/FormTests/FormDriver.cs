@@ -534,6 +534,49 @@ internal sealed class FormDriver
         return sans;
     }
 
+    // ── Navigation ───────────────────────────────────────────────────────
+    /// <summary>The move highlighted as the last one played (squares; row 0 = rank 8), or null.</summary>
+    public (int fromRow, int fromCol, int toRow, int toCol)? LastMoveShown => Board.LastMove;
+
+    /// <summary>The review symbol drawn on the board at the current move ("" when none).</summary>
+    public string BoardAnnotation
+        => (string)typeof(ChessBoardControl).GetField("_moveAnnotationSymbol", Flags)!.GetValue(Board)!;
+
+    /// <summary>Gives the main line's move <paramref name="ply"/> (1-based) the review symbol <paramref name="symbol"/>.</summary>
+    public void SetReviewSymbol(int ply, string symbol)
+    {
+        var node = Tree.GetMainLine()[ply - 1];
+        Analysis.ReviewLookup ??= new Dictionary<MoveNode, MoveReviewResult>();
+        Analysis.ReviewLookup[node] = new MoveReviewResult { Node = node, Symbol = symbol };
+    }
+
+    /// <summary>Clicks an engine line in the console to play it into the move list (<paramref name="pvUci"/> from the current position).</summary>
+    public void ClickConsoleLine(string pvUci)
+    {
+        var formatter = Get<ChessDroid.Services.ConsoleOutputFormatter>("consoleFormatter");
+        var handler = (Delegate?)typeof(ChessDroid.Services.ConsoleOutputFormatter).GetField("OnSeeLineClicked", Flags)!.GetValue(formatter);
+        handler!.DynamicInvoke(pvUci, Tree.CurrentNode.FEN);
+    }
+
+    /// <summary>Clicks the eval graph at the main line's move <paramref name="ply"/> (1-based).</summary>
+    public void ClickEvalGraph(int ply)
+    {
+        var graph = Get<EvalGraphControl>("_evalGraph");
+        var handler = (Delegate?)typeof(EvalGraphControl).GetField("MoveNodeSelected", Flags)!.GetValue(graph);
+        handler!.DynamicInvoke(Tree.GetMainLine()[ply - 1]);
+    }
+
+    public string AutoPlayButton => Get<Button>("btnAutoPlay").Text;
+
+    /// <summary>Presses Backspace with the board focused, through the real message loop.</summary>
+    public void PressBackspace()
+    {
+        Board.Focus();
+        PostMessage(Board.Handle, 0x0100, (IntPtr)(int)Keys.Back, IntPtr.Zero);   // WM_KEYDOWN
+        PostMessage(Board.Handle, 0x0101, (IntPtr)(int)Keys.Back, IntPtr.Zero);   // WM_KEYUP
+        Application.DoEvents();
+    }
+
     // ── Analysis ─────────────────────────────────────────────────────────
     /// <summary>
     /// Starts the analysis engine (Stockfish 18) at a fixed depth, as choosing it in Settings
