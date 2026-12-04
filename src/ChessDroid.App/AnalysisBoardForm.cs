@@ -782,6 +782,10 @@ namespace ChessDroid
 
             if (layoutChanged)
             {
+                // Read before either splitter moves: moving the outer one shifts the inner one,
+                // and that shift is saved over the move list's width.
+                int savedBoardWidth = config!.BoardSplitterDistance;
+                int savedMovesWidth = config.SplitterDistance;
                 bool showStrips = config?.ShowMaterialStrips != false;
                 int sh = showStrips ? 22 : 0;
                 int sg = showStrips ? 2 : 0;
@@ -791,7 +795,7 @@ namespace ChessDroid
                 // Outer split: left slot width
                 int outerDist = layout[0] switch
                 {
-                    'B' when config!.BoardSplitterDistance > 0 => config.BoardSplitterDistance,
+                    'B' when savedBoardWidth > 0 => savedBoardWidth,
                     'B' => boardIdealW,
                     'M' => 155,
                     _   => Math.Max(220, outerSplit.Width / 3)
@@ -805,7 +809,7 @@ namespace ChessDroid
                 int innerDist = layout[1] switch
                 {
                     'B' => Math.Min(boardIdealW, Math.Max(300, innerAvail - 220)),
-                    'M' when layout[0] == 'B' && config!.SplitterDistance > 0 => config.SplitterDistance,
+                    'M' when layout[0] == 'B' && savedMovesWidth > 0 => savedMovesWidth,
                     'M' => 155,
                     _   => Math.Max(220, innerAvail - 155)
                 };
@@ -818,14 +822,22 @@ namespace ChessDroid
 
         #region Event Handlers
 
+        // The saved distances are the board's width (board first) and the move list's (right
+        // after the board), read back only in that layout (ApplyPanelLayout). Saving them in
+        // any other layout overwrote them with another panel's width. Before the first
+        // ApplyPanelLayout the designer's own arrangement (board, moves, analysis) is shown.
+        private string ShownPanelLayout => _currentPanelLayout.Length == 3 ? _currentPanelLayout : "BMA";
+
         private void OuterSplit_SplitterMoved(object? sender, SplitterEventArgs e)
         {
+            if (!ShownPanelLayout.StartsWith('B')) return;
             config.BoardSplitterDistance = outerSplit.SplitterDistance;
             config.Save();
         }
 
         private void SplitRightPanels_SplitterMoved(object? sender, SplitterEventArgs e)
         {
+            if (!ShownPanelLayout.StartsWith("BM", StringComparison.Ordinal)) return;
             config.SplitterDistance = splitRightPanels.SplitterDistance;
             config.Save();
         }

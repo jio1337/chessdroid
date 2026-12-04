@@ -110,6 +110,24 @@ public class LayoutFormTests
         Assert.Equal(inner, d.Config.SplitterDistance);
     });
 
+    // Switching to a layout with another panel on the left moved the splitters for it, and
+    // that was saved as the board's widths: back on the board-first layout, the board's
+    // panel came back squeezed to the other panel's width.
+    [Fact]
+    public void TheBoardsWidthsComeBackWithItsLayout() => FormTestHost.Run(async d =>
+    {
+        d.MoveSplitter(outer: true, 620);
+        int inner = d.SplitterDistance(outer: false) - 20;
+        d.MoveSplitter(outer: false, inner);
+
+        await SetLayout(d, "MBA");
+        Assert.Equal(200, d.SplitterDistance(outer: true));   // the move list, at its panel's minimum
+        await SetLayout(d, "BMA");
+        Assert.Equal(620, d.SplitterDistance(outer: true));
+        Assert.Equal(inner, d.SplitterDistance(outer: false));
+        Assert.Equal((620, inner), (d.Config.BoardSplitterDistance, d.Config.SplitterDistance));
+    });
+
     [Fact]
     public void TheChess960BadgeShowsOnlyInChess960AndTheTurnLabelGivesWayWhenNarrow() => FormTestHost.Run(d =>
     {
@@ -182,7 +200,7 @@ public class LayoutFormTests
     [TemplatesFact]
     public void ThePieceSetPickerSetsTheBoardAndStripsAndIsRemembered() => FormTestHost.Run(d =>
     {
-        var sets = Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "Templates")).Select(Path.GetFileName).ToList();
+        var sets = Directory.GetDirectories(Path.Combine(AppContext.BaseDirectory, "Templates")).Select(p => Path.GetFileName(p)!).ToList();
         Assert.Equal(sets, d.PieceSetChoices);
         Assert.Equal("Lichess", d.PieceSetPicked);
         Assert.Equal(("Lichess", "Lichess", "Lichess"), d.PieceSets);
