@@ -23,6 +23,8 @@ namespace ChessDroid
 
         // Auto-analysis
         private CancellationTokenSource? _pvAnimationCts;
+        // The engine line playing out on the board right now (AnimatePvLineAsync), if any.
+        private CancellationToken? _pvAnimating;
 
         // Services
         private ChessEngineService? engineService;
@@ -992,8 +994,15 @@ namespace ChessDroid
 
         private void BoardControl_MoveMade(object? sender, MoveEventArgs e)
         {
-            // Cancel any PV animation in progress
+            // Cancel any PV animation in progress. A move made while it plays is the user's
+            // (the animation only loads positions), so it no longer counts as navigating.
+            bool linePlaying = _pvAnimating != null;
             _pvAnimationCts?.Cancel();
+            if (linePlaying)
+            {
+                _pvAnimating = null;
+                isNavigating = false;
+            }
 
             // Clear engine arrows and threat arrows (new analysis will redraw them)
             boardControl.ClearEngineArrows();

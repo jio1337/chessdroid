@@ -184,6 +184,7 @@ namespace ChessDroid
         private async Task AnimatePvLineAsync(List<MoveNode> nodes, CancellationToken ct)
         {
             isNavigating = true;
+            _pvAnimating = ct;
             bool completed = false;
             try
             {
@@ -223,6 +224,7 @@ namespace ChessDroid
             finally
             {
                 isNavigating = false;
+                if (_pvAnimating == ct) _pvAnimating = null;
             }
 
             // Analyze the final position once the animation finishes naturally

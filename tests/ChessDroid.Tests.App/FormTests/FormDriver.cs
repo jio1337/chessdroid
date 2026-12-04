@@ -32,6 +32,8 @@ internal sealed class FormDriver
     public string CurrentSan => Tree.CurrentNode.SanMove ?? "";
     /// <summary>The position the game in the move list starts from.</summary>
     public string StartFen => Tree.Root.FEN;
+    /// <summary>The position of the move list's current move.</summary>
+    public string CurrentNodeFen => Tree.CurrentNode.FEN;
     public IReadOnlyList<string> LegalMoves => Board.GetAllLegalMovesUci();
 
     /// <summary>Is the toolbar button for this action enabled? Names are the user-facing buttons.</summary>

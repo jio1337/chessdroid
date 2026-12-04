@@ -121,6 +121,26 @@ public class NavigationFormTests
         Assert.Equal(1, d.MainLine().Count);
     });
 
+    // The line plays out with the board in "navigating" mode; a move the user played in the
+    // meantime stopped it but was then skipped as if the code had made it: it stayed on the
+    // board but never reached the move list, and the next step through the game dropped it.
+    [Fact]
+    public void AMovePlayedWhileAnEngineLinePlaysIsAddedToTheGame() => FormTestHost.Run(async d =>
+    {
+        d.ClickConsoleLine("c2c4 e7e5 b1c3 g8f6");
+        await FormDriver.WaitUntil(() => d.CurrentSan == "c4", "the line to start", 10);
+        d.UserMove("e7e6");
+        Assert.Equal("e6", d.CurrentSan);
+        Assert.Equal(d.CurrentNodeFen, d.Fen);
+        await Task.Delay(1200);                                // the line doesn't carry on
+        Assert.Equal("e6", d.CurrentSan);
+        Assert.Equal(new[] { "c4", "e6" }, d.MainLine());      // it replaces the engine's reply
+
+        d.Click("Previous");
+        d.Click("Next");
+        Assert.Equal("e6", d.CurrentSan);
+    });
+
     [Fact]
     public void TakeBackRemovesTheMoveFromTheGame() => FormTestHost.Run(d =>
     {
