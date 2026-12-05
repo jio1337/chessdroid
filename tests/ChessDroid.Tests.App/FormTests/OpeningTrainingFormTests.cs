@@ -69,7 +69,7 @@ public sealed class OpeningTrainingFormTests
         Assert.Equal(3, stats.TotalMistakes);
         Assert.Equal(0, stats.TotalHintsUsed);
         Assert.Equal(3, stats.BestRunMistakes);
-        Assert.Equal(DateTime.Today.ToString("yyyy-MM-dd"), stats.LastAttempted);
+        Assert.Equal(DateTime.Today.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), stats.LastAttempted);
         Assert.False(d.PanelControl<Button>("_btnOpHint").Enabled);
         Assert.Equal(fenBefore, d.Fen);                      // the board is back
         d.Click("Training");                                  // Training's menu

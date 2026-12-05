@@ -18,6 +18,11 @@ public sealed class PgnLibraryFormTests
 
     private static readonly string[] KingsGambitRows =
         { "1. e4 | e5", "2. f4 | exf4", "3. Bc4 | Qh4+", "4. Kf1", "(2...d5", "3. exd5" };
+    private static readonly string[] D4Nf6C4G6Rows = { "1. d4 | Nf6", "2. c4 | g6" };
+    private static readonly string[] E4E5Rows = { "1. e4 | e5" };
+    private static readonly string[] D4D5Rows = { "1. d4 | d5" };
+    private static readonly string[] AnnAndCat = { "Ann", "Cat" };
+    private static readonly string[] GameRecordButtons = { "Import PGN", "Library", "Openings" };
 
     private const string TwoGames =
         "[Event \"One\"]\n[White \"Ann\"]\n[Black \"Ben\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. Nf3 1-0\n\n" +
@@ -72,7 +77,7 @@ public sealed class PgnLibraryFormTests
     public void SeveralPastedGamesAskWhichOneToLoad() => FormTestHost.Run(d =>
     {
         d.ClickImportPgn(TwoGames, false, FormDriver.PickGame(1));
-        Assert.Equal(new[] { "1. d4 | Nf6", "2. c4 | g6" }, d.MoveListRows);
+        Assert.Equal(D4Nf6C4G6Rows, d.MoveListRows);
         Assert.Equal(("Cat", "Dan"), d.PlayerLabels);
         Assert.Equal("Imported 4 moves from PGN", d.Status);
     });
@@ -83,7 +88,7 @@ public sealed class PgnLibraryFormTests
         string folder = NewFolder();
         d.UseLibrary(folder);
         d.ClickImportPgn(TwoGames, false, FormDriver.SaveGamesToLibraryFromPicker(0, 1));
-        Assert.Equal(new[] { "Ann", "Cat" }, Library(folder).Select(g => g.White).OrderBy(w => w));
+        Assert.Equal(AnnAndCat, Library(folder).Select(g => g.White).OrderBy(w => w));
         Assert.Empty(d.MoveListRows);                          // nothing loaded
     });
 
@@ -107,7 +112,7 @@ public sealed class PgnLibraryFormTests
     {
         d.ImportPgn("[Result \"*\"]\n\n1. e4 e5 2. Ke3 Nc6 *\n");
         Assert.Equal("Imported 2 moves (2 skipped: Ke3, Nc6)", d.Status);
-        Assert.Equal(new[] { "1. e4 | e5" }, d.MoveListRows);
+        Assert.Equal(E4E5Rows, d.MoveListRows);
     });
 
     [Fact]
@@ -210,7 +215,7 @@ public sealed class PgnLibraryFormTests
         d.UseLibrary(folder);
 
         d.OpenFromLibrary(saved.Id);
-        Assert.Equal(new[] { "1. d4 | d5" }, d.MoveListRows);
+        Assert.Equal(D4D5Rows, d.MoveListRows);
         Assert.Equal(("Alice", "Bob"), d.PlayerLabels);
 
         d.Click("Save");
@@ -327,7 +332,7 @@ public sealed class PgnLibraryFormTests
     {
         d.OpenTrainingMode(TrainingSubMode.Square);
         d.PressTrainingStart();
-        foreach (var b in new[] { "Import PGN", "Library", "Openings" })
+        foreach (var b in GameRecordButtons)
             Assert.False(d.Enabled(b), b);
     });
 
@@ -336,7 +341,7 @@ public sealed class PgnLibraryFormTests
     {
         await d.StartBotAsync(new BotSettings { EloTarget = 1500, BotPlaysWhite = false });
         Assert.True(d.BotActive);
-        foreach (var b in new[] { "Import PGN", "Library", "Openings" })
+        foreach (var b in GameRecordButtons)
             Assert.False(d.Enabled(b), b);
     });
 }

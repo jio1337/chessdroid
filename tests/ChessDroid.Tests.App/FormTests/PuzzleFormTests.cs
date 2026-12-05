@@ -8,6 +8,9 @@ namespace ChessDroid.Tests.App.FormTests;
 [Collection("Form")]
 public sealed class PuzzleFormTests : IDisposable
 {
+    private static readonly string[] PuzzleSubModes = { "training", "rush", "gauntlet" };
+    private static readonly int[] OneSolved = { 1 };
+
     // A Lichess puzzle (database is public domain): Black's f2g3 starts it, White (the player)
     // answers e6e7, b3c1, h6c1 to Black's b2b1, b1c1.
     private const string PuzzleCsv =
@@ -124,7 +127,7 @@ public sealed class PuzzleFormTests : IDisposable
         d.PanelControl<ComboBox>("_cmbPuzzleTheme").SelectedItem = "Mate in 3";
         d.PanelControl<ComboBox>("_cmbPuzzleOpening").SelectedItem = "Ruy Lopez";
         var settings = d.PanelControl<Panel>("_pnlPuzzleSettings");
-        foreach (var subMode in new[] { "training", "rush", "gauntlet" })
+        foreach (var subMode in PuzzleSubModes)
         {
             d.ClickPuzzleSubMode(subMode);
             Assert.True(d.PanelVisible("_pnlThemeFilterRow"), subMode);
@@ -207,6 +210,6 @@ public sealed class PuzzleFormTests : IDisposable
         Assert.Equal("Streak: 1", d.PanelText("_lblTrainingFinalScore"));
         Assert.Equal("New personal best!", d.PanelText("_lblTrainingPB"));
         Assert.Equal(1, d.Config.GauntletBestStreak);
-        Assert.Equal(new[] { 1 }, d.Config.GauntletRecentScores);
+        Assert.Equal(OneSolved, d.Config.GauntletRecentScores);
     });
 }

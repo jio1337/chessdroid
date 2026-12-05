@@ -1134,8 +1134,7 @@ internal sealed class FormDriver
         // Typed, as a user would: the Save dialog ignores text set directly (WM_SETTEXT).
         SendMessage(name, 0x00B1, IntPtr.Zero, (IntPtr)(-1));  // EM_SETSEL: all, so typing replaces it
         foreach (char ch in path) SendMessage(name, 0x0102, (IntPtr)ch, IntPtr.Zero);   // WM_CHAR
-        var typed = new System.Text.StringBuilder(path.Length + 2);
-        if (GetWindowText(name, typed, typed.Capacity) <= 0 || typed.ToString() != path) return false;
+        if (WindowText(name, path.Length + 2) != path) return false;
         PostMessage(name, 0x0100, (IntPtr)0x0D, IntPtr.Zero);   // Enter in the box (WM_KEYDOWN VK_RETURN)
         PostMessage(name, 0x0101, (IntPtr)0x0D, IntPtr.Zero);
         return true;
@@ -1150,13 +1149,11 @@ internal sealed class FormDriver
         {
             int id = GetDlgCtrlID(h);
             if (id == 0x47C) { box = h; return false; }
-            var cls = new System.Text.StringBuilder(16);
-            if (id == 1001 && saveEdit == IntPtr.Zero && GetClassName(h, cls, cls.Capacity) > 0 && cls.ToString() == "Edit")
+            if (id == 1001 && saveEdit == IntPtr.Zero && ClassName(h) == "Edit")
                 saveEdit = h;
             return true;
         }, IntPtr.Zero);
         if (box == IntPtr.Zero) return saveEdit;
-        if (box == IntPtr.Zero) return box;
         IntPtr edit = FindWindowEx(box, IntPtr.Zero, "Edit", null);
         if (edit == IntPtr.Zero)
         {
@@ -1181,8 +1178,7 @@ internal sealed class FormDriver
         IntPtr found = IntPtr.Zero;
         EnumThreadWindows(GetCurrentThreadId(), (h, _) =>
         {
-            var cls = new System.Text.StringBuilder(32);
-            if (GetClassName(h, cls, cls.Capacity) > 0 && cls.ToString() == "#32770" && IsWindowVisible(h)) { found = h; return false; }
+            if (ClassName(h) == "#32770" && IsWindowVisible(h)) { found = h; return false; }
             return true;
         }, IntPtr.Zero);
         return found;
@@ -1194,7 +1190,7 @@ internal sealed class FormDriver
     [System.Runtime.InteropServices.DllImport("kernel32.dll")]
     private static extern uint GetCurrentThreadId();
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder name, int max);
+    private static extern int GetClassName(IntPtr hWnd, char[] name, int max);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hWnd);
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -1202,7 +1198,9 @@ internal sealed class FormDriver
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern int GetDlgCtrlID(IntPtr hWnd);
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern int GetWindowText(IntPtr hWnd, System.Text.StringBuilder text, int max);
+    private static extern int GetWindowText(IntPtr hWnd, char[] text, int max);
+    private static string ClassName(IntPtr hWnd) { var b = new char[64]; int n = GetClassName(hWnd, b, b.Length); return n > 0 ? new string(b, 0, n) : ""; }
+    private static string WindowText(IntPtr hWnd, int max) { var b = new char[max]; int n = GetWindowText(hWnd, b, b.Length); return n > 0 ? new string(b, 0, n) : ""; }
     [System.Runtime.InteropServices.DllImport("user32.dll")]
     private static extern bool EnumChildWindows(IntPtr parent, EnumWindowsProc callback, IntPtr lParam);
     [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]

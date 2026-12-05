@@ -59,7 +59,7 @@ public sealed class SquareVisionFormTests
 
         Assert.True(d.BoardFlipped);                         // Black's view
         Assert.True(d.BoardCoordinatesHidden);               // Challenge: no coordinates
-        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingTimer").EndsWith("s remaining"), "the countdown");
+        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingTimer").EndsWith("s remaining", StringComparison.Ordinal), "the countdown");
         await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "time to run out");
         Assert.Matches(@"^0 / 10 correct  ·  1[.,]\ds$", d.PanelText("_lblTrainingFinalScore"));
         Assert.Matches(@"^PB \(Challenge-Black\)|^New personal best!  PB \(Challenge-Black\)", d.PanelText("_lblTrainingPB"));
@@ -137,7 +137,7 @@ public sealed class SquareVisionFormTests
         Assert.Equal("⏱ 0:05", d.PanelText("_lblVisionGlobalTimer"));
         Assert.Equal("⏱ 3", d.PanelText("_lblVisionTimer"));
 
-        await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").EndsWith("⏱"), "the question to time out");
+        await FormDriver.WaitUntil(() => d.PanelText("_lblVisionQuestion").EndsWith('⏱'), "the question to time out");
         Assert.Equal("✓ 0   ✗ 1   Streak: 0", d.PanelText("_lblVisionScore"));
         await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "the end of the run");
         Assert.Equal("✓ 0 correct   ✗ 1 wrong", d.PanelText("_lblTrainingFinalScore"));
@@ -152,7 +152,7 @@ public sealed class SquareVisionFormTests
         d.SetTheme("Dark");
         d.OpenTrainingMode(TrainingSubMode.Square);
         d.PressTrainingStart();
-        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingTimer").EndsWith("s"), "the clock");
+        await FormDriver.WaitUntil(() => d.PanelText("_lblTrainingTimer").EndsWith('s'), "the clock");
         Assert.Equal(ThemeColour("Dark"), d.PanelControl<Label>("_lblTrainingTimer").ForeColor);
         d.Click("Training");
 

@@ -21,6 +21,7 @@ public class GameLibraryDialogTests : IDisposable
     public void Dispose()
     {
         try { Directory.Delete(_appFolder, recursive: true); } catch (IOException) { }
+        GC.SuppressFinalize(this);
     }
 
     [Fact]
