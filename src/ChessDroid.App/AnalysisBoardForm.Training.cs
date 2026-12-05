@@ -106,6 +106,7 @@ namespace ChessDroid
         {
             boardControl.LoadFEN(fen);
             moveTree.Clear(fen);
+            ForgetPreviousGame();
             UpdateMoveList();
             UpdateFenDisplay();
             UpdateTurnLabel();
@@ -118,6 +119,7 @@ namespace ChessDroid
             _analysis.ClearArrows();
             boardControl.LoadFEN(fen);
             moveTree.Clear(fen);
+            ForgetPreviousGame();
             var bot = new BotSession(this, config!, settings, isDrill: true);
             bot.Begin(fen);
             moveListBox.ClearMoves();
@@ -141,6 +143,7 @@ namespace ChessDroid
         {
             boardControl.LoadFEN(fen);
             moveTree.Clear(fen);
+            ForgetPreviousGame();
             moveListBox.ClearMoves();
             _analysis.Cache.Clear();
             analysisOutput.Clear();

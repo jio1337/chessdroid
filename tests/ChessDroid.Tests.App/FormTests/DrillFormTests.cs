@@ -92,6 +92,36 @@ public class DrillFormTests
         Assert.Equal(fen, d.Fen);
     });
 
+    private const string NamedGame =
+        "[Event \"Test\"]\n[White \"Anderssen\"]\n[Black \"Kieseritzky\"]\n[Result \"1-0\"]\n\n1. e4 e5 2. f4 exf4 1-0\n";
+
+    // A drill put on the board after another game kept that game's players: the board still
+    // named them, and Export / Save wrote them into the drill.
+    [Fact]
+    public void ALoadedDrillIsNotThePreviousGame() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(NamedGame);
+        d.OpenDrills();
+        d.PressTrainingStart();                                // "Load position"
+        Assert.Equal(((string?)null, (string?)null), d.PlayerLabels);
+        string pgn = d.ExportPgn();
+        Assert.Contains("[Event \"Chess Analysis\"]", pgn, StringComparison.Ordinal);
+        Assert.Contains("[White \"?\"]", pgn, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void ADrillPracticeGameIsNotThePreviousGame() => FormTestHost.Run(async d =>
+    {
+        d.Config.ShowAnimations = false;
+        d.UseEngines(FakeEngines("fakeuciengine"), "fakeuciengine.exe");
+        d.ImportPgn(NamedGame);
+        d.OpenDrills();
+        await d.StartDrillPracticeAsync();
+        Assert.True(d.DrillBotActive);
+        Assert.Equal(((string?)null, (string?)null), d.PlayerLabels);
+        Assert.Contains("[White \"?\"]", d.ExportPgn(), StringComparison.Ordinal);
+    });
+
     // Training remembers a Chess960 game to bring back; a drill loaded from Training replaces it.
     [Fact]
     public void ADrillLoadedAfterAChess960GameIsStandardChess() => FormTestHost.Run(d =>

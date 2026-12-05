@@ -514,13 +514,18 @@ namespace ChessDroid
             analysisOutput.Clear();
             evalBar?.Reset();
             _analysis.Cache.Clear();
+            ForgetPreviousGame();
+        }
 
-            // A full position reset severs any link to a previously-loaded library game.
+        /// <summary>
+        /// A new position is not the previous game: its library entry, headers, players and
+        /// review go. They used to stay after Load FEN / the Position Editor / a new bot game /
+        /// a drill, named on the board and written by Export and Save into the new position.
+        /// </summary>
+        private void ForgetPreviousGame()
+        {
+            // Severs any link to a previously-loaded library game.
             _game.Forget();
-
-            // Nor is it the previous game any more: its players, headers and review used to
-            // stay after Load FEN / the Position Editor / a new bot game, named on the board
-            // and written by Export and Save into the new position.
             _match.ClearPlayers();
             SetPlayerLabels(null, null);
             _analysis.Review = null;
