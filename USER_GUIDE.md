@@ -11,7 +11,7 @@ For the exact feature list of the version you're running, see [CHANGELOG.md](CHA
 ## Quick Start
 
 1. **Launch chessdroid** — Run `chessdroid.exe`
-2. **Configure your engine** — Click ⚙ Settings, select your UCI engine from the Engines folder
+2. **Analysis starts on its own** — chessdroid opens on Stockfish 19; to use another engine, click ⚙ Settings and pick one from the Engines folder
 3. **Make moves on the board** — Click or drag pieces to move them, analysis runs automatically
 4. **Read the analysis** — See move classifications, explanations, WDL, and opening names
 5. **Import a game** — Use Import PGN to analyze a complete game move by move
@@ -341,7 +341,7 @@ In endgame positions, chessdroid provides insights on opposition, rule of the sq
 Playing a must-win game? Set to 80-100. Need a safe draw? Set to 0-20.
 
 ### **Tip 5: Import PGN to Review Your Games**
-Paste a game from Chess.com, Lichess, or any PGN source to analyze move by move with the Classify Moves button. If you paste a multi-game PGN (e.g. a tournament export), chessdroid will ask which game to load.
+Paste a game from Chess.com, Lichess, or any PGN source to analyze move by move with the Analyze button. If you paste a multi-game PGN (e.g. a tournament export), chessdroid will ask which game to load.
 
 ### **Tip 6: Check WDL for Close Decisions**
 When evaluation is similar, WDL helps understand the true nature of the position.
@@ -444,12 +444,22 @@ chessdroid is actively developed. For the full, up-to-date version history, see 
 
 **chessdroid** — Created by jio1337
 
+**Shipped with chessdroid** (each under its own licence; see `CREDITS.txt` and the `licenses/` folder next to the app, or [CREDITS.md](CREDITS.md)):
+- **Engines** (GPLv3) — Stockfish 19 and Stockfish 8 by the Stockfish developers, Berserk 13 by Jay Honnold, Ethereal 14.40 by Andrew Grant, Alayan & Laldon
+- **Piece sets** — from the Lichess project, by Colin M.L. Burnett (the Lichess set), sadsnake1, caderek, Jerry S., Maurizio Monge, Alexis Luengas, Armando Hernandez Marroquin, Maxime Chupin, usolando, therealqtpi, Kosal Sen, Eric Bentzen, Style-7 and David L. Brown
+- **Puzzles** — the Lichess puzzle database (CC0)
+- **Drills** — Lichess studies by NoseKnowsAll, silurianblue, jomega, Capta1n_Amer1ca and pietro2009
+- **Opening book** — `codekiddy.bin` from the CodeKiddy Polyglot book collection
+- **Opening names** — eco.json by Ömür Yanıkoğlu (MIT), built on Lichess's chess-openings (CC0)
+- **Sounds** — Kenney (kenney.nl, CC0)
+- **Libraries** — Svg (Ms-PL) and ExCSS (MIT)
+
 **Inspired by:**
 - Stockfish — Threat detection, win rate model, WDL
-- Ethereal by Andy Grant — Positional evaluation, pawn structure, SEE
+- Ethereal by Andrew Grant — Positional evaluation, pawn structure, SEE
 - Leela Chess Zero (Lc0) — WDL display, position sharpness
-- Chess.com — Move classification system
-- Lichess (lichess.org) — Puzzle database (5.94M puzzles, CC0), piece set assets, win-probability accuracy formula
+- Chess.com — Move classification symbols
+- Lichess — Win-probability accuracy formula
 
 ---
 
@@ -462,7 +472,7 @@ chessdroid is actively developed. For the full, up-to-date version history, see 
 
 ## License
 
-chessdroid is released under the MIT License. Free and open-source forever!
+chessdroid is released under the MIT License. Free and open-source forever! The engines, piece sets, data and sounds it ships with keep their own licences, listed in the credits above.
 
 ---
 
