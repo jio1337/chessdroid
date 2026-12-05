@@ -80,9 +80,6 @@ namespace ChessDroid
         /// all go through now; a caller still writes `if (!RequireAnalysisMode("...")) return;`
         /// so the early-return shape at each call site is unchanged.
         /// </summary>
-        // The main line's final position when a PGN was imported (its [Result] holds while
-        // the game still ends there); null when the game didn't come from a PGN.
-        private string? _importedFinalFen;
 
         /// <summary>Every mode active right now (they can overlap, e.g. a drill's bot game
         /// inside the Training panel).</summary>
@@ -191,10 +188,8 @@ namespace ChessDroid
         // Console font (managed here to allow proper disposal on change)
         private Font _consoleFont = new Font("Consolas", 10f);
 
-        // Game library
-        private GameLibraryService? _libraryService;
-        private Dictionary<string, string> _pgnHeaders = new();
-        private string _libraryGameId = "";
+        // The game as a record: PGN headers, library entry; Import / Export, Save, Library, Openings.
+        internal readonly Modes.GameRecordController _game;
 
         private EvalGraphControl? _evalGraph;
 
@@ -209,6 +204,7 @@ namespace ChessDroid
             _opening = new Modes.Training.OpeningController(this);
             _drills = new Modes.Training.DrillController(this);
             _nav = new Modes.NavigationController(this);
+            _game = new Modes.GameRecordController(this);
             // Before the designer code: its splitters already report moves.
             _layout = new Views.BoardLayout(config, LayoutParts);
 
@@ -451,7 +447,7 @@ namespace ChessDroid
             };
 
             // Initialize game library
-            _libraryService = new GameLibraryService(AppDomain.CurrentDomain.BaseDirectory);
+            _game.Library = new GameLibraryService(AppDomain.CurrentDomain.BaseDirectory);
 
             // Initialize opening book service
             openingBookService = new PolyglotBookService();
@@ -641,16 +637,12 @@ namespace ChessDroid
             evalBar?.Reset();
             _analysis.Cache.Clear();
 
-            // A full position reset severs any link to a previously-loaded library game —
-            // without this, editing the position after opening a saved game (Position Editor
-            // Apply, or loading a fresh FEN) then clicking "Save to Library" would reuse the
-            // old game's id and silently overwrite it with the unrelated new position.
-            _libraryGameId = "";
+            // A full position reset severs any link to a previously-loaded library game.
+            _game.Forget();
 
             // Nor is it the previous game any more: its players, headers and review used to
             // stay after Load FEN / the Position Editor / a new bot game, named on the board
             // and written by Export and Save into the new position.
-            _pgnHeaders = new(); _importedFinalFen = null;
             _match.ClearPlayers();
             SetPlayerLabels(null, null);
             _analysis.Review = null;

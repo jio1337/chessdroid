@@ -41,8 +41,8 @@ internal sealed class FormDriver
 
     // ── Actions ──────────────────────────────────────────────────────────
     public void LoadFen(string fen) { Get<TextBox>("txtFen").Text = fen; Click("Load FEN"); }
-    public void ImportPgn(string pgn) => Invoke("ImportPgn", pgn);
-    public string ExportPgn() => (string)Invoke("GeneratePgn", null, null)!;
+    public void ImportPgn(string pgn) => Game.Import(pgn);
+    public string ExportPgn() => Game.Pgn();
     public void Click(string button) => Get<Button>(ButtonField(button)).PerformClick();
     public bool Key(Keys keys)
     {
@@ -866,6 +866,17 @@ internal sealed class FormDriver
         }
     }
 
+    /// <summary>The evaluation stored on the main line's move <paramref name="ply"/> (1-based; the eval graph's).</summary>
+    public double? MoveEvaluation(int ply) => Tree.GetMainLine()[ply - 1].Evaluation;
+
+    /// <summary>Opens Import PGN and cancels it; returns its background and text box colours.</summary>
+    public (Color dialog, Color box) ImportDialogColors()
+    {
+        Color dialog = default, box = default;
+        WithDialogs(() => Click("Import PGN"), ImportDialogStep(d => { dialog = d.BackColor; box = PasteBox(d).BackColor; }, cancel: true));
+        return (dialog, box);
+    }
+
     /// <summary>Points Save / Library at a library in <paramref name="folder"/> (its Games/ subfolder), not the app's.</summary>
     public void UseLibrary(string folder) => SetLibrary(new ChessDroid.Services.GameLibraryService(folder));
 
@@ -967,11 +978,15 @@ internal sealed class FormDriver
     private static void WithDialogs(Action open, params Func<bool>[] steps)
     {
         int next = 0;
+        Exception? error = null;
         var deadline = DateTime.UtcNow.AddSeconds(15);
         var timer = new System.Windows.Forms.Timer { Interval = 50 };
         timer.Tick += (_, _) =>
         {
-            if (next < steps.Length && steps[next]()) next++;
+            // A step's error must fail the test, not reach WinForms (its "unhandled exception"
+            // window would wait for a click): keep it, close the dialogs, rethrow after.
+            try { if (error == null && next < steps.Length && steps[next]()) next++; }
+            catch (Exception ex) { error = ex; deadline = DateTime.MinValue; }
             if (DateTime.UtcNow > deadline)
             {
                 foreach (var f in Application.OpenForms.Cast<Form>().Where(f => f is not AnalysisBoardForm).ToList()) f.Close();
@@ -982,6 +997,7 @@ internal sealed class FormDriver
         timer.Start();
         try { open(); }
         finally { timer.Dispose(); }
+        if (error != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error).Throw();
         if (next < steps.Length)
             throw new InvalidOperationException($"Dialog step {next + 1} of {steps.Length} never happened");
     }
@@ -1086,14 +1102,14 @@ internal sealed class FormDriver
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
     private static extern IntPtr SendMessageText(IntPtr hWnd, int msg, IntPtr wParam, string text);
 
-    private void SetLibrary(ChessDroid.Services.GameLibraryService library)
-        => typeof(AnalysisBoardForm).GetField("_libraryService", Flags)!.SetValue(_form, library);
+    private void SetLibrary(ChessDroid.Services.GameLibraryService library) => Game.Library = library;
 
     // ── Internals ────────────────────────────────────────────────────────
     private ChessBoardControl Board => Get<ChessBoardControl>("boardControl");
     private MoveTree Tree => Get<MoveTree>("moveTree");
     private ChessDroid.Modes.Training.DrillController Drills => Get<ChessDroid.Modes.Training.DrillController>("_drills");
     private ChessDroid.Modes.AnalysisController Analysis => Get<ChessDroid.Modes.AnalysisController>("_analysis");
+    private ChessDroid.Modes.GameRecordController Game => Get<ChessDroid.Modes.GameRecordController>("_game");
 
     private static string ButtonField(string button) => button switch
     {

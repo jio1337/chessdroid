@@ -40,7 +40,10 @@ public sealed class PgnLibraryFormTests
     [Fact]
     public void ImportPgnLoadsThePastedGame() => FormTestHost.Run(d =>
     {
+        d.LoadFen("4k3/8/8/8/8/8/8/4K3 b - - 0 1");
         d.ClickImportPgn(KingsGambit);
+        Assert.Equal("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", d.FenBox);
+        Assert.Equal("White to move", d.TurnLabel);
         Assert.Equal("Imported 7 moves from PGN", d.Status);
         Assert.Equal(KingsGambitRows, d.MoveListRows);
         Assert.Equal(("Anderssen", "Kieseritzky"), d.PlayerLabels);
@@ -92,6 +95,7 @@ public sealed class PgnLibraryFormTests
         Assert.Equal("!", d.ReviewSymbol(1));
         Assert.Equal("??", d.ReviewSymbol(3));
         Assert.Null(d.ReviewSymbol(4));
+        Assert.Equal((0.30, -1.50), (d.MoveEvaluation(1)!.Value, d.MoveEvaluation(3)!.Value));   // the eval graph's
         string pgn = d.ExportPgn();
         Assert.Contains("[Annotator \"Stockfish 18\"]", pgn, StringComparison.Ordinal);
         Assert.Contains("2. Qh5 $4 { [-1.50] Blunder }", pgn, StringComparison.Ordinal);
@@ -146,6 +150,7 @@ public sealed class PgnLibraryFormTests
         Assert.Equal(("Anderssen", "Kieseritzky", "Test", "1-0"), (game.White, game.Black, game.Event, game.Result));
         Assert.Equal("C33: King's Bishop Gambit Accepted", game.Opening);
         Assert.False(game.HasClassification);
+        Assert.Equal(("Unknown Engine", 15), (game.EngineName, game.EngineDepth));   // no engine running
         Assert.Equal(WithoutDate(d.ExportPgn()), WithoutDate(game.Pgn));
 
         d.Key(Keys.End);
@@ -213,6 +218,58 @@ public sealed class PgnLibraryFormTests
         var game = Assert.Single(Library(folder));
         Assert.Equal((saved.Id, "Alice", "Bob"), (game.Id, game.White, game.Black));
         Assert.Contains("[White \"Alice\"]", game.Pgn, StringComparison.Ordinal);
+    });
+
+    [Fact]
+    public void SavingAReviewedGameKeepsItReviewed() => FormTestHost.Run(d =>
+    {
+        string folder = NewFolder();
+        d.UseLibrary(folder);
+        d.ImportPgn(Annotated);
+        d.Click("Save");
+        Assert.True(Assert.Single(Library(folder)).HasClassification);
+    });
+
+    // A game saved without names, renamed in the Library afterwards: saving it again keeps
+    // the Library's names instead of writing "?" over them.
+    [Fact]
+    public void ResavingKeepsNamesGivenInTheLibrary() => FormTestHost.Run(d =>
+    {
+        string folder = NewFolder();
+        var library = new GameLibraryService(folder);
+        var saved = new SavedGame { White = "?", Black = "?", Result = "*", Pgn = "[Result \"*\"]\n\n1. d4 d5 *\n" };
+        library.Save(saved);
+        d.UseLibrary(folder);
+        d.OpenFromLibrary(saved.Id);
+        saved.White = "Alice"; saved.Black = "Bob";
+        library.Save(saved);                                   // renamed in the Library meanwhile
+        d.Click("Save");
+        var game = Assert.Single(Library(folder));
+        Assert.Equal(("Alice", "Bob"), (game.White, game.Black));
+    });
+
+    [Fact]
+    public void AGameImportedAfterOpeningASavedOneIsSavedApart() => FormTestHost.Run(d =>
+    {
+        string folder = NewFolder();
+        var library = new GameLibraryService(folder);
+        var saved = new SavedGame { White = "Alice", Black = "Bob", Result = "*", Pgn = "[Result \"*\"]\n\n1. d4 d5 *\n" };
+        library.Save(saved);
+        d.UseLibrary(folder);
+        d.OpenFromLibrary(saved.Id);
+        d.ImportPgn(KingsGambit);
+        d.Click("Save");
+        Assert.Equal(2, Library(folder).Count);
+    });
+
+    [Theory]
+    [InlineData("Light", -1, -1)]                               // white, white
+    [InlineData("Dark", -14145488, -14803421)]                  // (40,40,48), (30,30,35)
+    public void TheImportDialogFollowsTheTheme(string theme, int dialog, int box) => FormTestHost.Run(d =>
+    {
+        d.SetTheme(theme);
+        var colors = d.ImportDialogColors();
+        Assert.Equal((dialog, box), (colors.dialog.ToArgb(), colors.box.ToArgb()));
     });
 
     [Fact]

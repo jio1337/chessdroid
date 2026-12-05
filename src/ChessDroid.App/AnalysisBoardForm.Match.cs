@@ -88,15 +88,6 @@ namespace ChessDroid
             SetPlayerLabels(BuildLabel(whiteProfile, whiteFileName), BuildLabel(blackProfile, blackFileName));
         }
 
-        /// <summary>
-        /// Shows the players from the loaded PGN's headers (White/Black, WhiteElo/BlackElo) on
-        /// the board, the way engine matches show their engines. Hidden when neither is known.
-        /// </summary>
-        private void ShowPgnPlayerLabels()
-            => SetPlayerLabels(
-                PlayerLabel(_pgnHeaders.GetValueOrDefault("White"), _pgnHeaders.GetValueOrDefault("WhiteElo")),
-                PlayerLabel(_pgnHeaders.GetValueOrDefault("Black"), _pgnHeaders.GetValueOrDefault("BlackElo")));
-
         private void SetPlayerLabels(string? white, string? black)
         {
             bool show = config?.ShowMaterialStrips != false && (white != null || black != null);
@@ -153,7 +144,7 @@ namespace ChessDroid
         void IMatchHost.ShowMatchRunning(bool running) => SetMatchControlsEnabled(running);
         void IMatchHost.UpdateModeGating() => ApplyModeGating();
         string IMatchHost.ToSan(string uciMove, string fenBefore) => ConvertUciToSan(uciMove, fenBefore);
-        string IMatchHost.ExportPgn() => GeneratePgn();
+        string IMatchHost.ExportPgn() => _game.Pgn();
         string IMatchHost.PlayOpeningIntoTree(string sanMoves) => PopulateOpeningMovesToTree(sanMoves);
 
         void IMatchHost.ShowNoClocks() => grpEngineMatch.ShowNoClocks();
