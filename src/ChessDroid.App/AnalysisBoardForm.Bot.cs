@@ -4,104 +4,22 @@ using ChessDroid.Services;
 
 namespace ChessDroid
 {
-    public partial class AnalysisBoardForm : Form, IBotHost
+    public partial class AnalysisBoardForm : Form, IBotHost, IBotControllerHost
     {
         #region Bot Mode
 
+        // Playing the bot: dialog, start/stop, game end, Challenge mode (Modes/BotController.cs).
+        internal readonly BotController _botGame;
         // The game against the bot (Modes/BotSession.cs); null when none is being played.
-        private BotSession? _bot;
-        private bool BotActive => _bot != null;
+        private BotSession? _bot => _botGame.Session;
+        private bool BotActive => _botGame.Active;
         // A drill's Practice vs Bot is running (it keeps the Training panel open).
-        private bool DrillBotActive => _bot?.IsDrill == true;
+        private bool DrillBotActive => _botGame.DrillActive;
 
-        private async void BtnPlayBot_Click(object? sender, EventArgs e)
-        {
-            if (BotActive) { StopBotMode(); return; }
-            if (!RequireMatchNotRunning("Stop the engine match first")) return;
-            if (string.IsNullOrEmpty(config?.SelectedEngine))
-            {
-                lblStatus.Text = "No engine configured — click ⚙ to set up";
-                return;
-            }
+        private async void BtnPlayBot_Click(object? sender, EventArgs e) => await _botGame.ToggleAsync();
 
-            var settings = AskBotSettings();
-            if (settings == null) return;
-
-            await StartBotEngineAsync(settings, resetBoard: true);
-        }
-
-        /// <summary>The Play vs Bot dialog; null when cancelled.</summary>
-        private BotSettings? AskBotSettings(IWin32Window? owner = null, bool drillMode = false)
-        {
-            string[] availableEngines = Directory.Exists(config.GetEnginesPath())
-                ? Directory.GetFiles(config.GetEnginesPath(), "*.exe").Select(Path.GetFileName).Where(f => f != null).Cast<string>().ToArray()
-                : Array.Empty<string>();
-            using var dialog = new BotSettingsDialog(ThemeService.IsDarkTheme(config?.Theme),
-                availableEngines, config?.EngineProfiles ?? new(), config?.SelectedEngine ?? "", drillMode);
-            return dialog.ShowDialog(owner) == DialogResult.OK ? dialog.Settings : null;
-        }
-
-        // Called by BtnPlayBot_Click (resetBoard=true) and Chess960 browser (resetBoard=false).
-        internal async Task StartBotEngineAsync(BotSettings settings, bool resetBoard)
-        {
-            CancelClassification();
-            _analysis.Cancel();
-
-            var bot = new BotSession(this, config!, settings, isDrill: false);
-            _bot = bot;
-            ApplyModeGating();
-            _analysis.ClearArrows();
-
-            if (resetBoard)
-            {
-                // Chess960: a new bot game starts from this game's 960 position, not standard chess.
-                string startFen = _position.GameStartFen();
-                boardControl.LoadFEN(startFen);
-                ResetPositionState(startFen);
-            }
-
-            bot.Begin(boardControl.GetFEN());
-
-            bool userPlaysBlack = settings.BotPlaysWhite;
-            if (userPlaysBlack != boardControl.IsFlipped)
-                boardControl.FlipBoard();
-
-            lblStatus.Text = "Starting bot engine...";
-            var (error, eloUnsupported) = await bot.StartEngineAsync(Chess960Active);
-            if (error != null)
-            {
-                lblStatus.Text = error;
-                _bot = null;
-                ApplyModeGating();
-                return;
-            }
-            if (eloUnsupported != null) WarnEloUnsupported(eloUnsupported);
-
-            btnPlayBot.Text = "⏹";
-            toolTip.SetToolTip(btnPlayBot, "Stop Bot");
-            boardControl.InteractionEnabled = true;
-
-            if (settings.ChallengeMode) ApplyChallengeMode();
-
-            string diffLabel  = bot.DifficultyLabel();
-            string colorLabel = userPlaysBlack ? "Black" : "White";
-            string typeLabel  = settings.ChallengeMode ? "Challenge" : "Friendly";
-            analysisOutput.AppendText($"Bot Mode: You play {colorLabel}\n");
-            analysisOutput.AppendText($"Difficulty: {diffLabel}  |  {typeLabel}\n\n");
-            lblStatus.Text = $"Bot mode — {diffLabel}";
-
-            if (settings.BotPlaysWhite)
-                bot.RequestBotMove();
-            else
-                _ = TriggerAutoAnalysis();
-        }
-
-        private static void WarnEloUnsupported(string engineName)
-            => MessageBox.Show(
-                $"{engineName} doesn't support Elo targeting (UCI_LimitStrength).\n" +
-                "The engine will play at full strength regardless of the Elo setting.",
-                "Elo Targeting Not Supported",
-                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        /// <summary>Ends the bot game (a drill's goes back to its drill).</summary>
+        private void StopBotMode() => _botGame.Stop();
 
         // ── IBotHost: how the bot game shows on this window ─────────────────
         string IBotHost.Fen => boardControl.GetFEN();
@@ -135,100 +53,36 @@ namespace ChessDroid
             }
         }
 
-        void IBotHost.BotGameOver(string result, bool checkmate)
+        void IBotHost.BotGameOver(string result, bool checkmate) => _botGame.GameOver(result, checkmate);
+
+        // ── What Modes/BotController uses of the window ──
+        AppConfig IBotControllerHost.Config => config;
+        Controls.ChessBoardControl IBotControllerHost.Board => boardControl;
+        IWin32Window IBotControllerHost.Window => this;
+        IBotHost IBotControllerHost.SessionHost => this;
+        bool IBotControllerHost.Chess960 => Chess960Active;
+        void IBotControllerHost.SetStatus(string text) => lblStatus.Text = text;
+        void IBotControllerHost.CancelReview() => CancelClassification();
+        void IBotControllerHost.CancelAnalysis() => _analysis.Cancel();
+        void IBotControllerHost.ClearArrows() => _analysis.ClearArrows();
+        void IBotControllerHost.ApplyModeGating() => ApplyModeGating();
+        bool IBotControllerHost.RequireMatchNotRunning(string blockedMessage) => RequireMatchNotRunning(blockedMessage);
+        string IBotControllerHost.GameStartFen() => _position.GameStartFen();
+        void IBotControllerHost.ResetPosition(string fen) => ResetPositionState(fen);
+        void IBotControllerHost.ShowBotButton(bool playing)
         {
-            bool drill = DrillBotActive;
-            _bot = null;
-
-            analysisOutput.AppendText($"\n{result}\n");
-            if (checkmate) boardControl.TriggerParticles();
-            PlayGameEndSound();
-            boardControl.InteractionEnabled = false;
-            btnPlayBot.Text = "♞";
-            toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
-            ApplyModeGating();
-
-            if (drill)
-                FinishDrillPractice();
-            else
-                RestoreChallengeSnapshot();
-            lblStatus.Text = result;
+            btnPlayBot.Text = playing ? "⏹" : "♞";
+            toolTip.SetToolTip(btnPlayBot, playing ? "Stop Bot" : "Play vs Bot");
         }
-
-        /// <summary>Ends the bot game (a drill's goes back to its drill).</summary>
-        private void StopBotMode()
-        {
-            bool drill = DrillBotActive;
-            _bot?.Stop();
-            _bot = null;
-
-            btnPlayBot.Text = "♞";
-            toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
-            ApplyModeGating();
-            boardControl.InteractionEnabled = true;
-
-            if (drill)
-            {
-                FinishDrillPractice();
-                lblStatus.Text = "Drill stopped";
-            }
-            else
-            {
-                RestoreChallengeSnapshot();
-            }
-        }
-
-        /// <summary>A drill's Practice vs Bot has ended or been stopped: back to the drill panel.</summary>
-        private void FinishDrillPractice()
-        {
-            RestoreChallengeSnapshot(triggerAnalysis: false);
-            _drills.PracticeEnded();
-        }
-
-        private void RestoreChallengeSnapshot(bool triggerAnalysis = true)
-        {
-            if (_challengeSnapshot == null) return;
-            config?.CopyFrom(_challengeSnapshot);
-            _challengeSnapshot = null;
-            _appearance.ApplyTheme();
-            _appearance.ApplyConsoleFont();
-            _layout.ArrangeBoard();
-            evalBar?.Reset();
-            if (triggerAnalysis)
-            {
-                lblStatus.Text = "Bot mode stopped — analysis restored";
-                _ = TriggerAutoAnalysis();
-            }
-        }
-
-        private void ApplyChallengeMode()
-        {
-            if (config == null) return;
-            _challengeSnapshot = new AppConfig();
-            _challengeSnapshot.CopyFrom(config);
-
-            config.ShowBestLine = false;
-            config.ShowSecondLine = false;
-            config.ShowThirdLine = false;
-            config.ShowEngineArrows = false;
-            config.ShowEvalBar = false;
-            _layout.ArrangeBoard();
-            config.ShowTacticalAnalysis = false;
-            config.ShowPositionalAnalysis = false;
-            config.ShowEndgameAnalysis = false;
-            config.ShowOpeningPrinciples = false;
-            config.ShowThreats = false;
-            config.ShowWDL = false;
-            config.PlayStyleEnabled = false;
-            config.ShowOpeningName = false;
-            config.ShowMoveQuality = false;
-            config.ContinuousAnalysis = false;
-            config.ShowBookMoves = false;
-
-            boardControl.ClearEngineArrows();
-            evalBar?.Reset();
-            analysisOutput.Clear();
-        }
+        void IBotControllerHost.AppendConsole(string text) => analysisOutput.AppendText(text);
+        void IBotControllerHost.ClearConsole() => analysisOutput.Clear();
+        void IBotControllerHost.ResetEvalBar() => evalBar?.Reset();
+        void IBotControllerHost.ArrangeBoard() => _layout.ArrangeBoard();
+        void IBotControllerHost.ApplyTheme() => _appearance.ApplyTheme();
+        void IBotControllerHost.ApplyConsoleFont() => _appearance.ApplyConsoleFont();
+        void IBotControllerHost.PlayGameEndSound() => PlayGameEndSound();
+        void IBotControllerHost.Analyze() => _ = TriggerAutoAnalysis();
+        void IBotControllerHost.DrillPracticeEnded() => _drills.PracticeEnded();
 
         #endregion
     }

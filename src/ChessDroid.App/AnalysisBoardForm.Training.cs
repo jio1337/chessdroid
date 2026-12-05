@@ -98,8 +98,8 @@ namespace ChessDroid
         void IDrillHost.StopBot() => StopBotMode();
         bool IDrillHost.MatchIdle(string message) => RequireMatchNotRunning(message);
         bool IDrillHost.BotIdle(string message) => RequireBotModeNotActive(message);
-        BotSettings? IDrillHost.AskBotSettings() => AskBotSettings(drillMode: true);
-        void IDrillHost.WarnEloUnsupported(string engineName) => WarnEloUnsupported(engineName);
+        BotSettings? IDrillHost.AskBotSettings() => _botGame.Ask(drillMode: true);
+        void IDrillHost.WarnEloUnsupported(string engineName) => BotController.WarnEloUnsupported(engineName);
         void IDrillHost.LeaveTraining() => _training.Stop(backToAnalysisPosition: false);
 
         void IDrillHost.ShowPosition(string fen)
@@ -133,17 +133,7 @@ namespace ChessDroid
             return bot;
         }
 
-        void IDrillHost.BeginPractice(BotSession bot)
-        {
-            _bot = bot;
-            btnPlayBot.Text = "⏹";
-            toolTip.SetToolTip(btnPlayBot, "Stop Bot");
-            boardControl.InteractionEnabled = true;
-            ApplyModeGating();
-
-            // Always challenge mode for drills — no eval bar, no engine lines, no hints
-            ApplyChallengeMode();
-        }
+        void IDrillHost.BeginPractice(BotSession bot) => _botGame.BeginDrill(bot);
 
         void IDrillHost.BeginWatch() => _match.BeginWatch();
 

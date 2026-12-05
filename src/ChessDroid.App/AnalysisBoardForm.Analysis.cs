@@ -19,7 +19,7 @@ namespace ChessDroid
         ChessBoardControl IAnalysisHost.Board => boardControl;
         EvalBarControl? IAnalysisHost.EvalBar => evalBar;
         bool IAnalysisHost.Navigating => isNavigating;
-        bool IAnalysisHost.ChallengeMode => _challengeSnapshot != null;
+        bool IAnalysisHost.ChallengeMode => _botGame.ChallengeOn;
         void IAnalysisHost.SetStatus(string text) => lblStatus.Text = text;
         void IAnalysisHost.ShowEval(string evaluation) => UpdateEvalBar(evaluation);
         void IAnalysisHost.RefreshEvalGraph() => RefreshEvalGraph();

@@ -34,17 +34,7 @@ namespace ChessDroid
         void Modes.IPositionHost.ShowChess960Badge() => _layout.ArrangeToolbar(Chess960Active);
         void Modes.IPositionHost.Analyze(bool clearHash) => _ = TriggerAutoAnalysis(clearHash);
 
-        async Task Modes.IPositionHost.PlayBotFromHereAsync()
-        {
-            if (string.IsNullOrEmpty(config?.SelectedEngine))
-            {
-                lblStatus.Text = "No engine configured — click ⚙ to set up";
-                return;
-            }
-            var settings = AskBotSettings(owner: this);
-            if (settings == null) return;
-            await StartBotEngineAsync(settings, resetBoard: false);
-        }
+        Task Modes.IPositionHost.PlayBotFromHereAsync() => _botGame.PlayFromHereAsync(owner: this);
 
         #endregion
     }

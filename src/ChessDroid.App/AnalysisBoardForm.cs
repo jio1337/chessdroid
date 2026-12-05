@@ -173,7 +173,6 @@ namespace ChessDroid
         // The board's variant decides: Chess960 rules on the board means a Chess960 game
         // (PositionController.SetChess960 turns both it and the engine on or off).
         private bool Chess960Active => _position.Chess960;
-        private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
 
         [DllImport("user32.dll")] private static extern IntPtr GetFocus();
 
@@ -209,6 +208,7 @@ namespace ChessDroid
             _game = new Modes.GameRecordController(this);
             _position = new Modes.PositionController(this);
             _appearance = new Views.Appearance(this);
+            _botGame = new BotController(this);
             // Before the designer code: its splitters already report moves.
             _layout = new Views.BoardLayout(config, LayoutParts);
 
@@ -306,7 +306,7 @@ namespace ChessDroid
             consoleFormatter?.Dispose();
             openingBookService?.Dispose();
             engineService?.Dispose();
-            _bot?.Dispose();
+            _botGame.Dispose();
             _analysis.Dispose();
             _match.Dispose();
         }

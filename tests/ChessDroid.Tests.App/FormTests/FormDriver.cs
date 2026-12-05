@@ -580,7 +580,7 @@ internal sealed class FormDriver
         config.EnginesFolder = EngineFactAttribute.EnginesFolder;
         config.SelectedEngine = "stockfish18.exe";
         settings.EngineFileName = "stockfish18.exe";
-        return (Task)Invoke("StartBotEngineAsync", settings, !fromCurrentPosition)!;
+        return Get<ChessDroid.Modes.BotController>("_botGame").StartAsync(settings, !fromCurrentPosition);
     }
 
     public bool BotActive => Read<bool>("BotActive");
