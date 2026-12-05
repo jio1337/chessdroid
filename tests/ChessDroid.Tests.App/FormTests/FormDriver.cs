@@ -207,6 +207,11 @@ internal sealed class FormDriver
 
     public void PressTrainingStart() => PanelControl<Button>("_btnTrainingStart").PerformClick();
 
+    /// <summary>A toolbar button's tooltip.</summary>
+    public string? ToolTipOf(string button) => Get<ToolTip>("toolTip").GetToolTip(Get<Button>(ButtonField(button)));
+    /// <summary>A toolbar button's background (the theme's text colour when highlighted).</summary>
+    public Color ButtonBack(string button) => Get<Button>(ButtonField(button)).BackColor;
+
     /// <summary>The square Square training asks for (row 0 = rank 8, col 0 = a-file).</summary>
     public (int row, int col) SquareTarget
         => (ReadTraining<int>("_trainingTargetRow"), ReadTraining<int>("_trainingTargetCol"));

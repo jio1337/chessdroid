@@ -121,6 +121,29 @@ public class DrillFormTests
     });
 
     [Fact]
+    public void TheMatchPanelWaitsForTheDrillGame() => FormTestHost.Run(async d =>
+    {
+        d.Config.ShowAnimations = false;
+        d.UseEngines(FakeEngines("fakeuciengine"), "fakeuciengine.exe");
+        d.OpenDrills();
+        var (s, p) = FirstBlackToMove();
+        d.SelectDrillStudy(s);
+        d.SelectDrillPosition(p);
+        await d.StartDrillPracticeAsync();
+
+        // Match opens its panel; Training can't close mid-game, so the drill goes on.
+        d.Click("Match");
+        Assert.True(d.MatchPanelVisible);
+        Assert.True(d.TrainingOpen && d.DrillBotActive);
+        Assert.Equal("Stop the drill first", d.Status);
+
+        d.ClickDrillPractice();                                // Stop Practice
+        d.Click("Training");                                   // Training closes...
+        Assert.False(d.TrainingOpen);
+        Assert.True(d.MatchPanelVisible);                      // ...and the Match panel stays
+    });
+
+    [Fact]
     public void PracticeVsBotLocksTheDrillPanelUntilItIsStopped() => FormTestHost.Run(async d =>
     {
         d.Config.ShowAnimations = false;
