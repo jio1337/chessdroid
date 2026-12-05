@@ -157,6 +157,39 @@ public sealed class PositionSettingsFormTests
     });
 
     [Fact]
+    public void ThePlayerLabelsAndStripsFollowTheTheme() => FormTestHost.Run(d =>
+    {
+        int dark = Color.FromArgb(200, 200, 200).ToArgb(), light = Color.FromArgb(70, 70, 70).ToArgb();
+        Assert.Equal((dark, true), d.StripLook(top: true));
+        d.SetTheme("Light");
+        Assert.Equal((light, light), d.PlayerLabelColors);
+        Assert.Equal((light, false), d.StripLook(top: true));
+        Assert.Equal((light, false), d.StripLook(top: false));
+        d.SetTheme("Dark");
+        Assert.Equal((dark, dark), d.PlayerLabelColors);
+        Assert.Equal((dark, true), d.StripLook(top: false));
+    });
+
+    [Fact]
+    public void TheEvalGraphStartsAsSet() => FormTestHost.Run(c => { c.ShowEvalGraph = false; }, d =>
+    {
+        Assert.False(d.ShownFlag("_evalGraph"));
+    });
+
+    [Fact]
+    public void SettingsApplyTheConsoleFontAndBoardColours() => FormTestHost.Run(async d =>
+    {
+        var preset = SettingsForm.ColorPresets[2];
+        d.Config.ConsoleFontSize = 13f;
+        d.Config.LightSquareColor = preset.Light;
+        d.Config.DarkSquareColor = preset.Dark;
+        await d.ApplySettingsAsync(_ => { });
+        Assert.Equal(13f, d.MoveListFontSize);
+        Assert.True(d.MoveListFontUsable);
+        Assert.Equal(2, d.BoardColorPicked);                   // the picker shows the preset
+    });
+
+    [Fact]
     public void SettingsChangeTheBoardOptions() => FormTestHost.Run(async d =>
     {
         bool mono = d.BoardMonochrome;

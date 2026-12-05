@@ -262,6 +262,44 @@ internal sealed class FormDriver
         return title;
     }
 
+    /// <summary>
+    /// Clicks Play Bot and presses Start in its dialog (closing the notice for an engine without
+    /// Elo limiting); returns once the game is on or has failed to start.
+    /// </summary>
+    public async Task ClickPlayBotAsync()
+    {
+        bool answered = false;
+        var pick = new System.Windows.Forms.Timer { Interval = 100 };
+        pick.Tick += (_, _) =>
+        {
+            var notice = FindWindow(null, "Elo Targeting Not Supported");
+            if (notice != IntPtr.Zero) PostMessage(notice, 0x0010, IntPtr.Zero, IntPtr.Zero);   // WM_CLOSE
+            var dialog = Application.OpenForms.OfType<BotSettingsDialog>().FirstOrDefault();
+            if (dialog == null || answered) return;
+            answered = true;
+            dialog.btnStart.PerformClick();
+        };
+        pick.Start();
+        try
+        {
+            Click("Play Bot");
+            await WaitUntil(() => answered, "the Play vs Bot dialog", 10);
+            await WaitUntil(() => Status != "Starting bot engine...", "the bot to start or fail", 30);
+        }
+        finally { pick.Dispose(); }
+    }
+
+    /// <summary>A material strip's text colour and dark-mode flag (top or bottom).</summary>
+    public (int text, bool dark) StripLook(bool top)
+    {
+        var strip = Get<object>(top ? "_materialTop" : "_materialBottom");
+        var t = strip.GetType();
+        var brush = (SolidBrush)t.GetField("_brush", Flags)!.GetValue(strip)!;
+        return (brush.Color.ToArgb(), (bool)t.GetField("_isDarkMode", Flags)!.GetValue(strip)!);
+    }
+    public (int white, int black) PlayerLabelColors => (Get<Label>("_lblWhiteEngineInfo").ForeColor.ToArgb(), Get<Label>("_lblBlackEngineInfo").ForeColor.ToArgb());
+    public float MoveListFontSize => Get<ListBox>("moveListBox").Font.Size;
+
     /// <summary>A toolbar button's tooltip.</summary>
     public string? ToolTipOf(string button) => Get<ToolTip>("toolTip").GetToolTip(Get<Button>(ButtonField(button)));
     /// <summary>A toolbar button's background (the theme's text colour when highlighted).</summary>

@@ -28,7 +28,7 @@ public class DrillFormTests
     }
 
     /// <summary>A folder holding only the given copies of the fake engine (fakeuciengine, fakeuciengine-crash, ...).</summary>
-    private static string FakeEngines(params string[] names)
+    internal static string FakeEngines(params string[] names)
     {
         _ = FakeEngineFixture.NormalPath;   // makes the variants
         string dir = Path.Combine(Path.GetTempPath(), "chessdroid-drill-engines-" + string.Join("-", names));
@@ -131,6 +131,27 @@ public class DrillFormTests
         d.PressTrainingStart();
         Assert.False(d.BoardFlipped);
         Assert.True(d.Enabled("New Game"));
+    });
+
+    // The engine ends a drill's game (here it has no move): back on the drill, as after Stop.
+    [Fact]
+    public void ADrillGameTheEngineEndsGoesBackToTheDrill() => FormTestHost.Run(async d =>
+    {
+        d.Config.ShowAnimations = false;
+        d.UseEngines(FakeEngines("fakeuciengine", "fakeuciengine-nullmove"), "fakeuciengine-nullmove.exe");
+        d.OpenDrills();
+        await d.StartDrillPracticeAsync();
+        Assert.True(d.DrillBotActive);
+        Assert.Equal(("⏹", "Stop Bot"), (d.PlayBotButton, d.ToolTipOf("Play Bot")));
+        Assert.False(d.Config.ShowBestLine);                   // a Challenge game
+
+        d.UserMove(d.LegalMoves[0]);
+        await FormDriver.WaitUntil(() => !d.DrillBotActive, "the game to end", 30);
+        Assert.Equal("Bot error — engine timed out or crashed", d.Status);
+        Assert.Equal("⚔ Practice vs Bot", d.DrillPracticeButtonText);
+        Assert.All(d.DrillLocks, kv => Assert.True(kv.Value, kv.Key + " is still disabled"));
+        Assert.True(d.Config.ShowBestLine);                    // the settings come back
+        Assert.True(d.TrainingOpen);
     });
 
     [Fact]
