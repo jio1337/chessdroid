@@ -37,6 +37,8 @@ namespace ChessDroid.Modes
         void SetPlayerLabels(string? white, string? black);
         /// <summary>The review linked in the console and its summary shown.</summary>
         void ShowReviewSummary(MoveClassificationResult review);
+        /// <summary>The console's link back to a review removed (the review is gone).</summary>
+        void ClearReviewLink();
     }
 
     /// <summary>
@@ -334,6 +336,8 @@ namespace ChessDroid.Modes
                 analysis.Cache.Clear();
                 analysis.Review = null;
                 analysis.ReviewLookup = null;
+                // Its "[← Game Review]" link went nowhere after another game was loaded.
+                host.ClearReviewLink();
 
                 // Moves used to be replayed on the board, and each one cleared the engine/threat
                 // arrows and cancelled a PV animation (BoardControl_MoveMade); keep that effect.

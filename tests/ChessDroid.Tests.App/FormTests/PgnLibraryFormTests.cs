@@ -290,6 +290,23 @@ public sealed class PgnLibraryFormTests
         Assert.Equal("??", d.ReviewSymbol(3));
     });
 
+    // After a review, loading another game left the console's "[← Game Review]" link on: it
+    // led nowhere (the review was gone with its game).
+    [Fact]
+    public void AnotherGameEndsTheReviewLink() => FormTestHost.Run(d =>
+    {
+        string folder = NewFolder();
+        var library = new GameLibraryService(folder);
+        var saved = new SavedGame { White = "Ann", Black = "Ben", Result = "*", Pgn = Annotated, HasClassification = true, WhiteAccuracy = 90, BlackAccuracy = 80 };
+        library.Save(saved);
+        d.UseLibrary(folder);
+        d.OpenFromLibrary(saved.Id);
+        Assert.True(d.ReviewLinkShown);
+
+        d.ImportPgn(KingsGambit);
+        Assert.False(d.ReviewLinkShown);
+    });
+
     // ── Openings ─────────────────────────────────────────────────────────
 
     [Fact]

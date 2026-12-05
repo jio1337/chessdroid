@@ -35,6 +35,7 @@ namespace ChessDroid
         void Modes.IGameRecordHost.ShowFen() => UpdateFenDisplay();
         void Modes.IGameRecordHost.ShowTurn() => UpdateTurnLabel();
         void Modes.IGameRecordHost.SetPlayerLabels(string? white, string? black) => SetPlayerLabels(white, black);
+        void Modes.IGameRecordHost.ClearReviewLink() => consoleFormatter?.SetActiveClassification(null);
         void Modes.IGameRecordHost.ShowReviewSummary(MoveClassificationResult review)
         {
             consoleFormatter?.SetActiveClassification(review);

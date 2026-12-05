@@ -300,6 +300,16 @@ internal sealed class FormDriver
     public (int white, int black) PlayerLabelColors => (Get<Label>("_lblWhiteEngineInfo").ForeColor.ToArgb(), Get<Label>("_lblBlackEngineInfo").ForeColor.ToArgb());
     public float MoveListFontSize => Get<ListBox>("moveListBox").Font.Size;
 
+    /// <summary>The console offers its "[← Game Review]" link (a review is the active one).</summary>
+    public bool ReviewLinkShown
+    {
+        get
+        {
+            var formatter = Get<object>("consoleFormatter");
+            return formatter.GetType().GetField("_activeClassification", Flags)!.GetValue(formatter) != null;
+        }
+    }
+
     /// <summary>A toolbar button's tooltip.</summary>
     public string? ToolTipOf(string button) => Get<ToolTip>("toolTip").GetToolTip(Get<Button>(ButtonField(button)));
     /// <summary>A toolbar button's background (the theme's text colour when highlighted).</summary>
