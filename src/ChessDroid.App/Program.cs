@@ -24,6 +24,8 @@ namespace ChessDroid
             // see https://aka.ms/applicationconfiguration.
             ApplicationConfiguration.Initialize();
             var config = AppConfig.Load();
+            // A fresh install starts on the newest Stockfish shipped instead of "No engine configured"
+            if (new EnginePathResolver(config).PickDefaultIfUnset()) config.Save();
             Application.Run(new AnalysisBoardForm(config));
         }
 

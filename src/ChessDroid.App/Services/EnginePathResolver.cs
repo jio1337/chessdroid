@@ -13,57 +13,38 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Resolves the engine path from config or discovers available engines
+        /// On launch, an unset engine (a fresh install, or one never set up) becomes the
+        /// default from the Engines folder. Returns whether it set one.
         /// </summary>
-        /// <returns>Tuple of (enginePath, wasAutoDiscovered)</returns>
-        public (string enginePath, bool wasAutoDiscovered) ResolveEnginePath()
+        public bool PickDefaultIfUnset()
         {
-            string selectedEngine;
-            bool autoDiscovered = false;
-
-            // Check if config already has a selected engine
-            if (!string.IsNullOrEmpty(config?.SelectedEngine))
-            {
-                selectedEngine = config.SelectedEngine;
-            }
-            else
-            {
-                // Auto-discover first available engine
-                selectedEngine = DiscoverFirstAvailableEngine();
-                autoDiscovered = true;
-
-                // Save the discovered engine to config
-                if (config != null && !string.IsNullOrEmpty(selectedEngine))
-                {
-                    config.SelectedEngine = selectedEngine;
-                    config.Save();
-                }
-            }
-
-            string enginesPath = config?.GetEnginesPath() ?? Path.Combine(AppContext.BaseDirectory, "Engines");
-            string enginePath = Path.Combine(enginesPath, selectedEngine);
-            return (enginePath, autoDiscovered);
+            if (!string.IsNullOrEmpty(config.SelectedEngine)) return false;
+            string? pick = PickDefaultEngine(GetAvailableEngines());
+            if (pick == null) return false;
+            config.SelectedEngine = pick;
+            return true;
         }
 
         /// <summary>
-        /// Discovers the first available engine in the Engines folder
+        /// The default engine among <paramref name="engineFiles"/>: the newest Stockfish (by the
+        /// number in its name, so stockfish19 beats stockfish8), otherwise the first by name.
+        /// Null when there are none.
         /// </summary>
-        /// <returns>Engine filename or "stockfish.exe" as fallback</returns>
-        private string DiscoverFirstAvailableEngine()
+        public static string? PickDefaultEngine(IEnumerable<string> engineFiles)
         {
-            string enginesFolder = config.GetEnginesPath();
+            var files = engineFiles.OrderBy(f => f, StringComparer.OrdinalIgnoreCase).ToList();
+            var stockfish = files
+                .Where(f => f.StartsWith("stockfish", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(VersionIn)
+                .FirstOrDefault();
+            return stockfish ?? files.FirstOrDefault();
 
-            if (Directory.Exists(enginesFolder))
+            static int VersionIn(string file)
             {
-                string[] engineFiles = Directory.GetFiles(enginesFolder, "*.exe");
-                if (engineFiles.Length > 0)
-                {
-                    return Path.GetFileName(engineFiles[0]);
-                }
+                // The first number in the name: "stockfish_17_x64" is 17
+                string digits = new(Path.GetFileNameWithoutExtension(file).SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray());
+                return int.TryParse(digits,System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) ? n : 0;
             }
-
-            // Fallback to default engine name
-            return "stockfish.exe";
         }
 
         /// <summary>
