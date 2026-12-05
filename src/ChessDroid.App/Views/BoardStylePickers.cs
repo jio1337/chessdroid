@@ -82,8 +82,11 @@ namespace ChessDroid.Views
                 }
                 else if (cmbPieces.Items.Count > 0)
                 {
-                    cmbPieces.SelectedIndex = 0;
-                    templateToUse = cmbPieces.Items[0]?.ToString();
+                    // The saved set is gone (or none was saved): Lichess, the default, if it is there.
+                    // The config follows, since the position editor and tournament boards read it.
+                    templateToUse = cmbPieces.Items.Contains("Lichess") ? "Lichess" : cmbPieces.Items[0]?.ToString();
+                    cmbPieces.SelectedItem = templateToUse;
+                    if (config != null && templateToUse != null) config.SelectedSite = templateToUse;
                 }
 
                 // Explicitly update the board (event might not fire during init)

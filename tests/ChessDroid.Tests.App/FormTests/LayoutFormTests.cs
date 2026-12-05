@@ -277,4 +277,15 @@ public class LayoutFormTests
         d.PickPieceSet("Lichess");
         Assert.Equal("Lichess", d.Config.SelectedSite);
     });
+
+    // A saved set whose folder is gone (3.23.0 drops "Chess.com") showed another set on the main
+    // board but left the config naming the missing one, which the position editor and the
+    // tournament boards read, so they drew no pieces. Falls back to Lichess and says so.
+    [TemplatesFact]
+    public void AMissingSavedPieceSetFallsBackToLichessEverywhere() => FormTestHost.Run(c => c.SelectedSite = "No Such Set", d =>
+    {
+        Assert.Equal("Lichess", d.PieceSetPicked);
+        Assert.Equal(("Lichess", "Lichess", "Lichess"), d.PieceSets);
+        Assert.Equal("Lichess", d.Config.SelectedSite);
+    });
 }
