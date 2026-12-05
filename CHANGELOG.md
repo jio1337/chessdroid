@@ -7,6 +7,87 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.23.0] - 2026-12-05 — "God Object & Mutations"
+
+The biggest refactor in chessdroid's history. `AnalysisBoardForm`, the 9,228-line "God object"
+that ran almost the whole app, is down to about 1,670 lines: its work now lives in controllers
+(`Modes/`) and views (`Views/`), each with a small host interface. Every step was checked by form
+tests that drive the real window, by comparing the old and new code's output on the same inputs,
+and by mutation runs: breaking the code on purpose to make sure the tests notice. Along the way
+those checks found more than 30 bugs, most of them already in 3.22.0, each fixed in its own
+commit with a test. The test suite grew from 278 to 854 tests.
+
+### Added
+- **Stockfish 19 by default** — A fresh install opens on the newest Stockfish in `Engines/` and starts analysing, instead of "No engine configured". An engine you chose is kept. This also covers 3.22.0 users who never set one up.
+- **Credits and licences in the release** — `CREDITS.txt` names the author, licence and source of everything chessdroid ships (engines with links to their exact source code, piece sets, puzzles, drills, opening book and names, sounds, libraries), and `licenses/` holds the full licence texts.
+- **New sounds** — Move, capture, check and game-over sounds built from Kenney's CC0 packs. The capture is a heavier single hit, and the game-over sound is a short chime.
+- **Analyze becomes Stop while a review runs** — A game review can now be stopped. Before, every button that could have cancelled it was locked.
+- **Game Library: Moves column** — Each saved game's length, numbered like the move list.
+- **Engine match: random book openings are whole named openings** — "Random" used to play the book's top move twice, so every game opened 1.e4 c5. It now picks a named opening from the catalog, plays its full line, and names it in the log.
+- **Load FEN checks the FEN** — Text that isn't a valid FEN is refused with what is wrong ("Invalid FEN: the board needs 8 ranks separated by '/'") and the board is kept.
+- **Only-move label on every line** — "only good move" / "only winning move" also shows on a line with nothing else to say, and follows the same +1.50 rule everywhere.
+
+### Changed
+- **The Chess.com piece set is no longer shipped** — Chess.com's artwork has no licence that allows redistributing it. 21 piece sets ship, all from the Lichess project. A saved set that is gone falls back to Lichess everywhere.
+- **Puzzles: Reset personal bests** resets only the selected sub-mode's bests ("Reset Rush bests"), not all of them and Board Vision's.
+- **Square training and Board Vision** never ask about the same square twice in a row, and Stop goes back to Training's menu.
+- **Theming** — The whole window is coloured in one pass by control type. The Match panel's Games box and the drill description, which were never themed, now follow the theme.
+
+### Fixed
+
+**Analysis and review**
+- The previous position's engine, book and threat arrows stayed on the board while a review ran, and on a checkmate or stalemate.
+- Every position said "Stalemate — Draw" when the engine wasn't running. It now says the engine isn't working.
+- Saving Settings with only display options changed emptied the analysis cache, so every position was analysed again.
+- The move list lost its review symbols and colours after Settings was saved with a custom console font.
+- After a review, loading another game left a "[← Game Review]" link that led nowhere.
+
+**Moving through a game**
+- A move made while an engine line was playing out stayed on the board but never reached the move list.
+- Jumping through the eval graph left the board without a last-move highlight.
+- With the Training panel open, the arrow keys moved row by row and skipped every black move.
+
+**Games, PGN and positions**
+- Games from a FEN were always numbered from move 1, and a Black-to-move start swapped every colour ("3... Nf6 4. Nc3" showed as "1. Nf6 | Nc3" and exported as invalid PGN).
+- PGN export wrote a variation inside a variation twice, once in the wrong place, so re-imports skipped moves.
+- PGN import: a ";" comment swallowed every move after it. An unclosed "{" comment lost its last character, or failed the whole import.
+- A new position (Load FEN, Position Editor, a new bot game, a drill) kept the previous game's players, headers and review, and Export / Save wrote them into it.
+- A piece set saved in `config.json` whose folder was gone left the position editor and tournament boards without pieces.
+
+**Play vs Bot**
+- Taking back while the bot was thinking ended the game as "Bot error — engine timed out or crashed".
+- Take Back pressed before the bot replied left the bot to move with nothing asking it to, and let the user move the bot's pieces.
+- An engine "no move" right after a take back was scored as stalemate.
+- Positions taken back still counted towards threefold repetition, so take-backs could end the game as a draw.
+
+**Engine matches**
+- Games 2+ of a series were not treated as a running match: the clocks lost their highlight and the "stop the match first" guards let actions through.
+
+**Training**
+- Rush and Gauntlet applied a theme or opening filter chosen under Training, without showing it.
+- The Daily puzzle's Analyze button did nothing after solving it.
+- Training's timers were drawn in colours the theme could hide (black on dark themes, white on light).
+- "Try Again" showed the personal best from before the round.
+- The board came back from a Training round without coordinates or material strips, and closing Training ignored the "show coordinates" setting.
+- Opening training: leaving a run and starting another within a moment let the old run reach into the new one, "Selected" trained the last random opening, and the label under Opening didn't follow Random/Selected.
+- Reopening Training on Drills replaced the Chess960 game with the first drill.
+
+**Layout**
+- Switching panel layouts lost the board's panel width, squeezing the board.
+
+### Refactoring
+- **`AnalysisBoardForm` extracted** into controllers and views, each depending on the window only through its own host interface, implemented explicitly by the form:
+  - `Modes/`: `AnalysisController` (analysis, cache, arrows, review), `NavigationController`, `PositionController`, `GameRecordController` (PGN, library, openings), `BotController` and `BotSession`, `MatchController`.
+  - `Modes/Training/`: `TrainingShell`, `PuzzleController`, `DrillController`, `OpeningController`, `SquareController`, `VisionController`.
+  - `Views/`: `MoveListView`, `MatchPanel`, `BoardLayout`, `BoardStylePickers`, `Appearance`, `Theming`, `PgnPasteDialog`.
+- **PGN reading and writing moved into Core** (`PgnReader`, `PgnWriter`, `PgnText`), along with `FenValidator`.
+- **`IModeController` and the stored mode flags removed** — Training's state is the shell's, Chess960 is read from the board, and the Match panel's from the match.
+- **Form tests** — `FormTestHost` and `FormDriver` drive the real window as a user would, including Windows' own file dialogs. Tests that need the engines or piece sets skip themselves where those are missing (CI).
+- **Zero warnings** — The solution builds with no analyzer warnings in Debug and Release. The controllers that own timers now dispose them.
+- **Docs** — README and ARCHITECTURE rewritten for the new structure, and the user guide's credits updated.
+
+---
+
 ## [3.22.0] - 2026-11-24
 
 ### Added
