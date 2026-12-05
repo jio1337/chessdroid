@@ -15,13 +15,17 @@ internal static class FormTestHost
 {
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(60);
 
-    public static void Run(Func<FormDriver, Task> body)
+    public static void Run(Func<FormDriver, Task> body) => Run(_ => { }, body);
+
+    /// <summary>As <see cref="Run(Func{FormDriver, Task})"/>, with <paramref name="setup"/> applied to the config the window starts with.</summary>
+    public static void Run(Action<AppConfig> setup, Func<FormDriver, Task> body)
     {
         Exception? error = null;
         var thread = new Thread(() =>
         {
             Application.EnableVisualStyles();
             var config = new AppConfig { SelectedEngine = "" };   // no engine: same locally and on CI
+            setup(config);
             using var form = new AnalysisBoardForm(config)
             {
                 StartPosition = FormStartPosition.Manual,
@@ -48,4 +52,5 @@ internal static class FormTestHost
     }
 
     public static void Run(Action<FormDriver> body) => Run(d => { body(d); return Task.CompletedTask; });
+    public static void Run(Action<AppConfig> setup, Action<FormDriver> body) => Run(setup, d => { body(d); return Task.CompletedTask; });
 }

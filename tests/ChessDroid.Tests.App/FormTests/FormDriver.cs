@@ -208,17 +208,58 @@ internal sealed class FormDriver
     public void PressTrainingStart() => PanelControl<Button>("_btnTrainingStart").PerformClick();
 
     /// <summary>Clicks 960 and loads Chess960 position <paramref name="position"/> from its browser.</summary>
-    public async Task PickChess960Async(int position)
+    public async Task PickChess960Async(int position, bool vsBot = false)
     {
         WithDialogs(() => Click("960"), () =>
         {
             var browser = Application.OpenForms.OfType<Chess960BrowserDialog>().FirstOrDefault(f => f.Visible);
             if (browser == null) return false;
             AllControls(browser).OfType<TextBox>().First().Text = position.ToString(System.Globalization.CultureInfo.InvariantCulture);
-            ((Button)browser.AcceptButton!).PerformClick();
+            (vsBot ? AllControls(browser).OfType<Button>().Single(b => b.Text == "vs Bot") : (Button)browser.AcceptButton!).PerformClick();
             return true;
         });
         await WaitUntil(() => Is960 && Fen == ChessDroid.Services.Chess960Service.GetStartFen(position), "the Chess960 game");
+    }
+
+    /// <summary>The board's display options, as one line (what the config and Settings set).</summary>
+    public string BoardOptions
+    {
+        get
+        {
+            var b = Board;
+            Color Sq(string f) => (Color)typeof(ChessBoardControl).GetField(f, Flags)!.GetValue(b)!;
+            return $"labels={b.ShowSquareLabels} noCoords={b.HideCoordinates} lastMove={b.ShowLastMoveHighlight} legal={b.ShowLegalMoves} " +
+                   $"movement={b.MovementMode} anim={b.AnimationDurationMs} mono={b.MonochromeMode} gradient={b.GradientBoard} " +
+                   $"vignette={b.VignetteEnabled}/{b.VignetteAlpha} glow={b.PieceGlowEnabled} frame={b.BoardFrameEnabled}/{b.BoardFrameWidth}/{b.BoardFrameColor.ToArgb()} " +
+                   $"squares={Sq("lightSquareColor").ToArgb()}/{Sq("darkSquareColor").ToArgb()}";
+        }
+    }
+
+    /// <summary>Clicks Edit Position, presses <paramref name="button"/> in the editor (e.g. "btnStartPos"), then Apply or Cancel.</summary>
+    public void EditPosition(string? button, bool apply)
+        => WithDialogs(() => Click("Edit Position"), () =>
+        {
+            var editor = Application.OpenForms.OfType<PositionEditorForm>().FirstOrDefault(f => f.Visible);
+            if (editor == null) return false;
+            Button B(string name) => (Button)typeof(PositionEditorForm).GetField(name, Flags)!.GetValue(editor)!;
+            if (button != null) B(button).PerformClick();
+            B(apply ? "btnApply" : "btnCancel").PerformClick();
+            return true;
+        });
+
+    /// <summary>Opens the 960 browser, returns its title (it names the current position), and cancels it.</summary>
+    public string Chess960BrowserTitle()
+    {
+        string title = "";
+        WithDialogs(() => Click("960"), () =>
+        {
+            var browser = Application.OpenForms.OfType<Chess960BrowserDialog>().FirstOrDefault(f => f.Visible);
+            if (browser == null) return false;
+            title = browser.Text;
+            ((Button)browser.CancelButton!).PerformClick();
+            return true;
+        });
+        return title;
     }
 
     /// <summary>A toolbar button's tooltip.</summary>
@@ -1153,6 +1194,7 @@ internal sealed class FormDriver
         "Openings" => "btnOpenings",
         "Analyze" => "btnClassifyMoves",
         "Settings" => "btnSettings",
+        "Copy FEN" => "btnCopyFen",
         _ => throw new ArgumentException("Unknown button: " + button),
     };
 
