@@ -165,7 +165,7 @@ namespace ChessDroid
 
         // ── Training's shell ──
         bool ITrainingShellHost.Chess960 => Chess960Active;
-        void ITrainingShellHost.SetChess960Mode(bool on) => SetChess960Mode(on);
+        void ITrainingShellHost.SetChess960Mode(bool on) => _position.SetChess960(on);
         void ITrainingShellHost.ClearArrows() => _analysis.ClearArrows();
         void ITrainingShellHost.ShowAnalysisSide(bool show)
         {

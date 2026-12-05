@@ -25,7 +25,7 @@ namespace ChessDroid
         string Modes.IGameRecordHost.EngineName => engineService?.EngineName ?? "";
         void Modes.IGameRecordHost.SetStatus(string text) => lblStatus.Text = text;
         bool Modes.IGameRecordHost.RequireAnalysisMode(string blockedMessage) => RequireAnalysisMode(blockedMessage);
-        void Modes.IGameRecordHost.SetChess960Mode(bool on) => SetChess960Mode(on);
+        void Modes.IGameRecordHost.SetChess960Mode(bool on) => _position.SetChess960(on);
         void Modes.IGameRecordHost.CancelClassification() => CancelClassification();
         void Modes.IGameRecordHost.ClearMoveList() => moveListBox.ClearMoves();
         void Modes.IGameRecordHost.ShowMoveList() => UpdateMoveList();

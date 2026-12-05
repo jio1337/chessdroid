@@ -55,7 +55,7 @@ namespace ChessDroid
             if (resetBoard)
             {
                 // Chess960: a new bot game starts from this game's 960 position, not standard chess.
-                string startFen = GameStartFen();
+                string startFen = _position.GameStartFen();
                 boardControl.LoadFEN(startFen);
                 ResetPositionState(startFen);
             }

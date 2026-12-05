@@ -132,7 +132,7 @@ namespace ChessDroid
         }
 
         void IMatchHost.SetStatus(string text) => lblStatus.Text = text;
-        void IMatchHost.SetChess960Mode(bool on) => SetChess960Mode(on);
+        void IMatchHost.SetChess960Mode(bool on) => _position.SetChess960(on);
         void IMatchHost.LoadBoard(string fen) => boardControl.LoadFEN(fen);
         void IMatchHost.CancelReview() => CancelClassification();
         void IMatchHost.SetNavigating(bool on) => isNavigating = on;

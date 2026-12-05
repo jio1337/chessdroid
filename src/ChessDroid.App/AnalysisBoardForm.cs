@@ -52,7 +52,7 @@ namespace ChessDroid
 
         // A random Chess960 series gets a new position every 2 games (each played with both colours).
         // Always-visible sign that the board plays Chess960 rules (next to "White to move");
-        // shown/hidden only by SetChess960Mode, the single switch for the mode.
+        // shown/hidden only by PositionController.SetChess960, the single switch for the mode.
         private readonly Label lblChess960Badge = new()
         {
             Text = "Chess960", AutoSize = true, Visible = false,
@@ -171,8 +171,8 @@ namespace ChessDroid
         }
 
         // The board's variant decides: Chess960 rules on the board means a Chess960 game
-        // (SetChess960Mode turns both it and the engine on or off).
-        private bool Chess960Active => boardControl?.Chess960Mode == true;
+        // (PositionController.SetChess960 turns both it and the engine on or off).
+        private bool Chess960Active => _position.Chess960;
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
 
         [DllImport("user32.dll")] private static extern IntPtr GetFocus();
@@ -189,6 +189,9 @@ namespace ChessDroid
         // The game as a record: PGN headers, library entry; Import / Export, Save, Library, Openings.
         internal readonly Modes.GameRecordController _game;
 
+        // Setting up a position: New Game, Load FEN, the editor, Chess960 (Modes/PositionController.cs).
+        internal readonly Modes.PositionController _position;
+
         private EvalGraphControl? _evalGraph;
 
         public AnalysisBoardForm(AppConfig config, ChessEngineService? sharedEngineService = null)
@@ -204,6 +207,7 @@ namespace ChessDroid
             _training = new Modes.Training.TrainingShell(this, _square, _vision, _opening, _puzzles, _drills);
             _nav = new Modes.NavigationController(this);
             _game = new Modes.GameRecordController(this);
+            _position = new Modes.PositionController(this);
             // Before the designer code: its splitters already report moves.
             _layout = new Views.BoardLayout(config, LayoutParts);
 
@@ -610,23 +614,6 @@ namespace ChessDroid
             UpdateMaterialStrips();
         }
 
-        /// <summary>
-        /// Turns Chess960 on or off for the board and the analysis engine together. Call it
-        /// before loading the position: the board reads 960 castling rights (X-FEN KQkq =
-        /// outermost rook) only in Chess960 mode. The engine's setoption waits for the same
-        /// lock as analysis, so an analysis started right after still sees the new mode.
-        /// </summary>
-        private void SetChess960Mode(bool on)
-        {
-            if (boardControl.Chess960Mode == on) return;
-            boardControl.Chess960Mode = on;
-            _ = engineService?.SetChess960Async(on);
-            _layout.ArrangeToolbar(Chess960Active);   // show/hide the Chess960 badge
-        }
-
-        /// <summary>The game's starting position: a Chess960 game restarts from its own start.</summary>
-        private string GameStartFen() => Chess960Active ? moveTree.Root.FEN : GameSession.StartingFen;
-
         private void ResetPositionState(string fen)
         {
             moveTree.Clear(fen);
@@ -647,85 +634,6 @@ namespace ChessDroid
             _analysis.ReviewLookup = null;
             consoleFormatter?.SetActiveClassification(null);
         }
-
-        private void BtnNewGame_Click(object? sender, EventArgs e)
-        {
-            CancelClassification();
-            _nav.StopAutoPlay();
-            if (BotActive) StopBotMode();
-            boardControl.ClearEngineArrows();
-            boardControl.ClearMoveAnnotation();
-
-            // Leaving Chess960 mode → reset engine flag and board mode
-            SetChess960Mode(false);
-
-            boardControl.ResetBoard();
-            ResetPositionState(boardControl.GetFEN());
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-            lblStatus.Text = "New game started";
-            _ = TriggerAutoAnalysis(clearHash: true);
-        }
-
-        private void BtnChess960_Click(object? sender, EventArgs e)
-        {
-            if (!RequireMatchNotRunning("Stop the match first")) return;
-            ShowChess960Dialog();
-        }
-
-        private async void ShowChess960Dialog()
-        {
-            // Open on the position being played, so restarting it (or seeing which one it is) is one click.
-            int? current = Chess960Active ? Chess960Service.FindStartPosition(moveTree.Root.FEN) : null;
-            using var browser = new Chess960BrowserDialog(ThemeService.IsDarkTheme(config?.Theme), current);
-            if (browser.ShowDialog(this) != DialogResult.OK) return;
-
-            int position = browser.SelectedPosition;
-            await StartChess960GameAsync(position);
-
-            if (browser.StartBot)
-            {
-                if (string.IsNullOrEmpty(config?.SelectedEngine))
-                {
-                    lblStatus.Text = "No engine configured — click ⚙ to set up";
-                    return;
-                }
-                var settings = AskBotSettings(owner: this);
-                if (settings == null) return;
-                await StartBotEngineAsync(settings, resetBoard: false);
-            }
-        }
-
-        private async Task StartChess960GameAsync(int position)
-        {
-            CancelClassification();
-            _nav.StopAutoPlay();
-            if (BotActive) StopBotMode();
-            // Was missing — Training has no equivalent toolbar-button block like Match's
-            // "Stop the match first", so without this a Chess960 position could be loaded
-            // out from under an active drill/puzzle/opening round, leaving the round active
-            // and the training timer running against a board the panel no longer matches.
-            if (_training.IsOpen) _training.Stop();
-
-            string fen = Chess960Service.GetStartFen(position);
-
-            boardControl.ClearEngineArrows();
-            boardControl.ClearMoveAnnotation();
-            SetChess960Mode(true);
-            boardControl.LoadFEN(fen);
-
-            ResetPositionState(fen);
-            UpdateFenDisplay();
-            UpdateTurnLabel();
-            lblStatus.Text = $"Chess 960 — Position {position} (SP-{position})";
-
-            // Enable Chess960 in the engine — must be done while engine is idle
-            if (engineService != null)
-                await engineService.SetChess960Async(true);
-
-            _ = TriggerAutoAnalysis(clearHash: true);
-        }
-
 
         private async void BtnSettings_Click(object? sender, EventArgs e)
         {
@@ -797,112 +705,6 @@ namespace ChessDroid
         private void BtnNextMove_Click(object? sender, EventArgs e) => _nav.Next();
         private void BtnAutoPlay_Click(object? sender, EventArgs e) => _nav.ToggleAutoPlay();
 
-        private void BtnLoadFen_Click(object? sender, EventArgs e)
-        {
-            string fen = txtFen.Text.Trim();
-            if (!string.IsNullOrEmpty(fen))
-            {
-                CancelClassification();
-                // The board reads any text: "not a fen" became a board, a game started from
-                // the text itself and Chess960 switched on.
-                string? problem = FenValidator.Problem(fen);
-                if (problem != null)
-                {
-                    lblStatus.Text = $"Invalid FEN: {problem}";
-                    return;
-                }
-                try
-                {
-                    // The FEN decides the rules, never the previous position: castling rights
-                    // only Chess960 allows (king off e1/e8, rook off a/h, or file letters)
-                    // mean Chess960, anything else standard chess. Castling is the only rule
-                    // the two differ in, and with the king and rooks on their standard squares
-                    // a 960 castle ends exactly like a standard one, so nothing is lost. (This
-                    // used to only switch INTO 960: a normal FEN loaded after a 960 game kept
-                    // 960 rules, and e1-g1 castling was refused.)
-                    SetChess960Mode(Chess960Service.IsChess960Position(fen));
-                    boardControl.LoadFEN(fen);
-                    ResetPositionState(fen);
-                    UpdateTurnLabel();
-                    lblStatus.Text = "Position loaded from FEN";
-                    _ = TriggerAutoAnalysis(clearHash: true);
-                }
-                catch (Exception ex)
-                {
-                    lblStatus.Text = $"Invalid FEN: {ex.Message}";
-                }
-            }
-        }
-
-        private void LoadFenIntoBoard(string fen)
-        {
-            CancelClassification();
-            try
-            {
-                boardControl.LoadFEN(fen);
-                ResetPositionState(fen);
-                UpdateTurnLabel();
-                UpdateFenDisplay();
-                lblStatus.Text = "Position loaded";
-            }
-            catch (Exception ex)
-            {
-                lblStatus.Text = $"Invalid position: {ex.Message}";
-            }
-        }
-
-        private async void BtnEditPosition_Click(object? sender, EventArgs e)
-        {
-            // The Position Editor has no Chess960 awareness at all (standard K/Q/k/q
-            // castling letters only, no rook-file tracking) — opening it on a Chess960
-            // position silently drops the real castling rights and, on Apply, hands back
-            // a FEN that corrupts them (GameSession assumes default a/h-file rooks once
-            // Chess960Mode + standard castling letters combine). Blocking entry here is
-            // cheaper and safer than teaching the editor Shredder-FEN for this pass.
-            if (Chess960Active)
-            {
-                lblStatus.Text = "Position Editor doesn't support Chess 960 positions yet";
-                return;
-            }
-
-            // Was "matchRunning || _botModeActive" — silently missed Training despite the
-            // message below implying any active mode should block this. Closed as part of
-            // introducing AppMode (AppMode.cs), not a deliberate pre-existing restriction.
-            if (!RequireAnalysisMode("Stop current mode before editing position")) return;
-
-            string currentFen = boardControl.GetFEN();
-            bool isDark = ThemeService.IsDarkTheme(config?.Theme);
-            string templateSet = config?.SelectedSite ?? "Lichess";
-            string templatesPath = config?.GetTemplatesPath() ?? "Templates";
-
-            using var editor = new PositionEditorForm(currentFen, templateSet, isDark, templatesPath);
-            if (editor.ShowDialog(this) == DialogResult.OK)
-            {
-                // Cancel any in-progress analysis
-                _analysis.Cancel();
-
-                LoadFenIntoBoard(editor.ResultFen);
-
-                // Restart engine clean — guarantees fresh state for any custom position
-                if (engineService != null)
-                {
-                    lblStatus.Text = "Restarting engine...";
-                    await engineService.RestartAsync();
-                }
-
-                _ = TriggerAutoAnalysis();
-            }
-        }
-
-        private void BtnCopyFen_Click(object? sender, EventArgs e)
-        {
-            string fen = boardControl.GetFEN();
-            try { Clipboard.SetText(fen); }
-            catch { Clipboard.SetDataObject(fen, true); }
-            lblStatus.Text = "FEN copied to clipboard";
-        }
-
-
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
             if (_training.RoundActive) return base.ProcessCmdKey(ref msg, keyData);
@@ -940,7 +742,7 @@ namespace ChessDroid
                     _nav.ToEnd();
                     return true;
                 case Keys.N | Keys.Control when btnNewGame.Enabled:
-                    BtnNewGame_Click(this, EventArgs.Empty);
+                    _position.NewGame();
                     return true;
                 case Keys.F | Keys.Control when btnFlipBoard.Enabled:
                     BtnFlipBoard_Click(this, EventArgs.Empty);
