@@ -183,8 +183,8 @@ namespace ChessDroid
 
         private readonly AudioService _audioService = new();
 
-        // Console font (managed here to allow proper disposal on change)
-        private Font _consoleFont = new Font("Consolas", 10f);
+        // The settings on the window: theme, console font, board options (Views/Appearance.cs).
+        internal readonly Views.Appearance _appearance;
 
         // The game as a record: PGN headers, library entry; Import / Export, Save, Library, Openings.
         internal readonly Modes.GameRecordController _game;
@@ -208,6 +208,7 @@ namespace ChessDroid
             _nav = new Modes.NavigationController(this);
             _game = new Modes.GameRecordController(this);
             _position = new Modes.PositionController(this);
+            _appearance = new Views.Appearance(this);
             // Before the designer code: its splitters already report moves.
             _layout = new Views.BoardLayout(config, LayoutParts);
 
@@ -244,18 +245,8 @@ namespace ChessDroid
             rightPanel.Controls.SetChildIndex(_evalGraph, rightPanel.Controls.IndexOf(grpEngineMatch));
             grpEngineMatch.Visible = false; // hidden until user toggles ⚔ Match button
 
-            ApplyTheme();
-            boardControl.SetSquareColors(
-                ColorTranslator.FromHtml(config.LightSquareColor),
-                ColorTranslator.FromHtml(config.DarkSquareColor));
-            boardControl.MonochromeMode  = config.MonochromeBoard;
-            boardControl.ShowSquareLabels = config.ShowSquareLabels;
-            boardControl.HideCoordinates  = !config.ShowCoordinates;
-            boardControl.ShowLastMoveHighlight = config.ShowLastMoveHighlight;
-            boardControl.ShowLegalMoves = config.ShowLegalMoves;
-            boardControl.MovementMode = config.MovementMode;
-            boardControl.AnimationDurationMs = config.AnimationDurationMs;
-            ApplyBoardFxFromConfig();
+            _appearance.ApplyTheme();
+            _appearance.ApplyStartupBoard();
             InitializeSounds();
             InitializeServices();
             InitializeMatchControls();
@@ -344,35 +335,6 @@ namespace ChessDroid
             }
         }
 
-        private void ApplyTheme()
-        {
-            var scheme = ThemeService.GetColorScheme(config?.Theme ?? "Dark");
-            bool isDarkMode = ThemeService.IsDarkTheme(config?.Theme);
-
-            // The whole window in one pass (Views/Theming.cs); roles set in AssignThemeRoles.
-            Theming.Apply(this, scheme);
-
-            // Engine info overlay labels
-            Color infoLabelColor = isDarkMode ? Color.FromArgb(200, 200, 200) : Color.FromArgb(70, 70, 70);
-            _lblBlackEngineInfo.ForeColor = infoLabelColor;
-            _lblWhiteEngineInfo.ForeColor = infoLabelColor;
-
-            // Material strips text color
-            Color stripTextColor = isDarkMode ? Color.FromArgb(200, 200, 200) : Color.FromArgb(70, 70, 70);
-            _materialTop?.SetTextColor(stripTextColor);
-            _materialBottom?.SetTextColor(stripTextColor);
-            _materialTop?.SetDarkMode(isDarkMode);
-            _materialBottom?.SetDarkMode(isDarkMode);
-
-            // Update FEN display
-            UpdateFenDisplay();
-
-            if (_evalGraph != null) _evalGraph.Visible = config?.ShowEvalGraph ?? true;
-            RefreshEvalGraph();
-            ApplyConsoleFont();
-            _training.ApplyTheme();
-        }
-
         /// <summary>The controls whose colours differ from their type's (see Views/Theming.cs).</summary>
         private void AssignThemeRoles()
         {
@@ -380,37 +342,6 @@ namespace ChessDroid
             Theming.SetRole(cmbPieces, ThemeRole.ButtonSurface);
             Theming.SetRole(cmbBoardColor, ThemeRole.ButtonSurface);
             Theming.SetRole(lblChess960Badge, ThemeRole.Untouched);   // fixed teal badge
-        }
-
-        private void ApplyConsoleFont()
-        {
-            string family = config?.ConsoleFontFamily ?? "Consolas";
-            float size = config?.ConsoleFontSize ?? 10.0f;
-
-            // Unchanged: keep it. A control ignores a new font equal to the one it has, so it
-            // would keep drawing with the old one, which is disposed below (the move list then
-            // fell back to plain text: no review symbols or colours after Settings was saved).
-            // (Compared after creating it: a family that isn't installed comes back substituted.)
-            var newFont = new Font(family, size);
-            Font? oldFont = null;
-            if (newFont.Equals(_consoleFont))
-                newFont.Dispose();
-            else
-            {
-                oldFont = _consoleFont;
-                _consoleFont = newFont;
-            }
-
-            analysisOutput.Font = _consoleFont;
-            moveListBox.ApplyFont(_consoleFont);
-            if (oldFont == null) return;
-
-            // Defer disposal so any in-flight WM_DRAWITEM messages finish before the font is freed.
-            // If the handle doesn't exist yet (startup), dispose immediately — no draw messages possible.
-            if (IsHandleCreated)
-                BeginInvoke(() => oldFont?.Dispose());
-            else
-                oldFont?.Dispose();
         }
 
         private void InitializeSounds()
@@ -468,44 +399,6 @@ namespace ChessDroid
                     openingBookService!.LoadBooksFromFolder(booksPath);
                 }
             }
-        }
-
-        /// <summary>
-        /// Rebuilds the opening book service off the UI thread, then swaps it in. Only called
-        /// when UseOpeningBook/OpeningBooksFolder actually changed — reading the ~16MB .bin
-        /// book is not free and must not block the UI thread or run on every Settings close.
-        /// </summary>
-        private async Task ReloadOpeningBookAsync()
-        {
-            bool useBook = config?.UseOpeningBook == true;
-            string? folder = config?.OpeningBooksFolder;
-
-            var newService = new PolyglotBookService();
-            await Task.Run(() =>
-            {
-                if (useBook && !string.IsNullOrEmpty(folder))
-                {
-                    string booksPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, folder);
-                    if (Directory.Exists(booksPath))
-                        newService.LoadBooksFromFolder(booksPath);
-                }
-            });
-
-            var oldService = openingBookService;
-            openingBookService = newService;
-            oldService?.Dispose();
-        }
-
-        private void ApplyBoardFxFromConfig()
-        {
-            boardControl.GradientBoard    = config.GradientBoard;
-            boardControl.VignetteEnabled  = config.BoardVignette;
-            boardControl.VignetteAlpha    = config.VignetteAlpha;
-            boardControl.PieceGlowEnabled = config.PieceGlow;
-            boardControl.BoardFrameEnabled = config.BoardFrame;
-            boardControl.BoardFrameWidth  = config.BoardFrameWidth;
-            try { boardControl.BoardFrameColor = ColorTranslator.FromHtml(config.BoardFrameColor); }
-            catch { boardControl.BoardFrameColor = System.Drawing.Color.FromArgb(80, 50, 25); }
         }
 
         private void CmbPieces_SelectedIndexChanged(object? sender, EventArgs e) => _pickers?.PieceSetPicked();
@@ -662,27 +555,7 @@ namespace ChessDroid
                 // rebuilding consoleFormatter here used to leak a RichTextBox event
                 // subscription every time Settings closed with OK.
                 ExplanationFormatter.LoadFromConfig(config);
-                ApplyTheme();
-                if (config.Theme != prevTheme)
-                {
-                    consoleFormatter?.Clear();
-                    _ = TriggerAutoAnalysis();
-                }
-                _layout.ArrangeBoard();
-                boardControl.SetSquareColors(
-                    ColorTranslator.FromHtml(config.LightSquareColor),
-                    ColorTranslator.FromHtml(config.DarkSquareColor));
-                _pickers!.ListBoardColors(); // re-sync preset selector after custom color edits
-                boardControl.ShowSquareLabels = config.ShowSquareLabels;
-                boardControl.HideCoordinates  = !config.ShowCoordinates;
-                boardControl.ShowLastMoveHighlight = config.ShowLastMoveHighlight;
-                boardControl.ShowLegalMoves = config.ShowLegalMoves;
-                boardControl.MovementMode = config.MovementMode;
-                _layout.ApplyPanelLayout(config.PanelLayout);
-                if (!config.ShowThreatArrows) boardControl.ClearThreatArrows();
-                if (_evalGraph != null) _evalGraph.Visible = config.ShowEvalGraph;
-                boardControl.AnimationDurationMs = config.AnimationDurationMs;
-                ApplyBoardFxFromConfig();
+                _appearance.ApplySettings(themeChanged: config.Theme != prevTheme);
 
                 // Only clear cache when settings that affect analysis results change
                 if (analysisSettingsChanged)

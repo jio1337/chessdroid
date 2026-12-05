@@ -378,7 +378,7 @@ internal sealed class FormDriver
     public void SetTheme(string theme)
     {
         Get<AppConfig>("config").Theme = theme;
-        Invoke("ApplyTheme");
+        Get<ChessDroid.Views.Appearance>("_appearance").ApplyTheme();
     }
 
     /// <summary>Every control in the window, the hidden ones (Match, Training panels) included.</summary>

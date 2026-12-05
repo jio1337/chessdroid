@@ -12,7 +12,7 @@ namespace ChessDroid
         internal void UpdateMoveList()
         {
             moveListBox.ShowTree(moveTree);
-            moveListBox.ApplyFont(_consoleFont);
+            moveListBox.ApplyFont(_appearance.ConsoleFont);
             UpdateMoveListSelection();
         }
 

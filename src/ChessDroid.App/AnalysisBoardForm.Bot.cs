@@ -190,8 +190,8 @@ namespace ChessDroid
             if (_challengeSnapshot == null) return;
             config?.CopyFrom(_challengeSnapshot);
             _challengeSnapshot = null;
-            ApplyTheme();
-            ApplyConsoleFont();
+            _appearance.ApplyTheme();
+            _appearance.ApplyConsoleFont();
             _layout.ArrangeBoard();
             evalBar?.Reset();
             if (triggerAnalysis)
