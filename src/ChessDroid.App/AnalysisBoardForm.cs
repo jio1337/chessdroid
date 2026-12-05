@@ -803,6 +803,14 @@ namespace ChessDroid
             if (!string.IsNullOrEmpty(fen))
             {
                 CancelClassification();
+                // The board reads any text: "not a fen" became a board, a game started from
+                // the text itself and Chess960 switched on.
+                string? problem = FenValidator.Problem(fen);
+                if (problem != null)
+                {
+                    lblStatus.Text = $"Invalid FEN: {problem}";
+                    return;
+                }
                 try
                 {
                     // The FEN decides the rules, never the previous position: castling rights

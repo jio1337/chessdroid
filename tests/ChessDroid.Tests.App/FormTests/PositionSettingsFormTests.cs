@@ -55,6 +55,19 @@ public sealed class PositionSettingsFormTests
         Assert.Equal("Position Editor doesn't support Chess 960 positions yet", d.Status);
     });
 
+    // Load FEN accepted any text: "not a fen" put a board of "not5/8/..." up, started the
+    // game from the text itself and switched Chess960 on.
+    [Fact]
+    public void AnUnreadableFenIsReportedAndTheBoardKept() => FormTestHost.Run(d =>
+    {
+        d.LoadFen(KingPawn);
+        d.LoadFen("not a fen");
+        Assert.Equal("Invalid FEN: the board needs 8 ranks separated by '/'", d.Status);
+        Assert.Equal(KingPawn, d.Fen);
+        Assert.Equal(KingPawn, d.StartFen);                    // the game too
+        Assert.False(d.Is960);
+    });
+
     // The clipboard can be busy for a moment (another program reading it): read it again then.
     private static string ReadClipboard()
     {
