@@ -62,10 +62,8 @@ namespace ChessDroid.Controls
             };
             foreach (var kvp in map)
             {
-                // SVG sets have no PNGs — fall back to Chess.com (outlined pieces, better contrast on dark backgrounds)
+                // SVG sets have no PNGs — fall back to the Lichess (cburnett) PNGs
                 string path = Path.Combine(basePath, kvp.Value);
-                if (!File.Exists(path))
-                    path = Path.Combine(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Templates", "Chess.com"), kvp.Value);
                 if (!File.Exists(path))
                     path = Path.Combine(lichessPath, kvp.Value);
                 try { _images[kvp.Key] = File.Exists(path) ? Image.FromFile(path) : null; }

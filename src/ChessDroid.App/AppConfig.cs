@@ -44,7 +44,7 @@ namespace ChessDroid
         // Display settings
         public string SelectedEngine { get; set; } = ""; // Selected engine name
 
-        public string SelectedSite { get; set; } = "Lichess"; // "Lichess" or "Chess.com"
+        public string SelectedSite { get; set; } = "Lichess"; // the piece set: a folder name under Templates/
         public bool ShowBestLine { get; set; } = true; // Show best line
         public bool ShowSecondLine { get; set; } // Show 2nd best line
         public bool ShowThirdLine { get; set; } // Show 3rd best line
