@@ -280,6 +280,19 @@ namespace ChessDroid
             };
 
             this.FormClosing += AnalysisBoardForm_FormClosing;
+
+            // The controllers' timers, released once the window is gone. Not in FormClosing,
+            // which can be cancelled and is followed by events that may still touch them.
+            this.Disposed += (_, _) =>
+            {
+                _nav.Dispose();
+                _pickers?.Dispose();
+                _puzzles.Dispose();
+                _square.Dispose();
+                _vision.Dispose();
+                _opening.Dispose();
+                _drills.Dispose();
+            };
         }
 
         // Stockfish exits cleanly on stdin EOF, but other bundled UCI engines (and any

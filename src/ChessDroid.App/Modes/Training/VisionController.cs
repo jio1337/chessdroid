@@ -12,7 +12,7 @@ namespace ChessDroid.Modes.Training
     /// Timed (a clock per question and one for the run) and Survival (three lives). Owns
     /// the run, its two timers and the personal bests. Extracted from AnalysisBoardForm.
     /// </summary>
-    internal sealed class VisionController
+    internal sealed class VisionController : IDisposable
     {
         private static readonly Random Rng = new();
         private static readonly string[] AllSquares = Enumerable.Range(0, 64)
@@ -364,6 +364,13 @@ namespace ChessDroid.Modes.Training
             if (P._lblTrainingFinalScore != null) P._lblTrainingFinalScore.Text = scoreText;
             if (P._lblTrainingPB        != null) P._lblTrainingPB.Text = pbText;
             if (P._lblOpMissedMoves     != null) P._lblOpMissedMoves.Visible = false;
+        }
+
+        /// <summary>The window is gone: releases the timers.</summary>
+        public void Dispose()
+        {
+            _questionTimer.Dispose();
+            _globalTimer.Dispose();
         }
     }
 }

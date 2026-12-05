@@ -12,7 +12,7 @@ namespace ChessDroid.Modes.Training
     /// view). Owns the round (questions, score, clock, the right/wrong flash) and its
     /// personal bests per difficulty and side. Extracted from AnalysisBoardForm.
     /// </summary>
-    internal sealed class SquareController
+    internal sealed class SquareController : IDisposable
     {
         private const int WrongFlashMs   = 280;
         private const int CorrectFlashMs = 380;
@@ -281,6 +281,13 @@ namespace ChessDroid.Modes.Training
             P._lblSquareSettingsPB.Text = config.TrainingPersonalBests.TryGetValue(key, out var pb) && pb.BestTime != double.MaxValue
                 ? $"Best: {pb.BestCorrect}/{pb.BestQuestions} correct  ·  {pb.BestTime:F1}s"
                 : "";
+        }
+
+        /// <summary>The window is gone: releases the timers.</summary>
+        public void Dispose()
+        {
+            _clockTimer.Dispose();
+            _flashTimer.Dispose();
         }
     }
 }

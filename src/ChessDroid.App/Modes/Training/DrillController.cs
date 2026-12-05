@@ -38,7 +38,7 @@ namespace ChessDroid.Modes.Training
     /// Training's Drills: the studies and their positions, "Load position", "Practice vs Bot"
     /// (a bot game from the position, the panel locked until it ends) and "Watch engines".
     /// </summary>
-    internal sealed class DrillController
+    internal sealed class DrillController : IDisposable
     {
         private readonly IDrillHost _host;
         private List<EndgameChapter> _chapters = new();
@@ -297,6 +297,12 @@ namespace ChessDroid.Modes.Training
         {
             SetControlsEnabled(true);
             if (P._btnDrillWatchEngines != null) { P._btnDrillWatchEngines.Text = "⚙ Watch engines"; P._btnDrillWatchEngines.Enabled = true; }
+        }
+
+        /// <summary>The window is gone: releases the timers.</summary>
+        public void Dispose()
+        {
+            _hoverTimer?.Dispose();
         }
     }
 }

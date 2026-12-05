@@ -12,7 +12,7 @@ namespace ChessDroid.Modes.Training
     /// bests, and the puzzle settings (sub-mode, theme/opening/rating filters, rush length).
     /// Extracted from AnalysisBoardForm.
     /// </summary>
-    internal sealed class PuzzleController
+    internal sealed class PuzzleController : IDisposable
     {
         private readonly ITrainingHost _host;
 
@@ -859,5 +859,11 @@ namespace ChessDroid.Modes.Training
         }
 
         private static void SetText(Label? lbl, string text)  { if (lbl != null) lbl.Text = text; }
+
+        /// <summary>The window is gone: releases the timers.</summary>
+        public void Dispose()
+        {
+            _rushTimer?.Dispose();
+        }
     }
 }

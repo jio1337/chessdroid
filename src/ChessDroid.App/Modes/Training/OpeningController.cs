@@ -12,7 +12,7 @@ namespace ChessDroid.Modes.Training
     /// move; wrong moves are refused and counted, a hint shows the next move's piece. Owns
     /// the run, its autoplay timer and the per-opening stats. Extracted from AnalysisBoardForm.
     /// </summary>
-    internal sealed class OpeningController
+    internal sealed class OpeningController : IDisposable
     {
         private const string StartFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
         private static readonly Random Rng = new();
@@ -476,5 +476,11 @@ namespace ChessDroid.Modes.Training
         }
 
         private static void SetText(Label? lbl, string text) { if (lbl != null) lbl.Text = text; }
+
+        /// <summary>The window is gone: releases the timers.</summary>
+        public void Dispose()
+        {
+            _autoplayTimer.Dispose();
+        }
     }
 }

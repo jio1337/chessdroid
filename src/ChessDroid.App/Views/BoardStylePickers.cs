@@ -8,7 +8,7 @@ namespace ChessDroid.Views
     /// (and saves), and the preview while hovering an open list, put back when it closes
     /// without a pick.
     /// </summary>
-    internal sealed class BoardStylePickers
+    internal sealed class BoardStylePickers : IDisposable
     {
         private readonly AppConfig config;
         private readonly ComboBox cmbPieces;
@@ -276,6 +276,13 @@ namespace ChessDroid.Views
                 boardControl.SetSquareColors(
                     ColorTranslator.FromHtml(_boardColorSavedLight),
                     ColorTranslator.FromHtml(_boardColorSavedDark));
+        }
+
+        /// <summary>The window is gone: releases the timers.</summary>
+        public void Dispose()
+        {
+            _hoverPreviewTimer?.Dispose();
+            _boardColorHoverTimer?.Dispose();
         }
     }
 }

@@ -48,7 +48,7 @@ namespace ChessDroid.Modes
     /// or eval-graph point picked, moves played on the board, Take Back, auto-play, and an
     /// engine line clicked in the console played into the move list.
     /// </summary>
-    internal sealed class NavigationController
+    internal sealed class NavigationController : IDisposable
     {
         private readonly INavigationHost _host;
         private readonly System.Windows.Forms.Timer _autoPlayTimer = new() { Interval = 400 };
@@ -652,6 +652,15 @@ namespace ChessDroid.Modes
             // Analyze the final position once the animation finishes naturally
             if (completed && !_host.MatchRunning)
                 _host.Analyze();
+        }
+
+        /// <summary>The window is gone: releases the auto-play timer and stops a playing line.</summary>
+        public void Dispose()
+        {
+            _autoPlayTimer.Dispose();
+            _lineCts?.Cancel();
+            _lineCts?.Dispose();
+            _lineCts = null;
         }
     }
 }
