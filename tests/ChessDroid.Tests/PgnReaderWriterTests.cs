@@ -98,6 +98,19 @@ namespace ChessDroid.Tests
             Assert.Equal("e4 e5 Nf3 Nc6 Bb5 a6", Sans(game.Tree.GetMainLine()));
         }
 
+        // A "{" comment never closed (a PGN cut short) runs to the end of the text. It ended
+        // one character early, and a "{" as the very last character failed the whole import
+        // ("length ('-1') must be a non-negative value").
+        [Theory]
+        [InlineData("1. e4 e5 { cut short", "cut short")]
+        [InlineData("1. e4 e5 {", "")]
+        public void AnUnclosedCommentRunsToTheEnd(string pgn, string comment)
+        {
+            var game = PgnReader.Read(pgn);
+            Assert.Equal("e4 e5", Sans(game.Tree.GetMainLine()));
+            Assert.Equal(comment, game.Annotations[^1].Comment);
+        }
+
         [Fact]
         public void ACommentSpanningLinesReadsAsOneLine()
         {
