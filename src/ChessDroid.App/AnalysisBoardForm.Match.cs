@@ -121,7 +121,7 @@ namespace ChessDroid
         IReadOnlyList<OpeningEntry> IMatchHost.OpeningCatalog
             => _openingCatalog ??= ChessDroid.Services.OpeningCatalog.Browse(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Books"));
         private List<OpeningEntry>? _openingCatalog;
-        bool IMatchHost.Chess960Active => _chess960Active;
+        bool IMatchHost.Chess960Active => Chess960Active;
         string IMatchHost.BoardFen => boardControl.GetFEN();
         bool IMatchHost.AutoSavePgnChecked => grpEngineMatch.AutoSavePgn;
 
@@ -216,7 +216,6 @@ namespace ChessDroid
         void IMatchHost.WatchFinished()
         {
             _drills.WatchEnded();
-            if (CurrentModeController is TrainingModeController) CurrentModeController = null;
         }
 
         private void UpdateClockDisplay(long whiteMs, long blackMs, bool whiteToMove)
@@ -251,19 +250,8 @@ namespace ChessDroid
             return currentFen;
         }
 
-        /// <summary>Thin IModeController wrapper around StopMatch — see Modes/IModeController.cs.</summary>
-        private sealed class MatchModeController : Modes.IModeController
-        {
-            private readonly AnalysisBoardForm _form;
-            public MatchModeController(AnalysisBoardForm form) => _form = form;
-            public void ExitMode() => _form._match.Stop();
-        }
-
         private void SetMatchControlsEnabled(bool running)
         {
-            if (running) CurrentModeController = new MatchModeController(this);
-            else if (CurrentModeController is MatchModeController) CurrentModeController = null;
-
             // Disable/enable game controls
             ApplyModeGating();   // toolbar buttons (Modes/ModeGate.cs)
             // The board stays playable during a match: moves made while viewing the live
@@ -289,21 +277,21 @@ namespace ChessDroid
         {
             if (!RequireMatchNotRunning("Stop the match first")) return;
 
-            _matchPanelActive = !_matchPanelActive;
-            grpEngineMatch.Visible = _matchPanelActive;
-            HighlightButton(btnMatch, _matchPanelActive);
+            _match.PanelOpen = !_match.PanelOpen;
+            grpEngineMatch.Visible = _match.PanelOpen;
+            HighlightButton(btnMatch, _match.PanelOpen);
 
-            if (_matchPanelActive && _trainingUiVisible)
+            if (_match.PanelOpen && _training.IsOpen)
             {
-                // Was silent — StopTraining() resets the board with zero status feedback,
+                // Was silent — stopping Training resets the board with zero status feedback,
                 // so a user mid-training round would see the board reset with no indication
-                // of what just happened or why. StopTraining() has two early-return paths
+                // of what just happened or why. TrainingShell.Stop() has two early-return paths
                 // (drill-vs-bot blocks entirely and sets its own "Stop the drill first"
-                // message; drill-watch defers to an async match-stop) where _trainingUiVisible
-                // is still true afterward — only show this message when training actually
+                // message; drill-watch defers to an async match-stop) where Training is still
+                // open afterward — only show this message when training actually
                 // finished stopping, so neither of those is clobbered.
-                StopTraining();
-                if (!_trainingUiVisible)
+                _training.Stop();
+                if (!_training.IsOpen)
                     lblStatus.Text = "Training stopped — opening Engine Match";
             }
         }

@@ -119,6 +119,9 @@ namespace ChessDroid.Modes
         public System.Text.StringBuilder Transcript { get; } = new();
 
         // The current game's players (also used by PGN export and game review).
+        /// <summary>The Match panel is open (the Match button; it takes turns with Training).</summary>
+        public bool PanelOpen { get; set; }
+
         public string WhiteName { get; private set; } = "";
         public string BlackName { get; private set; } = "";
         public string WhiteFile { get; private set; } = "";

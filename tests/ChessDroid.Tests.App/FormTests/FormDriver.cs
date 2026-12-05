@@ -22,10 +22,10 @@ internal sealed class FormDriver
     public string FenBox => Get<TextBox>("txtFen").Text;
     public string Status => Get<Label>("lblStatus").Text;
     public string TurnLabel => Get<Label>("lblTurn").Text;
-    public bool Is960 => Get<bool>("_chess960Active");
+    public bool Is960 => Read<bool>("Chess960Active");
     public bool BoardIs960 => Board.Chess960Mode;
     public bool BadgeVisible => Get<Label>("lblChess960Badge").Visible;
-    public bool TrainingOpen => Get<bool>("_trainingUiVisible");
+    public bool TrainingOpen => Training.IsOpen;
     public IReadOnlyList<string> MoveListRows
         => Get<ListBox>("moveListBox").Items.Cast<object>().Select(o => o.ToString() ?? "").ToList();
     public int SelectedRow => Get<ListBox>("moveListBox").SelectedIndex;
@@ -97,7 +97,7 @@ internal sealed class FormDriver
     {
         Click("Training");
         UsePuzzleFolder(puzzlesFolder);
-        Invoke("SetTrainingMode", TrainingSubMode.Puzzle);
+        Training.SetMode(TrainingSubMode.Puzzle);
         Puzzles.SetSubMode("daily");
         Puzzles.Start();
         await Task.Delay(1500);   // the opponent's first move plays after a short delay
@@ -206,6 +206,20 @@ internal sealed class FormDriver
     }
 
     public void PressTrainingStart() => PanelControl<Button>("_btnTrainingStart").PerformClick();
+
+    /// <summary>Clicks 960 and loads Chess960 position <paramref name="position"/> from its browser.</summary>
+    public async Task PickChess960Async(int position)
+    {
+        WithDialogs(() => Click("960"), () =>
+        {
+            var browser = Application.OpenForms.OfType<Chess960BrowserDialog>().FirstOrDefault(f => f.Visible);
+            if (browser == null) return false;
+            AllControls(browser).OfType<TextBox>().First().Text = position.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            ((Button)browser.AcceptButton!).PerformClick();
+            return true;
+        });
+        await WaitUntil(() => Is960 && Fen == ChessDroid.Services.Chess960Service.GetStartFen(position), "the Chess960 game");
+    }
 
     /// <summary>A toolbar button's tooltip.</summary>
     public string? ToolTipOf(string button) => Get<ToolTip>("toolTip").GetToolTip(Get<Button>(ButtonField(button)));
@@ -344,7 +358,7 @@ internal sealed class FormDriver
     /// <summary>Shows a drill description in the Training panel's Drill mode; returns the box showing it.</summary>
     public Control ShowDrillDescription(string text)
     {
-        Invoke("SetTrainingMode", TrainingSubMode.Drill);
+        Training.SetMode(TrainingSubMode.Drill);
         Drills.SetDescription(text);
         var panel = Get<object>("_trainingPanel");
         return (Control)panel.GetType().GetField("_lblDrillDesc", Flags)!.GetValue(panel)!;
@@ -398,7 +412,7 @@ internal sealed class FormDriver
     public async Task StartDrillWatchAsync(string whiteEngine, string blackEngine)
     {
         Click("Training");
-        Invoke("SetTrainingMode", TrainingSubMode.Drill);
+        Training.SetMode(TrainingSubMode.Drill);
         var pick = new System.Windows.Forms.Timer { Interval = 100 };
         pick.Tick += (_, _) =>
         {
@@ -1115,6 +1129,7 @@ internal sealed class FormDriver
     private ChessDroid.Modes.Training.DrillController Drills => Get<ChessDroid.Modes.Training.DrillController>("_drills");
     private ChessDroid.Modes.AnalysisController Analysis => Get<ChessDroid.Modes.AnalysisController>("_analysis");
     private ChessDroid.Modes.GameRecordController Game => Get<ChessDroid.Modes.GameRecordController>("_game");
+    private ChessDroid.Modes.Training.TrainingShell Training => Get<ChessDroid.Modes.Training.TrainingShell>("_training");
 
     private static string ButtonField(string button) => button switch
     {

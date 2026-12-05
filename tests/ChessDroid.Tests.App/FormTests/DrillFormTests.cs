@@ -92,6 +92,19 @@ public class DrillFormTests
         Assert.Equal(fen, d.Fen);
     });
 
+    // Training remembers a Chess960 game to bring back; a drill loaded from Training replaces it.
+    [Fact]
+    public void ADrillLoadedAfterAChess960GameIsStandardChess() => FormTestHost.Run(d =>
+    {
+        d.LoadFen("rk2r1bq/ppp1pppp/3p4/8/8/3P4/PPP1PPPP/RK2R1BQ w KQkq - 0 1");
+        d.OpenDrills();
+        var drill = Chapters.Value[0];
+        d.PressTrainingStart();                                // "Load position"
+        Assert.False(d.TrainingOpen);
+        Assert.False(d.Is960);
+        Assert.Equal(drill.Fen, d.Fen);
+    });
+
     [Fact]
     public void LoadPositionLeavesTrainingWithTheDrillOnTheBoardFromItsSideToMove() => FormTestHost.Run(d =>
     {
@@ -241,6 +254,7 @@ public class DrillFormTests
         Assert.Equal(drill.Fen, d.StartFen);
         Assert.Equal(drill.WhiteToMove, !d.BoardFlipped);
 
+        Assert.False(d.Enabled("Training"));                   // the watch has its own Stop
         d.ClickDrillWatchButton();                             // Stop Watch
         await FormDriver.WaitUntil(() => !d.DrillWatchActive, "the watch to stop", 30);
         Assert.Equal("⚙ Watch engines", d.DrillWatchButtonText);

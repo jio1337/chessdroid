@@ -34,20 +34,7 @@ namespace ChessDroid
                 ThemeService.IsDarkTheme(config?.Theme));
             if (chosenDepth < 0) return;
 
-            // CHESSDROID_AUDIT.md §4.2's own suggested migration order is Bot → Classification
-            // → Match → ... — this is the next slice after Bot's existing Enter/Exit pair.
-            var controller = new ClassificationModeController(this);
-            CurrentModeController = controller;
-            await controller.Enter(mainLine, chosenDepth);
-        }
-
-        /// <summary>Thin IModeController wrapper around ClassifyMoves/CancelClassification — see Modes/IModeController.cs.</summary>
-        private sealed class ClassificationModeController : Modes.IModeController
-        {
-            private readonly AnalysisBoardForm _form;
-            public ClassificationModeController(AnalysisBoardForm form) => _form = form;
-            public Task Enter(List<MoveNode> mainLine, int depth) => _form.ClassifyMoves(mainLine, depth);
-            public void ExitMode() => _form.CancelClassification();
+            await ClassifyMoves(mainLine, chosenDepth);
         }
 
         private void CancelClassification() => _analysis.CancelReview();
@@ -55,7 +42,6 @@ namespace ChessDroid
         private async Task ClassifyMoves(List<MoveNode> mainLine, int depth)
         {
             var classification = await _analysis.ReviewAsync(mainLine, depth);
-            if (CurrentModeController is ClassificationModeController) CurrentModeController = null;
 
             if (classification == null)
             {

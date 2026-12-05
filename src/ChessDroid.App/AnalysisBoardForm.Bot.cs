@@ -27,9 +27,7 @@ namespace ChessDroid
             var settings = AskBotSettings();
             if (settings == null) return;
 
-            var controller = new BotModeController(this);
-            CurrentModeController = controller;
-            await controller.Enter(settings, resetBoard: true);
+            await StartBotEngineAsync(settings, resetBoard: true);
         }
 
         /// <summary>The Play vs Bot dialog; null when cancelled.</summary>
@@ -51,7 +49,6 @@ namespace ChessDroid
 
             var bot = new BotSession(this, config!, settings, isDrill: false);
             _bot = bot;
-            if (CurrentModeController is not BotModeController) CurrentModeController = new BotModeController(this);
             ApplyModeGating();
             _analysis.ClearArrows();
 
@@ -70,7 +67,7 @@ namespace ChessDroid
                 boardControl.FlipBoard();
 
             lblStatus.Text = "Starting bot engine...";
-            var (error, eloUnsupported) = await bot.StartEngineAsync(_chess960Active);
+            var (error, eloUnsupported) = await bot.StartEngineAsync(Chess960Active);
             if (error != null)
             {
                 lblStatus.Text = error;
@@ -158,27 +155,12 @@ namespace ChessDroid
             lblStatus.Text = result;
         }
 
-        /// <summary>
-        /// IModeController wrapper for Bot mode — the one mode with an achievable clean
-        /// Enter/Exit pair (see Modes/IModeController.cs for why Match/Training don't get
-        /// one). Enter isn't on the shared interface since it needs the already-resolved
-        /// BotSettingsDialog result as a parameter, which Match/Training can't supply
-        /// uniformly; it lives here as a Bot-specific method instead.
-        /// </summary>
-        private sealed class BotModeController : Modes.IModeController
-        {
-            private readonly AnalysisBoardForm _form;
-            public BotModeController(AnalysisBoardForm form) => _form = form;
-            public Task Enter(BotSettings settings, bool resetBoard) => _form.StartBotEngineAsync(settings, resetBoard);
-            public void ExitMode() => _form.StopBotMode();
-        }
-
+        /// <summary>Ends the bot game (a drill's goes back to its drill).</summary>
         private void StopBotMode()
         {
             bool drill = DrillBotActive;
             _bot?.Stop();
             _bot = null;
-            if (CurrentModeController is BotModeController) CurrentModeController = null;
 
             btnPlayBot.Text = "♞";
             toolTip.SetToolTip(btnPlayBot, "Play vs Bot");
@@ -201,7 +183,6 @@ namespace ChessDroid
         {
             RestoreChallengeSnapshot(triggerAnalysis: false);
             _drills.PracticeEnded();
-            if (CurrentModeController is TrainingModeController) CurrentModeController = null;
         }
 
         private void RestoreChallengeSnapshot(bool triggerAnalysis = true)

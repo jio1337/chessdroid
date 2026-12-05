@@ -32,6 +32,8 @@ public sealed class TrainingShellFormTests
     [Fact]
     public void OpeningTrainingSwapsTheAnalysisSideForThePanel() => FormTestHost.Run(d =>
     {
+        d.LoadFen("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1");
+        Assert.Equal("Position loaded from FEN", d.Status);
         Assert.Equal(("♟", "Training"), (d.ButtonText("Training"), d.ToolTipOf("Training")));
         Assert.All(AnalysisSide, f => Assert.True(d.ShownFlag(f), f));
         Assert.True(d.BoardInteractive);
@@ -41,6 +43,7 @@ public sealed class TrainingShellFormTests
         Assert.True(d.TrainingPanelVisible);
         Assert.False(d.BoardInteractive);                      // the menu: nothing to play yet
         Assert.Equal(("⏹", "Stop Training"), (d.ButtonText("Training"), d.ToolTipOf("Training")));
+        Assert.Equal("", d.Status);
 
         d.Click("Training");
         Assert.All(AnalysisSide, f => Assert.True(d.ShownFlag(f), f));
@@ -50,12 +53,14 @@ public sealed class TrainingShellFormTests
     });
 
     [Fact]
-    public void ClosingTrainingFollowsTheEvalBarAndGraphSettings() => FormTestHost.Run(d =>
+    public void ClosingTrainingFollowsTheBoardSettings() => FormTestHost.Run(d =>
     {
         d.Click("Training");
         d.Config.ShowEvalBar = false;
         d.Config.ShowEvalGraph = false;
+        d.Config.ShowMaterialStrips = false;
         d.Click("Training");
+        Assert.False(d.MaterialStripsVisible);
         Assert.False(d.ShownFlag("evalBar"));
         Assert.False(d.ShownFlag("_evalGraph"));
         Assert.True(d.ShownFlag("analysisOutput"));
@@ -108,11 +113,61 @@ public sealed class TrainingShellFormTests
         d.PressTrainingStart();
         Assert.True(d.BoardInteractive);
         Assert.All(ModeButtons, b => Assert.False(d.PanelControl<Button>(b).Enabled, b));
+        Assert.False(d.Enabled("Previous") || d.Enabled("Next"));   // no moving through a game mid-round
+        Assert.False(d.Key(Keys.Left));                        // nor with the keys
 
         d.Click("Training");                                   // back to Training's menu
         Assert.True(d.TrainingOpen);
         Assert.False(d.BoardInteractive);
         Assert.All(ModeButtons, b => Assert.True(d.PanelControl<Button>(b).Enabled, b));
+        Assert.True(d.Enabled("Previous") && d.Enabled("Next"));
+    });
+
+    // Match closes Training straight from a round (not through Training's menu): the board
+    // comes back as it was, playable, with the user's strips and colours.
+    [Fact]
+    public void LeavingTrainingMidRoundBringsTheBoardBack() => FormTestHost.Run(d =>
+    {
+        d.LoadFen("8/8/8/4k3/8/8/4P3/4K3 w - - 0 1");
+        string fen = d.Fen;
+        d.Click("Flip");
+        d.OpenTrainingMode(TrainingSubMode.Vision);
+        d.PressTrainingStart();
+        Assert.True(d.BoardMonochrome);                        // Board Vision's look
+        Assert.False(d.MaterialStripsVisible);
+
+        d.Click("Match");
+        Assert.False(d.TrainingOpen);
+        Assert.Equal(fen, d.Fen);
+        Assert.True(d.BoardFlipped);
+        Assert.False(d.BoardMonochrome);
+        Assert.True(d.MaterialStripsVisible);
+        Assert.False(d.BoardTrainingMode);
+        Assert.True(d.Enabled("New Game") && d.Enabled("Previous"));   // no round left behind
+    });
+
+    [Fact]
+    public void FromARoundsResultsTrainingGoesBackToItsMenu() => FormTestHost.Run(async d =>
+    {
+        d.OpenTrainingMode(TrainingSubMode.Square);
+        d.PanelControl<RadioButton>("_rbTrainingEasy").Checked = false;   // Challenge
+        d.PanelControl<NumericUpDown>("_numTimeLimit").Value = 1;
+        d.PressTrainingStart();
+        await FormDriver.WaitUntil(() => d.PanelVisible("_pnlTrainingResult"), "time to run out");
+
+        d.Click("Training");
+        Assert.True(d.TrainingOpen);
+        Assert.False(d.PanelVisible("_pnlTrainingResult"));
+        Assert.True(d.PanelVisible("_pnlTrainingStart"));
+    });
+
+    [Fact]
+    public void AChess960GameClosesTraining() => FormTestHost.Run(async d =>
+    {
+        d.Click("Training");
+        await d.PickChess960Async(100);
+        Assert.False(d.TrainingOpen);
+        Assert.True(d.ShownFlag("analysisOutput"));
     });
 
     [Fact]

@@ -116,7 +116,7 @@ namespace ChessDroid.Views
         internal TrainingPanel(ChessDroid.AnalysisBoardForm form)
         {
             _form = form;
-            // BuildUi() ends by calling back into _form.SetTrainingMode()/ApplyTrainingTheme()/
+            // BuildUi() ends by calling back into _form._training.SetMode()/ApplyTheme()/
             // etc., which reach _form._trainingPanel — assign it now, before BuildUi() runs,
             // since the caller's own "_trainingPanel = new TrainingPanel(this)" assignment
             // doesn't happen until this constructor returns.
@@ -247,7 +247,7 @@ namespace ChessDroid.Views
                 Text = "Start", Font = F(11f, true),
                 Dock = DockStyle.Top, Height = 38, FlatStyle = FlatStyle.Flat
             };
-            _btnTrainingStart.Click += (_, _) => _form.TrainingStartRound();
+            _btnTrainingStart.Click += (_, _) => _form._training.StartRound();
             var btnStart = _btnTrainingStart;
 
             // ── Mode switcher (2 rows) ─────────────────────────────────
@@ -279,11 +279,11 @@ namespace ChessDroid.Views
                 Location = new Point(100, 36), Size = new Size(96, 26), FlatStyle = FlatStyle.Flat,
                 Visible = false
             };
-            _btnSqMode.Click     += (_, _) => _form.SetTrainingMode(TrainingSubMode.Square);
-            _btnOpMode.Click     += (_, _) => _form.SetTrainingMode(TrainingSubMode.Opening);
-            _btnPuzzleMode.Click += (_, _) => _form.SetTrainingMode(TrainingSubMode.Puzzle);
-            _btnVisionMode.Click += (_, _) => _form.SetTrainingMode(TrainingSubMode.Vision);
-            _btnDrillMode.Click  += (_, _) => _form.SetTrainingMode(TrainingSubMode.Drill);
+            _btnSqMode.Click     += (_, _) => _form._training.SetMode(TrainingSubMode.Square);
+            _btnOpMode.Click     += (_, _) => _form._training.SetMode(TrainingSubMode.Opening);
+            _btnPuzzleMode.Click += (_, _) => _form._training.SetMode(TrainingSubMode.Puzzle);
+            _btnVisionMode.Click += (_, _) => _form._training.SetMode(TrainingSubMode.Vision);
+            _btnDrillMode.Click  += (_, _) => _form._training.SetMode(TrainingSubMode.Drill);
             pnlModeSwitcher.Controls.AddRange(new Control[] { _btnSqMode, _btnOpMode, _btnPuzzleMode, _btnVisionMode, _btnDrillMode });
 
             _lblSquareSettingsPB = new Label
@@ -784,7 +784,7 @@ namespace ChessDroid.Views
                 string[] fenParts = puzzle.Fen.Split(' ');
                 bool playerIsBlack = fenParts.Length > 1 && fenParts[1] == "w";
 
-                _form.StopTraining(backToAnalysisPosition: false);
+                _form._training.Stop(backToAnalysisPosition: false);
 
                 // Set perspective to player's side before loading
                 _form.boardControl.IsFlipped = playerIsBlack;
@@ -920,17 +920,17 @@ namespace ChessDroid.Views
             // their settings panel, same as before.
             btnTryAgain.Click += (_, _) =>
             {
-                if (_form._trainingSubMode == TrainingSubMode.Opening && _form._opening.HasOpening)
+                if (_form._training.SubMode == TrainingSubMode.Opening && _form._opening.HasOpening)
                     _form._opening.Retry();
                 else
-                    _form.TrainingShowStartPanel();
+                    _form._training.ShowStartPanel();
             };
             var btnDone = new Button
             {
                 Text = "Done", Font = F(10f),
                 Dock = DockStyle.Top, Height = 34, FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 6, 0, 0)
             };
-            btnDone.Click += (_, _) => _form.StopTraining();
+            btnDone.Click += (_, _) => _form._training.Stop();
             _lblOpMissedMoves = new Label
             {
                 Font = F(9f),
@@ -945,14 +945,14 @@ namespace ChessDroid.Views
                 { _pnlTrainingStart, _pnlTrainingGame, _pnlPuzzleGame, _pnlVisionGame, _pnlTrainingResult });
 
 
-            _form.SetTrainingMode(TrainingSubMode.Square); // initialize Square mode as default
+            _form._training.SetMode(TrainingSubMode.Square); // initialize Square mode as default
             _form._puzzles.SetSubMode("training"); // initialize puzzle sub-mode
             _form._puzzles.SelectRushTime(3);            // default 3 min
             _form._puzzles.SelectRating(0, int.MaxValue); // default Any
             _form._vision.SetSubMode("training");
             _form._vision.SelectTime(5);
             _form._vision.SelectGlobalTime(180);
-            _form.ApplyTrainingTheme();
+            _form._training.ApplyTheme();
         }
     }
 }

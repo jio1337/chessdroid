@@ -68,7 +68,7 @@ namespace ChessDroid
         private AppMode CurrentAppMode =>
             BotActive      ? AppMode.Bot :
             matchRunning   ? AppMode.Match :
-            _trainingGameActive ? AppMode.Training :
+            _training.RoundActive ? AppMode.Training :
             AppMode.Analysis;
 
         /// <summary>
@@ -89,9 +89,9 @@ namespace ChessDroid
             if (BotActive) m |= Modes.ActiveModes.BotGame;
             if (_bot?.Settings.ChallengeMode == true) m |= Modes.ActiveModes.BotChallenge;
             if (matchRunning) m |= Modes.ActiveModes.MatchRunning;
-            if (_trainingUiVisible) m |= Modes.ActiveModes.TrainingPanel;
+            if (_training.IsOpen) m |= Modes.ActiveModes.TrainingPanel;
             if (_analysis.Reviewing) m |= Modes.ActiveModes.Reviewing;
-            if (_trainingGameActive) m |= Modes.ActiveModes.TrainingGame;
+            if (_training.RoundActive) m |= Modes.ActiveModes.TrainingGame;
             return m;
         }
 
@@ -170,11 +170,9 @@ namespace ChessDroid
             return false;
         }
 
-        /// <summary>See Modes/IModeController.cs for scope and why this is Exit-only.</summary>
-        private Modes.IModeController? CurrentModeController;
-
-        private bool _chess960Active;
-        private bool _matchPanelActive;
+        // The board's variant decides: Chess960 rules on the board means a Chess960 game
+        // (SetChess960Mode turns both it and the engine on or off).
+        private bool Chess960Active => boardControl?.Chess960Mode == true;
         private AppConfig? _challengeSnapshot; // non-null while challenge mode is active
 
         [DllImport("user32.dll")] private static extern IntPtr GetFocus();
@@ -203,6 +201,7 @@ namespace ChessDroid
             _vision = new Modes.Training.VisionController(this);
             _opening = new Modes.Training.OpeningController(this);
             _drills = new Modes.Training.DrillController(this);
+            _training = new Modes.Training.TrainingShell(this, _square, _vision, _opening, _puzzles, _drills);
             _nav = new Modes.NavigationController(this);
             _game = new Modes.GameRecordController(this);
             // Before the designer code: its splitters already report moves.
@@ -274,7 +273,7 @@ namespace ChessDroid
 
                 pnlBoardControls.Height = 148;
                 _layout.ArrangeBoard();
-                _layout.ArrangeToolbar(_chess960Active);
+                _layout.ArrangeToolbar(Chess960Active);
                 this.MinimumSize = this.Size;
                 _trainingPanel = new TrainingPanel(this);
                 rightPanel.Controls.Add(_trainingPanel);
@@ -367,7 +366,7 @@ namespace ChessDroid
             if (_evalGraph != null) _evalGraph.Visible = config?.ShowEvalGraph ?? true;
             RefreshEvalGraph();
             ApplyConsoleFont();
-            ApplyTrainingTheme();
+            _training.ApplyTheme();
         }
 
         /// <summary>The controls whose colours differ from their type's (see Views/Theming.cs).</summary>
@@ -540,7 +539,7 @@ namespace ChessDroid
         private void OuterSplit_SplitterMoved(object? sender, SplitterEventArgs e) => _layout.OuterSplitterMoved(outerSplit.SplitterDistance);
         private void SplitRightPanels_SplitterMoved(object? sender, SplitterEventArgs e) => _layout.InnerSplitterMoved(splitRightPanels.SplitterDistance);
         private void LeftPanel_Resize(object? sender, EventArgs e) => _layout.ArrangeBoard();
-        private void PnlBoardControls_Resize(object? sender, EventArgs e) => _layout.ArrangeToolbar(_chess960Active);
+        private void PnlBoardControls_Resize(object? sender, EventArgs e) => _layout.ArrangeToolbar(Chess960Active);
 
 
         private void BoardControl_MoveMade(object? sender, MoveEventArgs e)
@@ -591,15 +590,15 @@ namespace ChessDroid
         internal async Task TriggerAutoAnalysis(bool clearHash = false)
         {
             if (_nav.AutoPlaying) return;
-            if (_trainingGameActive) return;
-            // _trainingGameActive only covers an actual training round/puzzle/drill in
+            if (_training.RoundActive) return;
+            // A round only covers an actual training round/puzzle/drill in
             // progress — it's false while just browsing the Training/Drills panel (e.g.
             // selecting a Drills chapter from its dropdown), which let continuous
             // auto-analysis keep running and drawing engine arrows the whole time the panel
             // was open. Suppress it there too, except when a bot/match session is actively
             // running inside Training (drill-vs-bot, drill-watch) — those still want live
             // analysis assistance even though the panel stays visible throughout.
-            if (_trainingUiVisible && !BotActive && !matchRunning) return;
+            if (_training.IsOpen && !BotActive && !matchRunning) return;
             // A running game review suspends it (Modes/AnalysisController.TriggerAsync).
             await _analysis.TriggerAsync(clearHash);
         }
@@ -619,15 +618,14 @@ namespace ChessDroid
         /// </summary>
         private void SetChess960Mode(bool on)
         {
-            if (_chess960Active == on && boardControl.Chess960Mode == on) return;
-            _chess960Active = on;
+            if (boardControl.Chess960Mode == on) return;
             boardControl.Chess960Mode = on;
             _ = engineService?.SetChess960Async(on);
-            _layout.ArrangeToolbar(_chess960Active);   // show/hide the Chess960 badge
+            _layout.ArrangeToolbar(Chess960Active);   // show/hide the Chess960 badge
         }
 
         /// <summary>The game's starting position: a Chess960 game restarts from its own start.</summary>
-        private string GameStartFen() => _chess960Active ? moveTree.Root.FEN : GameSession.StartingFen;
+        private string GameStartFen() => Chess960Active ? moveTree.Root.FEN : GameSession.StartingFen;
 
         private void ResetPositionState(string fen)
         {
@@ -678,7 +676,7 @@ namespace ChessDroid
         private async void ShowChess960Dialog()
         {
             // Open on the position being played, so restarting it (or seeing which one it is) is one click.
-            int? current = _chess960Active ? Chess960Service.FindStartPosition(moveTree.Root.FEN) : null;
+            int? current = Chess960Active ? Chess960Service.FindStartPosition(moveTree.Root.FEN) : null;
             using var browser = new Chess960BrowserDialog(ThemeService.IsDarkTheme(config?.Theme), current);
             if (browser.ShowDialog(this) != DialogResult.OK) return;
 
@@ -694,9 +692,7 @@ namespace ChessDroid
                 }
                 var settings = AskBotSettings(owner: this);
                 if (settings == null) return;
-                var controller = new BotModeController(this);
-                CurrentModeController = controller;
-                await controller.Enter(settings, resetBoard: false);
+                await StartBotEngineAsync(settings, resetBoard: false);
             }
         }
 
@@ -707,9 +703,9 @@ namespace ChessDroid
             if (BotActive) StopBotMode();
             // Was missing — Training has no equivalent toolbar-button block like Match's
             // "Stop the match first", so without this a Chess960 position could be loaded
-            // out from under an active drill/puzzle/opening round, leaving _trainingGameActive
+            // out from under an active drill/puzzle/opening round, leaving the round active
             // and the training timer running against a board the panel no longer matches.
-            if (_trainingUiVisible) StopTraining();
+            if (_training.IsOpen) _training.Stop();
 
             string fen = Chess960Service.GetStartFen(position);
 
@@ -855,7 +851,7 @@ namespace ChessDroid
             // a FEN that corrupts them (GameSession assumes default a/h-file rooks once
             // Chess960Mode + standard castling letters combine). Blocking entry here is
             // cheaper and safer than teaching the editor Shredder-FEN for this pass.
-            if (_chess960Active)
+            if (Chess960Active)
             {
                 lblStatus.Text = "Position Editor doesn't support Chess 960 positions yet";
                 return;
@@ -901,7 +897,7 @@ namespace ChessDroid
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (_trainingGameActive) return base.ProcessCmdKey(ref msg, keyData);
+            if (_training.RoundActive) return base.ProcessCmdKey(ref msg, keyData);
 
             // Intercept arrow keys before they're used for control navigation.
             // Navigation keys are allowed during a running match — they browse the move

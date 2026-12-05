@@ -21,7 +21,7 @@ namespace ChessDroid
         Modes.AnalysisController Modes.IGameRecordHost.Analysis => _analysis;
         Modes.MatchController Modes.IGameRecordHost.Match => _match;
         Modes.NavigationController Modes.IGameRecordHost.Nav => _nav;
-        bool Modes.IGameRecordHost.Chess960 => _chess960Active;
+        bool Modes.IGameRecordHost.Chess960 => Chess960Active;
         string Modes.IGameRecordHost.EngineName => engineService?.EngineName ?? "";
         void Modes.IGameRecordHost.SetStatus(string text) => lblStatus.Text = text;
         bool Modes.IGameRecordHost.RequireAnalysisMode(string blockedMessage) => RequireAnalysisMode(blockedMessage);
