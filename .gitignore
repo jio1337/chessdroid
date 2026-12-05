@@ -128,3 +128,8 @@ SOUL.md
 
 # Internal dev tools (we run these, users never see them)
 tools/
+
+# Release-only binaries (stockfish19.exe) used by tools/make-release.ps1
+release-assets/
+# Release zips
+chessdroid-v*-win-x64.zip
