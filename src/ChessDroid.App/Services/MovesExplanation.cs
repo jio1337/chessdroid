@@ -230,7 +230,7 @@ namespace ChessDroid.Services
                     }
 
                     // Sacrifice detection
-                    string? exchangeSacInfo = DetectExchangeSacrifice(tempBoard, destRank, destFile, piece, targetPiece, evaluation);
+                    string? exchangeSacInfo = DetectExchangeSacrifice(board, srcRank, srcFile, destRank, destFile, piece, targetPiece, evaluation);
                     if (!string.IsNullOrEmpty(exchangeSacInfo))
                     {
                         reasons.Add(exchangeSacInfo);
@@ -2535,7 +2535,13 @@ namespace ChessDroid.Services
             return balance < 0 && after >= -1 && after <= 1;
         }
 
-        private static string? DetectExchangeSacrifice(ChessBoard board, int destRow, int destCol, char piece, char targetPiece, string evaluation)
+        /// <summary>
+        /// A rook taking a bishop or knight that loses the exchange: the opponent wins more back
+        /// on the square than the rook took. <paramref name="board"/> is the position BEFORE the
+        /// move, with the minor piece still on the square — on the board after it, the "captured
+        /// piece" would be the rook itself and every recapture read as a sacrifice.
+        /// </summary>
+        private static string? DetectExchangeSacrifice(ChessBoard board, int srcRow, int srcCol, int destRow, int destCol, char piece, char targetPiece, string evaluation)
         {
             try
             {
@@ -2562,22 +2568,21 @@ namespace ChessDroid.Services
                     return null;
                 }
 
-                // Use SEE on ORIGINAL board to check if we're actually losing material
-                // SEE needs to see the target piece on the square to calculate its value
+                // SEE on the original board, with the rook lifted off its square (it would
+                // otherwise also count as a second attacker of the square it just moved to).
                 // If SEE is positive or neutral, it's NOT a sacrifice (we're trading or winning)
-                int seeValue = MoveEvaluation.StaticExchangeEvaluation(board, destRow, destCol, piece, isWhite);
+                int seeValue = MoveEvaluation.StaticExchangeEvaluation(board, destRow, destCol, piece, isWhite, srcRow, srcCol);
 
-                // CRITICAL: If SEE shows we win or trade evenly, this is NOT a sacrifice
-                // This catches the recapture case: even though Rook > Knight in value,
-                // if the knight just took our piece, we're just recapturing (trade)
-                if (seeValue >= -1)
+                // If SEE shows we win or trade evenly, this is NOT a sacrifice (a recapture the
+                // opponent can't profitably answer). SEE -1 is the exchange for a pawn (...Rxe4
+                // fxe4 Nxe4), the commonest exchange sacrifice: there used to be a "-1 tolerance"
+                // here that only made sense while SEE was broken.
+                if (seeValue >= 0)
                 {
-                    // Not sacrificing - either trading or winning
-                    // (Allow -1 tolerance for rounding/evaluation differences)
                     return null;
                 }
 
-                // This is materially losing (confirmed by SEE < -1)
+                // This is materially losing (confirmed by SEE < 0)
                 // Only report if engine evaluation is still good (positional compensation)
                 double? eval = ParseEvaluation(evaluation);
 
