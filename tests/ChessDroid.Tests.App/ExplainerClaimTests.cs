@@ -128,4 +128,18 @@ public class ExplainerClaimTests
         string exp = Explain("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6");
         Assert.Contains("wins pawn", exp);
     }
+
+    // ------------------------------------------------------------ live-test follow-ups
+
+    [Fact]
+    public void Chess960CastlingInTheLineIsNotARookWon()
+    {
+        // O-O-O (king c1 takes its rook on b1), then Black wins the a1 bishop: the line's
+        // material read "loses bishop for rook", counting the castling as a rook captured.
+        string fen = "brknnbqr/ppppp1pp/8/5p2/8/4N3/PPPPPPPP/BRK1NBQR w BHbh f6 0 2";
+        string pv = "c1b1 g8a2 d2d4 a2a1 c1d2 a1b2 e1d3 b2d4";
+        var (shown, _, _) = ConsoleOutputFormatter.ComposeMoveLine("c1b1", fen, new List<string> { pv },
+            "-5.07", "-0.50", includeThreats: false);
+        Assert.DoesNotContain("rook", shown.Replace("activates rook", ""));
+    }
 }

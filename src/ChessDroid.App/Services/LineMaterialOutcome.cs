@@ -180,7 +180,7 @@ namespace ChessDroid.Services
                 ChessRulesService.ApplyUciMove(board, move, ref castling, ref ep);
                 string reply = plies[1];
                 char capturer = board.GetPiece('8' - reply[1], reply[0] - 'a');
-                char captured = board.GetPiece('8' - reply[3], reply[2] - 'a');
+                char captured = Victim(board, reply);
                 if (capturer == '.' || captured == '.') return null;
                 return (Name(capturer), Name(captured), reply[..2]);
             }
@@ -447,6 +447,26 @@ namespace ChessDroid.Services
         }
 
         private static bool SameKind(char a, char b) => char.ToLowerInvariant(a) == char.ToLowerInvariant(b);
+        /// <summary>
+        /// The piece <paramref name="uci"/> captures, or '.'. Not whatever stands on the
+        /// destination: a Chess960 castle is written as the king taking its own rook (O-O-O
+        /// read as a rook won, "loses bishop for rook"), and en passant lands on an empty square.
+        /// </summary>
+        private static char Victim(ChessBoard board, string uci)
+        {
+            int fr = '8' - uci[1], fc = uci[0] - 'a', tr = '8' - uci[3], tc = uci[2] - 'a';
+            char mover = board.GetPiece(fr, fc);
+            char target = board.GetPiece(tr, tc);
+            if (mover == '.') return '.';
+            if (target != '.') return char.IsUpper(target) != char.IsUpper(mover) ? target : '.';
+            if (char.ToUpperInvariant(mover) == 'P' && fc != tc)
+            {
+                char passed = board.GetPiece(fr, tc);
+                if (passed == (char.IsUpper(mover) ? 'p' : 'P')) return passed;
+            }
+            return '.';
+        }
+
 
         /// <summary>
         /// Plays the PV window. Returns the mover's net material change, the pieces lost and
@@ -474,7 +494,7 @@ namespace ChessDroid.Services
             {
                 string uci = all[i];
                 if (uci.Length < 4) return null;
-                char victim = board.GetPiece('8' - uci[3], uci[2] - 'a');
+                char victim = Victim(board, uci);
                 lastWasCapture = victim != '.';
                 if (i % 2 == 1 && uci.Length == 5 && promoPly < 0) promoPly = i; // opponent promotes
                 int before = Balance(board, moverWhite);
