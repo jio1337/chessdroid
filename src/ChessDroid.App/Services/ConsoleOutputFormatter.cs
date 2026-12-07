@@ -289,9 +289,15 @@ namespace ChessDroid.Services
                 char mover = board.GetPiece('8' - move[1], move[0] - 'a');
                 char taken = board.GetPiece(row, col);
                 bool moverWhite = char.IsUpper(mover);
-                // An enemy piece we could already take now, still there after the reply.
+                // An enemy piece we could already take with profit now — undefended, or worth more
+                // than our cheapest attacker — still there after the reply. If the check is what
+                // makes the capture work (Re1+ Kd7 Qxf7+, the king driven off f7; Re1+ Be6 Qxf6,
+                // the block cutting the d6 queen off f6), it isn't an in-between move.
+                bool alreadyGood = !ChessUtilities.IsSquareAttackedBy(board, row, col, !moverWhite) ||
+                    ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(taken)) >
+                    ChessUtilities.GetLowestAttackerValue(board, row, col, moverWhite);
                 if (mover != '.' && taken != '.' && char.IsUpper(taken) != moverWhite && move.Substring(2, 2) != square &&
-                    ChessUtilities.IsSquareAttackedBy(board, row, col, moverWhite))
+                    ChessUtilities.IsSquareAttackedBy(board, row, col, moverWhite) && alreadyGood)
                 {
                     string[] parts0 = fen.Split(' ');
                     string castling = parts0.Length > 2 ? parts0[2] : "-", ep = parts0.Length > 3 ? parts0[3] : "-";

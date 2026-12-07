@@ -203,15 +203,17 @@ public class ExplainerClaimTests
         => Assert.DoesNotContain("zwischenzug",
             Shown(AfterBxf3, "d1d5", "d1d5 g8h8 d5d8", new PreviousMove("f3")));
 
-    [Fact]
-    public void TheZwischenzugNamesWhatTheLineTakes()
+    [Theory]
+    // 14.Re1+ (Mackenzie–Hosmer): neither f6 (guarded by the d6 queen) nor f7 (guarded by the
+    // king) could be taken before the check; the check is what wins them — …Be6 blocks the
+    // queen off f6, …Kd7 leaves f7 (found in live testing). It used to read "check before
+    // recapturing rook".
+    [InlineData("f1e1 c8e6 g7f6 h8g8")]
+    [InlineData("f1e1 e8d7 g7f7 d7c6")]
+    public void ACheckThatMakesTheCaptureWorkIsNoZwischenzug(string pv)
     {
-        // 14.Re1+ Be6 Qxf6 (Mackenzie–Hosmer): the check comes before taking the bishop that
-        // attacked the queen. It used to say "before recapturing rook" — nothing had been
-        // captured, and the h8 rook isn't what the line takes.
         string fen = "r1b1k2r/1pp2pQp/p2q1b2/8/8/1P6/1PP2PPP/RNB2RK1 w kq - 0 14";
-        string shown = Shown(fen, "f1e1", "f1e1 c8e6 g7f6 h8g8", new PreviousMove(CapturedOn: null), "+5.12");
-        Assert.StartsWith("zwischenzug (check before taking bishop)", shown);
+        Assert.DoesNotContain("zwischenzug", Shown(fen, "f1e1", pv, new PreviousMove(CapturedOn: null), "+5.12"));
     }
 
     // ------------------------------------------------------------ pins
