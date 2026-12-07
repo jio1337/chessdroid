@@ -23,10 +23,12 @@ public class ExplanationAuditRegressionTests
 
     private static string Explain(string game, string label, string move)
     {
-        var pos = Corpus.Value.Single(p => p.Game == game && p.Label == label);
+        int index = Corpus.Value.FindIndex(p => p.Game == game && p.Label == label);
+        var pos = Corpus.Value[index];
         var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == move);
         var (exp, _, _) = ConsoleOutputFormatter.ComposeMoveLine(
-            move, pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
+            move, pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true,
+            previous: ExplanationAuditHarness.PreviousFor(Corpus.Value, index));
         return exp;
     }
 
@@ -492,9 +494,10 @@ public class ExplanationAuditRegressionTests
 
     [Theory]
     // A capture the line gives back is "captures", not "wins": 4...dxc4 (Bxc4) in the QGD,
-    // 13...Kxg7 recapturing in a trade (Rubinstein–Réti 1928, Petrosian–Smejkal 1973).
+    // 13...Kxg7 recapturing in a trade (Rubinstein–Réti 1928, Petrosian–Smejkal 1973) — which,
+    // with the move before known (13.Bxg7), reads "recaptures".
     [InlineData("Rubinstein-Reti (Berlin Tageblatt 1928)", "4...Nbd7", "d5c4", "captures pawn")]
-    [InlineData("Petrosian-Smejkal (IBM 1973)", "13...Kxg7", "g8g7", "captures bishop")]
+    [InlineData("Petrosian-Smejkal (IBM 1973)", "13...Kxg7", "g8g7", "recaptures bishop")]
     // Taking back a pawn just taken only levels the material: 8.dxe6 fxe6.
     [InlineData("Rubinstein-Reti (Berlin Tageblatt 1928)", "8...fxe6", "f7e6", "recaptures pawn")]
     public void WinsOnlyWhatTheLineKeeps(string game, string label, string move, string expected)

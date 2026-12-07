@@ -249,7 +249,12 @@ namespace ChessDroid.Services
                            || (char.ToLowerInvariant(mover) == 'p' && move[0] != move[2]);
             if (!capture) return explanation;
 
-            bool takesBack = previous.CapturedOn == move.Substring(2, 2);
+            // Taking back about what was just taken. A rook that took a pawn (49...Rxg5) and is
+            // then taken (50.Bxg5+) is won, not recaptured.
+            bool takesBack = previous.CapturedOn == move.Substring(2, 2) &&
+                             (previous.Captured == '.' || target == '.' ||
+                              ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(previous.Captured)) >=
+                              ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(target)) - 1);
             string[] parts = explanation.Split(", ");
             for (int i = 0; i < parts.Length; i++)
             {

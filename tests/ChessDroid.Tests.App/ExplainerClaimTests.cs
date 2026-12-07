@@ -164,6 +164,18 @@ public class ExplainerClaimTests
         Assert.Equal("trades rook", shown);
     }
 
+    // ------------------------------------------------------------ recapture wording
+
+    [Fact]
+    public void TakingBackARookThatTookAPawnWinsIt()
+    {
+        // 49...Rxg5 took a pawn; 50.Bxg5+ takes the rook: won, not recaptured.
+        string fen = "6r1/5R2/2p2B2/pb1p1kr1/3P4/8/5K2/8 w - - 0 50";
+        string wording = ConsoleOutputFormatter.RecaptureWording("discovered check, wins rook", "f6g5", fen,
+            new PreviousMove("g5", 'P'));
+        Assert.Equal("discovered check, wins rook", wording);
+    }
+
     // ------------------------------------------------------------ pins
 
     [Fact]

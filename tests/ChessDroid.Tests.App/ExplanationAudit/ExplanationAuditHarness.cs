@@ -84,8 +84,10 @@ public class ExplanationAuditHarness
         int lines = 0, flags = 0;
         var flagCounts = new Dictionary<string, int>();
 
-        foreach (var pos in corpus)
+        for (int index = 0; index < corpus.Count; index++)
         {
+            var pos = corpus[index];
+            var previous = PreviousFor(corpus, index);
             var pvs = pos.Lines.Select(l => l.Pv).ToList();
             var block = new StringBuilder();
             block.AppendLine(CultureInfo.InvariantCulture, $"=== {pos.Game} | before {pos.Label} | {pos.Fen}");
@@ -95,7 +97,7 @@ public class ExplanationAuditHarness
             {
                 lines++;
                 string move = line.Pv.Split(' ')[0];
-                var (exp, def, thr) = Explain(move, pos.Fen, pvs, line.Eval, pos.Lines[0].Eval);
+                var (exp, def, thr) = Explain(move, pos.Fen, pvs, line.Eval, pos.Lines[0].Eval, previous);
                 string san = Pretty(line.Pv, pos.Fen, 8);
                 block.AppendLine(CultureInfo.InvariantCulture, $"{line.Eval} {san}");
                 block.AppendLine(CultureInfo.InvariantCulture, $"  → {exp}{(def != "" ? " | 🛡 " + def : "")}{(thr != "" ? " | ⚔ " + thr : "")}");
@@ -121,11 +123,22 @@ public class ExplanationAuditHarness
     }
 
     /// <summary>Exactly what the app shows for one line (ConsoleOutputFormatter.ComposeMoveLine).</summary>
-    private static (string exp, string def, string thr) Explain(string move, string fen, List<string> pvs, string eval, string bestEval)
+    private static (string exp, string def, string thr) Explain(string move, string fen, List<string> pvs, string eval, string bestEval,
+        PreviousMove? previous)
     {
-        var (exp, thr, def) = ConsoleOutputFormatter.ComposeMoveLine(move, fen, pvs, eval, bestEval, includeThreats: true);
+        var (exp, thr, def) = ConsoleOutputFormatter.ComposeMoveLine(move, fen, pvs, eval, bestEval, includeThreats: true,
+            previous: previous);
         return (exp, def, thr);
     }
+
+    /// <summary>
+    /// The move that led to <paramref name="corpus"/>[<paramref name="index"/>] — the previous
+    /// position's played move, in the same game — as the app's move tree would give it.
+    /// </summary>
+    public static PreviousMove? PreviousFor(List<Position> corpus, int index)
+        => index > 0 && corpus[index - 1].Game == corpus[index].Game
+            ? PreviousMove.Of(corpus[index - 1].Fen, corpus[index - 1].Played)
+            : null;
 
     // ---------------------------------------------------------------- oracle
 
