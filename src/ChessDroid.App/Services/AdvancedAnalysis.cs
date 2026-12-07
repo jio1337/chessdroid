@@ -149,7 +149,7 @@ namespace ChessDroid.Services
 
                 // Knight development
                 if (move == "g1f3" || move == "b1c3" || move == "g8f6" || move == "b8c6")
-                    return "develops piece to good square";
+                    return "develops";
             }
 
             return null;

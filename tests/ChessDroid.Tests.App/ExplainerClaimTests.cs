@@ -350,4 +350,15 @@ public class ExplainerClaimTests
     [InlineData("4k3/8/8/8/8/8/8/4KB2 w - - 0 1", "f1c4")]    // Bc4
     public void AMinorPieceOnAMiddleSquareIsNotCalledCentralized(string fen, string uci)
         => Assert.DoesNotContain("centralizes", Explain(fen, uci));
+
+    [Theory]
+    [InlineData("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "b1c3")]
+    [InlineData("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "f1c4")]
+    [InlineData("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", "b8c6")]
+    public void DevelopmentIsJustDevelops(string fen, string uci)
+    {
+        string exp = Explain(fen, uci);
+        Assert.Matches(@"(^|, )develops(,|$)", exp);
+        Assert.DoesNotContain("good square", exp);
+    }
 }

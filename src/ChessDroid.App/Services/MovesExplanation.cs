@@ -468,7 +468,7 @@ namespace ChessDroid.Services
                 if (ExplanationFormatter.Features.ShowPositionalAnalysis && reasons.Count < 2 && !pieceWillBeRecaptured &&
                     (srcRank == 0 || srcRank == 7) && (pieceType == PieceType.Knight || pieceType == PieceType.Bishop))
                 {
-                    reasons.Add($"develops {char.ToUpperInvariant(piece)}{dest}");
+                    reasons.Add("develops");
                 }
 
                 // Fianchetto: bishop settles on b2/g2/b7/g7 — skip if immediately recaptured
@@ -486,7 +486,7 @@ namespace ChessDroid.Services
                 {
                     int estimatedPly = 2;
                     string? openingInfo = AdvancedAnalysis.GetOpeningMoveDescription(bestMove, estimatedPly);
-                    if (!string.IsNullOrEmpty(openingInfo))
+                    if (!string.IsNullOrEmpty(openingInfo) && !reasons.Contains(openingInfo))
                         reasons.Add(openingInfo);
                 }
 
