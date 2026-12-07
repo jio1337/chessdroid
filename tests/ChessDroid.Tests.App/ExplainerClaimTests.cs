@@ -77,4 +77,22 @@ public class ExplainerClaimTests
         string exp = Explain("3N2k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "a1a8", "+5.00");
         Assert.Contains("back rank mate threat", exp);
     }
+
+    // ------------------------------------------------------------ Greek Gift
+
+    [Fact]
+    public void BxH2CheckTheKingCannotTakeIsNoGreekGift()
+    {
+        // 23...Bxh2+: the queen on d6 covers h2, so Kxh2 is illegal — the bishop just wins a pawn.
+        string exp = Explain("r1b3k1/pp5p/3qp1p1/4b3/3NQ3/4B3/PP4PP/R5K1 b - - 0 23", "e5h2", "-1.10",
+            "e5h2", "g1h1", "h2e5");
+        Assert.DoesNotContain("Greek Gift", exp);
+    }
+
+    [Fact]
+    public void BxH7CheckTheKingCanTakeIsAGreekGift()
+    {
+        string exp = Explain("rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 1", "d3h7", "+0.50");
+        Assert.Contains("Greek Gift", exp);
+    }
 }

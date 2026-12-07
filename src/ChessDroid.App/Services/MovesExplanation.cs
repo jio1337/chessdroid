@@ -2512,13 +2512,6 @@ namespace ChessDroid.Services
         // Redundant with existing "Hanging Piece" detection
         // Was causing false positives (e.g., "wins undefended pawn" when pawn is defended)
 
-        // GREEK GIFT SACRIFICE - REMOVED
-        // Too many false positives - IsSquareDefended doesn't account for:
-        // 1. King can't recapture if moving into check (queen battery)
-        // 2. Pinned pieces that can't actually defend
-        // 3. Complex tactical situations where "defended" square is actually free
-        // Better to rely on general tactical detection and let sacrifice logic handle edge cases
-
         // EXCHANGE SACRIFICE - Rook for Bishop/Knight
         /// <summary>
         /// A capture that only wins back what the mover was short: before it the mover is down by
@@ -2933,6 +2926,10 @@ namespace ChessDroid.Services
 
                 // Must be giving check (already verified by caller typically)
                 if (!IsGivingCheck(board, pieceRow, pieceCol, piece, isWhite)) return null;
+
+                // It's only a gift if the king can take it. With h7/h2 covered (…Bxh2+ with the
+                // queen on d6 behind it) Kxh2 is illegal and the bishop just wins a pawn with check.
+                if (ChessUtilities.IsSquareAttackedBy(board, pieceRow, pieceCol, isWhite)) return null;
 
                 if (isWhite)
                 {
