@@ -80,7 +80,7 @@ public class MovesExplanationGoldenTests
         // Nxc6 removes the knight guarding d8, and Rd1 then wins the rook.
         yield return new object[] { "RemovalOfDefenderNowReachable",
             "3r3k/1p6/2n5/N7/8/8/8/3RK3 w - - 0 1",
-            "a5c6", new List<string> { "a5c6" }, "+1.00",
+            "a5c6", new List<string> { "a5c6 b7c6 d1d8 h8g7" }, "+1.00",
             "removes defender of rook, trades knight" };
 
         // Same capture without Rd1: b7xc6 recaptures and nothing else attacks d8, so this is

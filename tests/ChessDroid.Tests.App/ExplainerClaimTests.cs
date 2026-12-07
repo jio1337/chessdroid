@@ -256,6 +256,25 @@ public class ExplainerClaimTests
         Assert.DoesNotContain("x-ray", shown);
     }
 
+    // ------------------------------------------------------------ removal of the defender
+
+    [Fact]
+    public void ADefenderTakenIsNoTacticIfThePieceItGuardedJustMoves()
+    {
+        // 1.Qxa1 takes the queen that guarded Rb2, but …Re2 walks away (found in live testing).
+        string exp = Explain("6k1/5pp1/8/8/8/7K/1r6/q3Q3 w - - 0 1", "e1a1", "+0.00", "e1a1", "b2e2", "a1a8", "g8h7");
+        Assert.DoesNotContain("removes defender", exp);
+    }
+
+    [Fact]
+    public void ADefenderTakenSoTheLineWinsWhatItGuardedIsRemovalOfTheDefender()
+    {
+        // 34...Bxd4 (MacDonnell–Mackenzie): the d4 rook guarded the d2 bishop; Rf1 Rxd2 wins it.
+        string exp = Explain("6k1/p6p/1b2p1p1/1p1pPq2/1P1R1P2/P4RQ1/2rB2PP/7K b - - 0 34", "b6d4", "-4.10",
+            "b6d4", "f3f1", "c2d2", "g3h4");
+        Assert.Contains("removes defender of bishop", exp);
+    }
+
     // ------------------------------------------------------------ smothered mate
 
     [Fact]

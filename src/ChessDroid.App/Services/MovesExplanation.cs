@@ -903,7 +903,7 @@ namespace ChessDroid.Services
                     }
                 }
 
-                var removalInfo = DetectRemovalOfDefender(originalBoard, board, pieceRow, pieceCol, isWhite);
+                var removalInfo = DetectRemovalOfDefender(originalBoard, board, pieceRow, pieceCol, isWhite, movePlies);
                 if (!string.IsNullOrEmpty(removalInfo))
                     return removalInfo;
 
@@ -1567,7 +1567,8 @@ namespace ChessDroid.Services
         }
 
         // Detect removal of defender: capturing a piece that was defending something important
-        private static string? DetectRemovalOfDefender(ChessBoard originalBoard, ChessBoard board, int pieceRow, int pieceCol, bool isWhite)
+        private static string? DetectRemovalOfDefender(ChessBoard originalBoard, ChessBoard board, int pieceRow, int pieceCol, bool isWhite,
+            string[]? plies)
         {
             try
             {
@@ -1629,7 +1630,10 @@ namespace ChessDroid.Services
                             if (defenderCount == 0) // Would be undefended
                             {
                                 PieceType defendedType = PieceHelper.GetPieceType(defendedPiece);
-                                if (ChessUtilities.GetPieceValue(defendedType) >= 3) // Valuable piece
+                                // …and the line must actually win it. The opponent moves next and can
+                                // simply move the piece away: 1.Qxa1 took the queen guarding Rb2,
+                                // and …Re2 ended the "removal of the defender" (found in live testing).
+                                if (ChessUtilities.GetPieceValue(defendedType) >= 3 && LineTakesOn(originalBoard, plies, r, c, defendedPiece))
                                 {
                                     return $"removes defender of {ChessUtilities.GetPieceName(defendedType)}";
                                 }
@@ -1644,6 +1648,26 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Whether one of our next two moves in the line (plies 2 and 4) captures
+        /// <paramref name="piece"/>, still standing on (row, col) when it does.
+        /// </summary>
+        private static bool LineTakesOn(ChessBoard before, string[]? plies, int row, int col, char piece)
+        {
+            if (plies == null) return false;
+            string square = ChessUtilities.GetSquareName(row, col);
+            var board = new ChessBoard(before.GetArray());
+            string castling = "-", ep = "-";
+            for (int i = 0; i < plies.Length && i <= 4; i++)
+            {
+                if (plies[i].Length < 4) return false;
+                if (i % 2 == 0 && i > 0 && plies[i].Substring(2, 2) == square && board.GetPiece(row, col) == piece)
+                    return true;
+                ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+            }
+            return false;
         }
 
         // Detect trapped piece: an enemy piece with no safe squares
