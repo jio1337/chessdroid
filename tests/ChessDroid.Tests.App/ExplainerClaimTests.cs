@@ -105,4 +105,18 @@ public class ExplainerClaimTests
         string exp = Explain("4k3/8/3q4/4r3/3P4/8/8/4K3 w - - 0 1", "d4e5", "+3.00");
         Assert.DoesNotContain("desperado", exp);
     }
+
+    // ------------------------------------------------------------ Chess960 castling
+
+    [Theory]
+    [InlineData("nrbqkbrn/pppppppp/8/8/8/8/PPPPPPPP/1RK2BRN w GBgb - 0 1", "c1b1", "castles queenside")]
+    [InlineData("1r4k1/5ppp/8/8/8/8/5PPP/1RK2R2 w FBfb - 0 1", "c1f1", "castles kingside")]
+    [InlineData("1rk2r2/5ppp/8/8/8/8/5PPP/6K1 b fb - 0 1", "c8f8", "castles kingside")]
+    public void Chess960CastlingIsCastlingNotWinningARook(string fen, string uci, string expected)
+    {
+        Assert.Equal(expected + ", activates rook", Explain(fen, uci));
+        var (shown, _, _) = ConsoleOutputFormatter.ComposeMoveLine(uci, fen, new List<string> { uci }, "+0.10", "+0.10", includeThreats: false);
+        Assert.DoesNotContain("rook,", shown.Replace("activates rook", ""));
+        Assert.DoesNotContain("wins", shown);
+    }
 }

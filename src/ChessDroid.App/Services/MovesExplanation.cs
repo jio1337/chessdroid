@@ -84,17 +84,16 @@ namespace ChessDroid.Services
                 PieceType pieceType = PieceHelper.GetPieceType(piece);
                 bool isWhite = char.IsUpper(piece);
 
-                // Castling detection (prevent false "wins rook")
-                bool isCastling = false;
-                if (pieceType == PieceType.King && srcFile == 4)
+                // Castling: the king moves two squares (e1g1), or — as Chess960 engines write it,
+                // and from any file — "takes" its own rook (c1b1, c1f1). Was only recognised with
+                // the king on e1/e8, so 960 castling read "wins rook".
+                bool takesOwnRook = targetPiece != '.' && char.IsUpper(targetPiece) == isWhite &&
+                                    PieceHelper.GetPieceType(targetPiece) == PieceType.Rook;
+                if (pieceType == PieceType.King && srcRank == destRank &&
+                    (takesOwnRook || Math.Abs(destFile - srcFile) == 2))
                 {
-                    int fileDiff = Math.Abs(destFile - srcFile);
-                    // Standard castling (2 squares) or edge case (to rook square: a or h file)
-                    if (fileDiff >= 2 || destFile == 0 || destFile == 7)
-                    {
-                        isCastling = true;
-                        targetPiece = '.'; // Not a capture!
-                    }
+                    bool kingside = destFile > srcFile;
+                    return kingside ? "castles kingside, activates rook" : "castles queenside, activates rook";
                 }
 
                 List<string> reasons = new List<string>();
@@ -104,21 +103,6 @@ namespace ChessDroid.Services
                 ChessBoard tempBoard = pooled.Board;
                 tempBoard.SetPiece(destRank, destFile, piece);
                 tempBoard.SetPiece(srcRank, srcFile, '.');
-
-                // Handle castling: also move the rook on tempBoard
-                if (isCastling)
-                {
-                    // Determine rook positions based on castling type
-                    bool isKingside = destFile > srcFile || destFile == 7;
-                    int rookSrcFile = isKingside ? 7 : 0;  // h-file or a-file
-                    int rookDestFile = isKingside ? 5 : 3; // f-file or d-file
-                    char rook = isWhite ? 'R' : 'r';
-                    tempBoard.SetPiece(srcRank, rookSrcFile, '.');
-                    tempBoard.SetPiece(srcRank, rookDestFile, rook);
-
-                    // For castling, return early with simple explanation
-                    return isKingside ? "castles kingside, activates rook" : "castles queenside, activates rook";
-                }
 
                 // Check if piece will be immediately recaptured (gives check OR captures on defended square)
                 // If so, most threats are "phantom" - they won't materialize
@@ -485,12 +469,6 @@ namespace ChessDroid.Services
                                        (!isWhite && destRank == 1 && (destFile == 1 || destFile == 6));
                     if (isFianchetto)
                         reasons.Add($"fianchettoes bishop on {ChessUtilities.GetSquareName(destRank, destFile)}");
-                }
-
-                // Castling
-                if (pieceType == PieceType.King && Math.Abs(destFile - srcFile) == 2)
-                {
-                    reasons.Add(destFile > srcFile ? "castles kingside for safety" : "castles queenside");
                 }
 
                 // OPENING ANALYSIS (controlled by ShowOpeningPrinciples toggle)
