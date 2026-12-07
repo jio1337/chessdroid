@@ -37,7 +37,9 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "PawnCapture",
             "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 2",
             "e4d5", new List<string> { "e4d5 d8d5" }, "+0.50",
-            "captures pawn" };
+            // ...Qxd5 takes back (SEE 0): "captures" until the SEE fix, which read any
+            // defended capture as a loss.
+            "trades pawn" };
 
         yield return new object[] { "KiwipeteCastle",
             "r3k2r/p1ppqpb1/bn2pnp1/3PN3/1p2P3/2N2Q1p/PPPBBPPP/R3K2R w KQkq - 0 1",
@@ -79,14 +81,14 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "RemovalOfDefenderNowReachable",
             "3r3k/1p6/2n5/N7/8/8/8/3RK3 w - - 0 1",
             "a5c6", new List<string> { "a5c6" }, "+1.00",
-            "removes defender of rook, captures knight" };
+            "removes defender of rook, trades knight" };
 
         // Same capture without Rd1: b7xc6 recaptures and nothing else attacks d8, so this is
         // just a knight trade — must NOT be reported as removing a defender.
         yield return new object[] { "TradeIsNotRemovalOfDefender",
             "3r3k/1p6/2n5/N7/8/8/8/4K3 w - - 0 1",
             "a5c6", new List<string> { "a5c6" }, "+0.00",
-            "captures knight, creates isolated b-pawn for opponent" };
+            "trades knight, creates isolated b-pawn for opponent" };
 
         // Positions from Mackenzie–Paulsen, London 1862 (Evans Gambit), each a false
         // positive reported from live play.
@@ -115,12 +117,14 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "CaptureThatUnblocksLineIsNotRemovalOfDefender",
             "r2R1r1k/pp4pB/1b5p/n1p1Nb2/8/B7/P1Q2PPP/5RK1 b - - 0 21",
             "f5c2", new List<string> { "f5c2" }, "+4.50",
-            "captures queen" };
+            // Black was a queen down: taking it back is a recapture.
+            "recaptures queen" };
 
         yield return new object[] { "CaptureThatUnblocksLineIsNotRemovalOfDefender2",
             "r2R1r1k/pp4pB/1b5p/n1p1Nb2/8/B7/P1Q2PPP/5RK1 b - - 0 21",
             "f5h7", new List<string> { "f5h7" }, "+5.31",
-            "captures bishop" };
+            // Qxh7 would lose the queen to Kxh7, so the bishop is won.
+            "wins bishop" };
 
         // 23.Bxc2: just winning a free bishop, not a "deflection".
         yield return new object[] { "FreePieceCaptureIsNotDeflection",

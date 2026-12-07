@@ -118,18 +118,21 @@ namespace ChessDroid.Services
                     // Re-filter for pins after board state changed
                     attackers = FilterPinnedAttackers(tempBoard, attackers, targetRow, targetCol);
 
-                    // Alpha-beta style pruning: if the side to move is already ahead,
-                    // they might not want to continue the exchange
-                    if (Math.Max(-gains[depth], gains[depth - 1]) < 0)
+                    // Pruning (doesn't change the result): once neither standing pat before this
+                    // capture nor making it can come out ahead for the side that just captured,
+                    // the rest of the sequence can't matter.
+                    if (Math.Max(-gains[depth - 1], gains[depth]) < 0)
                         break;
                 }
 
-                // Propagate back: each side chooses the best outcome
-                // gains[d-1] = -max(-gains[d], gains[d-1])
-                // Simplified: gains[d-1] = min(-gains[d], gains[d-1])
+                // Propagate back: at each step the side to capture either stops (keeping what it
+                // had, -gains[d-1]) or captures (gains[d]), whichever is better for it:
+                // gains[d-1] = -max(-gains[d-1], gains[d]). The two arguments used to be swapped,
+                // which made every defended capture come out as minus the captured piece's value
+                // (a pawn taking a guarded knight read -3, not +2).
                 for (int d = depth; d >= 1; d--)
                 {
-                    gains[d - 1] = -Math.Max(-gains[d], gains[d - 1]);
+                    gains[d - 1] = -Math.Max(-gains[d - 1], gains[d]);
                 }
 
                 return gains[0];
@@ -408,36 +411,26 @@ namespace ChessDroid.Services
                 // Pass source position so SEE can remove the attacker from its source
                 int seeValue = StaticExchangeEvaluation(board, destRow, destCol, movingPiece, isWhite, srcRow, srcCol);
 
-                // CRITICAL FIX: Distinguish between trades and wins
-                // Without move history, we can't know if this is a recapture
-                // But we can be smarter about what we report
-
+                // A positive SEE means the opponent can't take back without losing more, so the
+                // capture wins material (taking back what was just taken is worded "recaptures" by
+                // the caller). There used to be a "defended, equal pieces → trades" branch here: it
+                // only ever ran once SEE was fixed, and then for captures like ...Bxh7 where Qxh7
+                // would lose the queen to Kxh7.
                 if (seeValue > 0)
                 {
-                    // We win material after full exchange
-                    // But check if it's just a fair trade (equal pieces)
-                    if (squareDefended && movingValue == capturedValue)
-                    {
-                        // Equal pieces trading - likely a fair trade, not a "win"
-                        // Report as simple trade, not "wins"
-                        return $"trades {ChessUtilities.GetPieceName(capturedType)}";
-                    }
-                    else
-                    {
-                        // CRITICAL: Check if we're leaving a valuable piece hanging
-                        // SEE only evaluates this square - we might be exposing our queen elsewhere!
-                        int hangingValue = GetHangingPieceValueAfterMove(
-                            board, srcRow, srcCol, destRow, destCol, movingPiece, isWhite);
+                    // CRITICAL: Check if we're leaving a valuable piece hanging
+                    // SEE only evaluates this square - we might be exposing our queen elsewhere!
+                    int hangingValue = GetHangingPieceValueAfterMove(
+                        board, srcRow, srcCol, destRow, destCol, movingPiece, isWhite);
 
-                        if (hangingValue >= seeValue)
-                        {
-                            // We're leaving a piece hanging worth at least what we're gaining
-                            return $"captures {ChessUtilities.GetPieceName(capturedType)}";
-                        }
-
-                        // Actually winning material
-                        return $"wins {ChessUtilities.GetPieceName(capturedType)}";
+                    if (hangingValue >= seeValue)
+                    {
+                        // We're leaving a piece hanging worth at least what we're gaining
+                        return $"captures {ChessUtilities.GetPieceName(capturedType)}";
                     }
+
+                    // Actually winning material
+                    return $"wins {ChessUtilities.GetPieceName(capturedType)}";
                 }
                 else if (seeValue == 0)
                 {
