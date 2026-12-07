@@ -8,6 +8,8 @@ namespace ChessDroid.Modes
     {
         /// <summary>The position on the board.</summary>
         string Fen { get; }
+        /// <summary>The legal moves on the board, in UCI (Chess960 castling as king takes rook).</summary>
+        IReadOnlyCollection<string> LegalMoves { get; }
         void SetStatus(string text);
         void SetBoardInteraction(bool enabled);
         /// <summary>Plays the bot's move on the board and in the move list.</summary>
@@ -208,6 +210,14 @@ namespace ChessDroid.Modes
                     return;
                 }
 
+                // The board applies whatever it is given, so an engine's illegal move (or a
+                // promotion without its piece, which would open the promotion dialog) stops here.
+                if (!_host.LegalMoves.Contains(bestMove))
+                {
+                    End(fen, $"Bot error — engine played an illegal move ({bestMove})");
+                    return;
+                }
+
                 _host.PlayBotMove(bestMove, eval);
 
                 string currentFen = _host.Fen;
@@ -285,7 +295,10 @@ namespace ChessDroid.Modes
         /// Can the side to move make a move? (MoveGenerator: complete, perft-verified;
         /// ChessRulesService.HasAnyLegalMove missed castling and en passant escapes.)
         /// </summary>
-        internal static bool HasAnyLegalMove(string fen)
+        internal static bool HasAnyLegalMove(string fen) => LegalMovesOf(fen).Count > 0;
+
+        /// <summary>The side to move's legal moves in UCI, from a standard FEN.</summary>
+        internal static List<string> LegalMovesOf(string fen)
         {
             var parts = fen.Split(' ');
             string castlingStr = parts.Length >= 3 ? parts[2] : "-";
@@ -301,7 +314,7 @@ namespace ChessDroid.Modes
                 ? (8 - (epStr[1] - '0'), epStr[0] - 'a')
                 : null;
 
-            return MoveGenerator.GetAllLegalMovesUci(ChessBoard.FromFEN(fen), SideToMoveIsWhite(fen), castling, enPassant).Count > 0;
+            return MoveGenerator.GetAllLegalMovesUci(ChessBoard.FromFEN(fen), SideToMoveIsWhite(fen), castling, enPassant);
         }
 
         private static async Task DisposeAfterAsync(IBotEngine? engine, Task? moveTask)

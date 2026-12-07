@@ -26,6 +26,7 @@ public class BotSessionTests
     {
         public readonly List<string> Calls = new();
         public string Fen { get; set; } = Start;
+        public IReadOnlyCollection<string> LegalMoves => BotSession.LegalMovesOf(Fen);
         public string? FenAfterBotMove;
         public string? Result;
         public bool Checkmate;
@@ -121,6 +122,20 @@ public class BotSessionTests
         Assert.False(window.Checkmate);
     }
 
+    [Theory]
+    [InlineData(Start, "e2e5")]                                   // no such pawn move
+    [InlineData("7k/4P3/8/8/8/8/8/K7 w - - 0 1", "e7e8")]       // a promotion without its piece
+    public async Task AnIllegalMoveFromTheEngineIsABotErrorAndIsNotPlayed(string fen, string move)
+    {
+        var (bot, window, engine) = NewGame(fen: fen);
+        engine.Answer = _ => Task.FromResult<(string?, string?)>((move, "0.30"));
+        bot.RequestBotMove();
+        await bot.MoveInProgress;
+        Assert.DoesNotContain(window.Calls, c => c.StartsWith("play:", StringComparison.Ordinal));
+        Assert.Equal($"Bot error — engine played an illegal move ({move})", window.Result);
+        Assert.False(window.Checkmate);
+    }
+
     [Fact]
     public async Task AnEngineFailureLetsTheUserCarryOn()
     {
@@ -151,9 +166,11 @@ public class BotSessionTests
         var (bot, window, engine) = NewGame(botPlaysWhite: false, fen: b);   // b once
         engine.Answer = _ => Task.FromResult<(string?, string?)>(("d8e8", null));
         window.FenAfterBotMove = b;
+        window.Fen = a;
         bot.UserMoved(a);                                   // a once
         await bot.MoveInProgress;                           // b twice
         Assert.Null(window.Result);
+        window.Fen = a;
         bot.UserMoved(a);                                   // a twice
         await bot.MoveInProgress;                           // b three times
         Assert.Equal("Draw — threefold repetition", window.Result);

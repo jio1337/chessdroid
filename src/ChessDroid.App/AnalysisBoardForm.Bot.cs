@@ -23,6 +23,7 @@ namespace ChessDroid
 
         // ── IBotHost: how the bot game shows on this window ─────────────────
         string IBotHost.Fen => boardControl.GetFEN();
+        IReadOnlyCollection<string> IBotHost.LegalMoves => boardControl.GetAllLegalMovesUci();
         void IBotHost.SetStatus(string text) => lblStatus.Text = text;
         void IBotHost.SetBoardInteraction(bool enabled) => boardControl.InteractionEnabled = enabled;
         void IBotHost.BotMoved() => _ = TriggerAutoAnalysis();
