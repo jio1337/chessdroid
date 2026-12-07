@@ -134,9 +134,10 @@ namespace ChessDroid.Services
         // =============================
 
         /// <summary>
-        /// Get opening move quality description based on common principles
+        /// Get opening move quality description based on common principles.
+        /// <paramref name="piece"/> is the piece that moves: a queen or rook can make "d2d4" too.
         /// </summary>
-        public static string? GetOpeningMoveDescription(string move, int ply)
+        public static string? GetOpeningMoveDescription(string move, int ply, char piece)
         {
             if (ply > 20) return null;
 
@@ -144,7 +145,8 @@ namespace ChessDroid.Services
             if (ply <= 4)
             {
                 // Central pawn moves
-                if (move == "e2e4" || move == "d2d4" || move == "e7e5" || move == "d7d5")
+                if (char.ToLowerInvariant(piece) == 'p' &&
+                    (move == "e2e4" || move == "d2d4" || move == "e7e5" || move == "d7d5"))
                     return "strong opening principle (controls center)";
 
                 // Knight development

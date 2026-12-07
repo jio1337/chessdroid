@@ -485,7 +485,7 @@ namespace ChessDroid.Services
                 if (ExplanationFormatter.Features.ShowOpeningPrinciples && reasons.Count < 2)
                 {
                     int estimatedPly = 2;
-                    string? openingInfo = AdvancedAnalysis.GetOpeningMoveDescription(bestMove, estimatedPly);
+                    string? openingInfo = AdvancedAnalysis.GetOpeningMoveDescription(bestMove, estimatedPly, piece);
                     if (!string.IsNullOrEmpty(openingInfo) && !reasons.Contains(openingInfo))
                         reasons.Add(openingInfo);
                 }

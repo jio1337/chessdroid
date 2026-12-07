@@ -369,4 +369,20 @@ public class ExplainerClaimTests
         Assert.DoesNotContain("develops", Explain("4B3/8/1p4n1/p3P1k1/P3Kp1p/1P6/8/8 w - - 0 64",
             "e8d7", "-5.51", "e8d7", "f4f3", "e4e3", "g6e5", "d7c8", "f3f2", "e3f2", "e5f4"));
     }
+
+    // ------------------------------------------------------------ opening principles
+
+    [Theory]
+    [InlineData("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "e2e4")]
+    [InlineData("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq e3 0 1", "e7e5")]
+    public void ACentralPawnInTheFirstMovesIsAnOpeningPrinciple(string fen, string uci)
+        => Assert.Contains("strong opening principle", Explain(fen, uci));
+
+    [Fact]
+    public void AQueenOnTheCentralPawnSquaresIsNoOpeningPrinciple()
+    {
+        // BBC 1.0 - Micro-Max 4.8, CCRL Blitz 2020, 46.Qd4: the queen goes d2-d4.
+        Assert.DoesNotContain("opening principle", Explain("6k1/4bp2/8/4Pp1p/8/1P6/PBKQ1P1q/8 w - - 0 46",
+            "d2d4", "+0.38", "d2d4", "g8f8", "b2c1", "h2g2"));
+    }
 }
