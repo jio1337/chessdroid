@@ -201,6 +201,22 @@ namespace ChessDroid.Modes
                 return;
             }
 
+            // No engine was ever started (none set up): show what needs no engine — lines already
+            // known for this position (a PGN's saved analysis) or else the book — but don't start
+            // a search that can only fail after its restart retries. It used to say
+            // "Analyzing..." a moment after every load or move, then "Engine not running",
+            // replacing what had just happened ("Position loaded from FEN"), and tests checking
+            // the status raced it.
+            if (engineService.State == EngineState.Uninitialized)
+            {
+                if (Cache.TryGetValue(cacheKey, out var known) && known.Depth >= depth)
+                    await DisplayAnalysisResult(fen, known.BestMove, known.Evaluation,
+                        known.PVs, known.Evaluations, known.WDL, known.Depth, fromCache: true, ct);
+                else
+                    ShowBookInfoImmediate(fen);
+                return;
+            }
+
             if (config?.ContinuousAnalysis == true)
             {
                 _host.SetStatus("Analyzing...");

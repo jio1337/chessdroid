@@ -17,6 +17,38 @@ public class AnalysisFormTests
     // pawns down after ...Rxd5) made it "wins knight".
     private const string TwoPawnsDownBeforeNxd5 = "3r1rk1/ppp2p2/8/3n4/8/2N5/PPP2PPP/4RRK1 w - - 0 1";
 
+    // With no engine set up, every load or move still started a search: a moment later the
+    // status read "Analyzing..." (and, after retries, "Engine not running"), replacing what had
+    // just happened. Form tests checking the status raced that 150 ms debounce and failed on
+    // slow machines (CI). The book still shows: it needs no engine.
+    [Fact]
+    public void WithoutAnEngineTheStatusKeepsWhatHappenedAndTheBookStillShows() => FormTestHost.Run(async d =>
+    {
+        d.LoadFen(Middlegame);
+        await Task.Delay(800);                                   // well past the debounce
+        Assert.Equal("Position loaded from FEN", d.Status);
+
+        d.Click("New Game");
+        d.UserMove("e2e4");
+        await Task.Delay(800);
+        Assert.DoesNotContain("Analyzing", d.Status);
+        Assert.DoesNotContain("Engine not running", d.Status);
+        Assert.Contains("Opening:", d.AnalysisText);             // 1.e4: the book's opening name
+    });
+
+    // Only the search is skipped without an engine: a PGN's saved analysis still shows.
+    private const string GameWithSavedAnalysis =
+        "[Event \"Review\"]\n[Result \"*\"]\n\n1. e4 e5 2. Qh5 Nc6 { [%cda d=12;b=g1f3;e=+0.40] } *\n";
+
+    [Fact]
+    public void WithoutAnEngineAPgnsSavedAnalysisStillShows() => FormTestHost.Run(c => c.EngineDepth = 12, async d =>
+    {
+        d.ClickImportPgn(GameWithSavedAnalysis);
+        for (int i = 0; i < 4; i++) d.Click("Next");              // after 2...Nc6
+        await FormDriver.WaitUntil(() => d.Status == "Analysis complete (depth 12) (cached)", "the saved lines", 5);
+        Assert.Contains("Nf3", d.AnalysisText);
+    });
+
     [Fact]
     public void TheConsoleIsToldWhatTheMoveIntoThePositionCaptured() => FormTestHost.Run(d =>
     {
@@ -99,7 +131,9 @@ public class AnalysisFormTests
     {
         d.LoadFen(Middlegame);
         await Task.Delay(800);                                 // past the analysis debounce
-        Assert.Equal("Engine not running — click ⚙ to check it", d.Status);
+        // No search is started without an engine, so the status keeps what happened (it used
+        // to become "Engine not running" after failed restarts).
+        Assert.Equal("Position loaded from FEN", d.Status);
         Assert.DoesNotContain("Stalemate", d.AnalysisText, StringComparison.Ordinal);
 
         d.LoadFen("7k/5Q2/6K1/8/8/8/8/8 b - - 0 1");          // a real stalemate

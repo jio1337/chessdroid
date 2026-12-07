@@ -230,9 +230,11 @@ namespace ChessDroid.Modes
 
                 LoadEditedPosition(editor.ResultFen);
 
-                // Restart engine clean — guarantees fresh state for any custom position
+                // Restart engine clean — guarantees fresh state for any custom position. Not when
+                // none was ever started: "Restarting engine..." then stayed in the status for good
+                // (only the search that followed used to replace it).
                 var engine = host.Engine;
-                if (engine != null)
+                if (engine != null && engine.State != EngineState.Uninitialized)
                 {
                     host.SetStatus("Restarting engine...");
                     await engine.RestartAsync();
