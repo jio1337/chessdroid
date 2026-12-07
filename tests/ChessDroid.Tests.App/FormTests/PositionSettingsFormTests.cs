@@ -95,6 +95,40 @@ public sealed class PositionSettingsFormTests
         }
     });
 
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool OpenClipboard(IntPtr owner);
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool CloseClipboard();
+
+    [Fact]
+    public void CopyFenWhileAnotherProgramHoldsTheClipboardSaysSo() => FormTestHost.Run(d =>
+    {
+        // Another thread opens the clipboard and keeps it, as a clipboard manager or a
+        // remote-desktop session can. Copy FEN used to throw out of the click.
+        using var opened = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var holder = new Thread(() =>
+        {
+            bool ok = OpenClipboard(IntPtr.Zero);
+            opened.Set();
+            release.Wait();
+            if (ok) CloseClipboard();
+        });
+        holder.Start();
+        try
+        {
+            opened.Wait();
+            d.LoadFen(KingPawn);
+            d.Click("Copy FEN");
+            Assert.Equal("Couldn't copy the FEN: another program is using the clipboard", d.Status);
+        }
+        finally
+        {
+            release.Set();
+            holder.Join();
+        }
+    });
+
     [Fact]
     public void TheChess960BrowserStartsAGameAndKnowsItsPosition() => FormTestHost.Run(async d =>
     {

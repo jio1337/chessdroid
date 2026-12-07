@@ -244,13 +244,23 @@ namespace ChessDroid.Modes
             }
         }
 
-        /// <summary>Copy FEN: the board's position on the clipboard.</summary>
+        /// <summary>
+        /// Copy FEN: the board's position on the clipboard. Another program can hold the
+        /// clipboard open (clipboard managers, remote desktop); after a second of retries the
+        /// copy is given up and the status says so.
+        /// </summary>
         public void CopyFen()
         {
             string fen = host.Board.GetFEN();
-            try { Clipboard.SetText(fen); }
-            catch { Clipboard.SetDataObject(fen, true); }
-            host.SetStatus("FEN copied to clipboard");
+            try
+            {
+                Clipboard.SetDataObject(fen, copy: true, retryTimes: 10, retryDelay: 100);
+                host.SetStatus("FEN copied to clipboard");
+            }
+            catch (System.Runtime.InteropServices.ExternalException)
+            {
+                host.SetStatus("Couldn't copy the FEN: another program is using the clipboard");
+            }
         }
     }
 }
