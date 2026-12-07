@@ -252,6 +252,17 @@ public class ExplainerClaimTests
         Assert.Contains("forks king and knight", exp);
     }
 
+    // ------------------------------------------------------------ perpetual check
+
+    [Fact]
+    public void ALineOfRepeatedChecksIsAPerpetual()
+    {
+        // Qe8+ Kh7 Qh5+ Kg8 Qe8+ …: Black's queen and rook can't stop it.
+        string fen = "6k1/5pp1/8/8/8/7K/1r6/q3Q3 w - - 0 1";
+        string pv = "e1e8 g8h7 e8h5 h7g8 h5e8 g8h7 e8h5 h7g8";
+        Assert.StartsWith("perpetual check", Explain(fen, "e1e8", "0.00", pv.Split(' ')));
+    }
+
     // ------------------------------------------------------------ mate wording
 
     [Theory]

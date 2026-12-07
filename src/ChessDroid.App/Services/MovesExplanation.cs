@@ -232,15 +232,9 @@ namespace ChessDroid.Services
                             reasons.Add(overloadInfo);
                     }
 
-                    // Perpetual check detection
-                    if (pvs != null)
-                    {
-                        string? perpetualCheckInfo = DetectPerpetualCheck(pvs);
-                        if (!string.IsNullOrEmpty(perpetualCheckInfo))
-                        {
-                            reasons.Add(perpetualCheckInfo);
-                        }
-                    }
+                    // Perpetual check: the point of the move, so it leads.
+                    if (DetectPerpetualCheck(fen, movePlies) is string perpetual)
+                        reasons.Insert(0, perpetual);
 
                     // Sacrifice detection
                     string? exchangeSacInfo = DetectExchangeSacrifice(board, srcRank, srcFile, destRank, destFile, piece, targetPiece, evaluation);
@@ -2492,44 +2486,37 @@ namespace ChessDroid.Services
             }
         }
 
-        // PERPETUAL CHECK - Endless checking sequence (detected from PV lines)
-        private static string? DetectPerpetualCheck(List<string> pvLines)
+        /// <summary>
+        /// Perpetual check, read from this move's own line: every one of our moves in it gives
+        /// check, and a position comes round again. (The old version looked for "+" in the first
+        /// line's moves — the lines are in UCI, which has no "+", so it never fired; and it read
+        /// the top line whatever move was being explained.)
+        /// </summary>
+        private static string? DetectPerpetualCheck(string fen, string[]? plies)
         {
             try
             {
-                if (pvLines == null || pvLines.Count == 0) return null;
+                if (plies == null || plies.Length < 5) return null;
+                string[] parts = fen.Split(' ');
+                bool moverWhite = parts.Length > 1 && parts[1] == "w";
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-";
+                string ep = parts.Length > 3 ? parts[3] : "-";
 
-                // Look at the main PV line
-                string mainPv = pvLines[0];
-                if (string.IsNullOrEmpty(mainPv)) return null;
-
-                var moves = mainPv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-
-                // Need at least 6 moves to detect repetition pattern
-                if (moves.Length < 6) return null;
-
-                // Count how many moves are checks (indicated by '+' in PV)
-                int checkCount = moves.Count(m => m.Contains('+'));
-
-                // If majority of moves are checks and we see repetition
-                if (checkCount >= moves.Length * 0.6 && moves.Length >= 8)
+                var seen = new HashSet<string>();
+                int checks = 0;
+                for (int i = 0; i < plies.Length && i < 16; i++)
                 {
-                    // Check for move repetition (e.g., Qh4+ Kg8 Qg5+ Kh8 Qh4+...)
-                    var positionMoves = new Dictionary<string, int>();
-                    for (int i = 0; i < Math.Min(moves.Length, 12); i += 2)
+                    ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+                    if (i % 2 == 0)
                     {
-                        if (i + 1 < moves.Length)
-                        {
-                            string movePattern = moves[i] + moves[i + 1];
-                            if (positionMoves.ContainsKey(movePattern))
-                            {
-                                return "perpetual check";
-                            }
-                            positionMoves[movePattern] = 1;
-                        }
+                        if (!ChessUtilities.IsKingInCheck(board, !moverWhite)) return null;
+                        checks++;
                     }
+                    // Same side to move after each ply pair, so positions after our moves compare.
+                    if (i % 2 == 0 && !seen.Add(board.ToFEN()))
+                        return checks >= 3 ? "perpetual check" : null;
                 }
-
                 return null;
             }
             catch
