@@ -154,7 +154,9 @@ namespace ChessDroid.Services
                     richTextBox.AppendText($"Opening: {openingDisplay}{Environment.NewLine}");
                     ResetFormatting();
                 }
-                else
+                // No name: the starting position, a book position the catalog doesn't name (its
+                // book moves follow), or really out of book.
+                else if (openingDisplay != "Starting Position" && (bookMoves == null || bookMoves.Count == 0))
                 {
                     richTextBox.SelectionColor = GetThemeColor(Color.Gray, Color.DarkSlateGray);
                     richTextBox.AppendText($"Opening: Out of book{Environment.NewLine}");

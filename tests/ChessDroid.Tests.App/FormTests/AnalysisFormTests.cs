@@ -36,6 +36,14 @@ public class AnalysisFormTests
         Assert.Contains("Opening:", d.AnalysisText);             // 1.e4: the book's opening name
     });
 
+    [Fact]
+    public void TheStartingPositionIsInTheBookNotOutOfIt() => FormTestHost.Run(async d =>
+    {
+        d.Click("New Game");
+        await FormDriver.WaitUntil(() => d.AnalysisText.Contains("Book:"), "the book moves", 5);
+        Assert.DoesNotContain("Out of book", d.AnalysisText);
+    });
+
     // Only the search is skipped without an engine: a PGN's saved analysis still shows.
     private const string GameWithSavedAnalysis =
         "[Event \"Review\"]\n[Result \"*\"]\n\n1. e4 e5 2. Qh5 Nc6 { [%cda d=12;b=g1f3;e=+0.40] } *\n";
