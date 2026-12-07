@@ -163,4 +163,12 @@ public class ExplainerClaimTests
             "+0.59", "+0.40", includeThreats: false);
         Assert.Equal("trades rook", shown);
     }
+
+    // ------------------------------------------------------------ mate wording
+
+    [Theory]
+    [InlineData("6k1/5ppp/8/8/8/8/5PPP/1r4K1 b - - 0 1", "b1b8", "Mate in -3", "forced checkmate (mate in 3)")]
+    [InlineData("6k1/5ppp/8/8/8/8/5PPP/1R4K1 b - - 0 1", "g8h8", "Mate in +2", "can't avoid checkmate (mate in 2)")]
+    public void MateCountsHaveNoSign(string fen, string uci, string eval, string expected)
+        => Assert.Equal(expected, Explain(fen, uci, eval));
 }

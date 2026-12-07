@@ -60,7 +60,7 @@ public class ExplanationAuditRegressionTests
     // C: 28.Rxc1? bxc1=Q — the rook swaps cancel out; the promotion is the loss.
     [InlineData("Mackenzie-Zukertort (London 1883)", "28.Qxd1", "b1c1", "allows promotion (bxc1=Q)")]
     // Mackenzie's 17.Qh6+!! against Mason (Paris 1878): the queen draws the king to h6 (Kxh6 Nf5+).
-    [InlineData("Mackenzie-Mason", "17.Qh6+", "h5h6", "decoy sacrifice (queen), forced checkmate (mate in +6)")]
+    [InlineData("Mackenzie-Mason", "17.Qh6+", "h5h6", "decoy sacrifice (queen), forced checkmate (mate in 6)")]
     public void SecondCorpusExplanation(string game, string label, string move, string expected)
         => Assert.Equal(expected, Explain(game, label, move));
 
@@ -153,7 +153,7 @@ public class ExplanationAuditRegressionTests
     public void ForcedMateDecoyIsNamed_EvenWhenTheLineDeclinesIt()
     {
         string fen = ChessNotationService.GetFenAfterSanMoves(ThompsonAfterRf1);
-        Assert.Equal("decoy sacrifice (queen), forced checkmate (mate in -5)",
+        Assert.Equal("decoy sacrifice (queen), forced checkmate (mate in 5)",
             MovesExplanation.GenerateMoveExplanation("f2d4", fen, ThompsonPvs, "Mate in -5"));
     }
 
@@ -163,14 +163,14 @@ public class ExplanationAuditRegressionTests
         string fen = ChessNotationService.GetFenAfterSanMoves(ThompsonAfterRf1);
         var (exp, threats, _) = ConsoleOutputFormatter.ComposeMoveLine("f2d4", fen, ThompsonPvs, "Mate in -5", "Mate in -5",
             includeThreats: true, overrideExplanation: "sacrifices queen for decisive advantage");
-        Assert.Equal("decoy sacrifice (queen), forced checkmate (mate in -5)", exp);
+        Assert.Equal("decoy sacrifice (queen), forced checkmate (mate in 5)", exp);
         Assert.Equal("", threats); // a forced mate needs no "⚔ gives check" — for Black too
     }
 
     // A forced mate where the king can't take the piece is not a decoy (18.Nhf5+ Bxf5).
     [Fact]
     public void ForcedMateWithoutAKingCaptureIsNotADecoy()
-        => Assert.Equal("forced checkmate (mate in +5)", Explain("Mackenzie-Mason", "18.Nhf5+", "h4f5"));
+        => Assert.Equal("forced checkmate (mate in 5)", Explain("Mackenzie-Mason", "18.Nhf5+", "h4f5"));
 
     // The side to move is getting mated: not "forced checkmate", and no "🛡 stops checkmate threat".
     [Fact]
@@ -180,7 +180,7 @@ public class ExplanationAuditRegressionTests
         var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == "g7h6");
         var (exp, threats, defenses) = ConsoleOutputFormatter.ComposeMoveLine(
             "g7h6", pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
-        Assert.Equal("can't avoid checkmate (mate in +5)", exp);
+        Assert.Equal("can't avoid checkmate (mate in 5)", exp);
         Assert.Equal(("", ""), (threats, defenses));
     }
 

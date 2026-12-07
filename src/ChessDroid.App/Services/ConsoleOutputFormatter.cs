@@ -290,7 +290,7 @@ namespace ChessDroid.Services
 
             // A brilliant sacrifice that forces mate: "sacrifices queen for decisive advantage"
             // undersells it and hides what the move does. Keep the piece, but say what it leads
-            // to — "decoy sacrifice (queen), forced checkmate (mate in -5)" for 11...Qxd4+!!
+            // to — "decoy sacrifice (queen), forced checkmate (mate in 5)" for 11...Qxd4+!!
             // (Thompson–Mackenzie 1868), "sacrifices queen, forced checkmate (…)" otherwise.
             if (showExplanation && !string.IsNullOrEmpty(overrideExplanation) && MoverMates(evaluation, completeFen))
             {

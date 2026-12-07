@@ -27,13 +27,16 @@ namespace ChessDroid.Services
                 // Forced mate detection (only for "Mate in X", not "Mated in X")
                 if (!string.IsNullOrEmpty(evaluation) && evaluation.StartsWith("Mate in ", StringComparison.Ordinal))
                 {
-                    string mate = $"forced checkmate ({evaluation.ToLowerInvariant()})";
+                    // The engine's sign is White's point of view; the count alone is what matters
+                    // here ("mate in -10" read oddly for Black's own mate).
+                    string count = $"mate in {evaluation["Mate in ".Length..].TrimStart('+', '-')}";
+                    string mate = $"forced checkmate ({count})";
                     bool moverWhite = fen.Split(' ') is { Length: > 1 } f && f[1] == "w";
                     bool moverMates = moverWhite != evaluation.Contains('-'); // eval is White's view
                     // The side to move is the one getting mated (17...Kxh6 against Mason read
                     // "forced checkmate (mate in +5)").
                     if (!moverMates)
-                        return $"can't avoid checkmate ({evaluation.ToLowerInvariant()})";
+                        return $"can't avoid checkmate ({count})";
                     if (bestMove != null && bestMove.Length >= 4 && bestMove[2] is >= 'a' and <= 'h' && bestMove[3] is >= '1' and <= '8')
                     {
                         string[]? plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
