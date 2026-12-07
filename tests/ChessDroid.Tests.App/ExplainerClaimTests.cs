@@ -177,6 +177,30 @@ public class ExplainerClaimTests
         => Assert.DoesNotContain("defending king",
             Explain("rnb1kn1r/ppp1qp2/7p/2bP2p1/2B2p2/2NQ1N2/PPP3PP/R1B1R1K1 w kq - 0 14", "c1e3", "-2.00"));
 
+    // ------------------------------------------------------------ promotion threat
+
+    [Fact]
+    public void ABlockedPawnDoesNotThreatenPromotion()
+    {
+        // 21.exd7: the knight on d8 blocks, and nothing on c8/e8 to take.
+        string exp = Explain("r2n1rk1/p1ppb2p/1p2Pp1q/8/2P1bp2/PPN2N1P/5PP1/R1BQ1RK1 w - - 0 21", "e6d7", "+2.57");
+        Assert.DoesNotContain("threatens promotion", exp);
+    }
+
+    [Fact]
+    public void AFreePawnOnTheSeventhThreatensPromotion()
+        => Assert.Contains("threatens promotion", Explain("4k3/8/1P6/8/8/8/8/4K3 w - - 0 1", "b6b7", "+5.00"));
+
+    [Fact]
+    public void TheThreatListKnowsABlockedPawnCannotPromote()
+    {
+        // 21...d2+: the knight on d1 blocks, and the only capture square holds the king.
+        string fen = "2bq1rk1/p4pp1/2p4p/2P3b1/Q7/3pP1P1/PP3PB1/3NK2R b K - 0 21";
+        var (_, threats, _) = ConsoleOutputFormatter.ComposeMoveLine("d3d2", fen,
+            new List<string> { "d3d2 e1e2" }, "-0.84", "-0.84", includeThreats: true);
+        Assert.DoesNotContain("promotion", threats);
+    }
+
     // ------------------------------------------------------------ mate wording
 
     [Theory]

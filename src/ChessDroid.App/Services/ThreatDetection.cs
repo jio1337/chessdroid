@@ -753,11 +753,19 @@ namespace ChessDroid.Services
             {
                 if (board.GetPiece(promotionRank, c) == ourPawn)
                 {
-                    // Check if the promotion square is available
+                    // The pawn must be able to get there: the square ahead free (a piece in front
+                    // blocks it — pawns don't capture straight ahead), or a capture onto the last rank.
                     int promoRank = movingPlayerIsWhite ? 0 : 7;
-                    char promoSquare = board.GetPiece(promoRank, c);
+                    bool canPromote = board.GetPiece(promoRank, c) == '.';
+                    foreach (int dc in new[] { -1, 1 })
+                    {
+                        if (c + dc < 0 || c + dc > 7) continue;
+                        char t = board.GetPiece(promoRank, c + dc);
+                        if (t != '.' && char.IsUpper(t) != movingPlayerIsWhite && PieceHelper.GetPieceType(t) != PieceType.King)
+                            canPromote = true;
+                    }
 
-                    if (promoSquare == '.' || char.IsUpper(promoSquare) != movingPlayerIsWhite)
+                    if (canPromote)
                     {
                         char file = (char)('a' + c);
                         threats.Add(new Threat

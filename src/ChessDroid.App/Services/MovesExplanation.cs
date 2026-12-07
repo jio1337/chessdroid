@@ -1909,7 +1909,18 @@ namespace ChessDroid.Services
 
                 if (distanceToPromotion == 1)
                 {
-                    return "threatens promotion";
+                    // Only if it can get there: the square ahead free, or a capture onto the last rank.
+                    int ahead = pieceRow + (isWhite ? -1 : 1);
+                    bool canPromote = board.GetPiece(ahead, pieceCol) == '.';
+                    foreach (int dc in new[] { -1, 1 })
+                    {
+                        int c = pieceCol + dc;
+                        if (c < 0 || c > 7) continue;
+                        char t = board.GetPiece(ahead, c);
+                        if (t != '.' && char.IsUpper(t) != isWhite && PieceHelper.GetPieceType(t) != PieceType.King)
+                            canPromote = true;
+                    }
+                    return canPromote ? "threatens promotion" : null;
                 }
                 else if (distanceToPromotion == 2)
                 {
