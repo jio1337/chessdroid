@@ -58,4 +58,23 @@ public class ExplainerClaimTests
             new List<string> { "e1e2" }, "+0.50", "+0.50", includeThreats: true);
         Assert.DoesNotContain("en passant", threats);
     }
+
+    // ------------------------------------------------------------ back rank
+
+    [Fact]
+    public void ACheckTheRookIsSimplyTakenOnIsNoBackRankThreat()
+    {
+        // 18...Rd1+ is met by Rxd1.
+        string exp = Explain("3q1rk1/2pb1ppp/3r4/p3p1b1/Pp2P3/1B2N3/1PP1QPPP/R2R2K1 b - - 0 18", "d6d1", "+0.52",
+            "d6d1", "a1d1");
+        Assert.DoesNotContain("back rank", exp);
+    }
+
+    [Fact]
+    public void ARookOnTheBackRankThatThreatensMateIsABackRankThreat()
+    {
+        // Ra8 behind its own knight: any knight move is a discovered mate.
+        string exp = Explain("3N2k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1", "a1a8", "+5.00");
+        Assert.Contains("back rank mate threat", exp);
+    }
 }

@@ -1863,16 +1863,24 @@ namespace ChessDroid.Services
                     }
                 }
 
-                // If king has no/few escape squares and we're attacking the back rank
-                if (safeEscapes == 0)
-                {
-                    // Check if we're giving check or threatening mate
-                    if (ChessUtilities.CanAttackSquare(board, pieceRow, pieceCol, piece, kingRow, kingCol))
-                        return "back rank mate threat";
-                    else
-                        return "threatens back rank";
-                }
+                if (safeEscapes != 0) return null;
 
+                // A check is no threat: the opponent has to answer it now, and when it can't be
+                // answered the engine already says "forced checkmate". …Rd1+ met by Rxd1 used to
+                // read "back rank mate threat".
+                if (ChessUtilities.CanAttackSquare(board, pieceRow, pieceCol, piece, kingRow, kingCol))
+                    return null;
+
+                // The threat must be real: given another move, we would mate.
+                var noCastling = new CastlingState(false, false, false, false);
+                foreach (string uci in MoveGenerator.GetAllLegalMovesUci(board, isWhite, noCastling, null))
+                {
+                    using var pooled = BoardPool.Rent(board);
+                    string c = "-", ep = "-";
+                    ChessRulesService.ApplyUciMove(pooled.Board, uci, ref c, ref ep);
+                    if (ChessUtilities.IsKingMated(pooled.Board, !isWhite))
+                        return "back rank mate threat";
+                }
                 return null;
             }
             catch
