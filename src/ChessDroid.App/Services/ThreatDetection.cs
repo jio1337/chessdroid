@@ -48,8 +48,7 @@ namespace ChessDroid.Services
         /// <param name="board">The current board position</param>
         /// <param name="move">The UCI move to analyze</param>
         /// <param name="movingPlayerIsWhite">Whether white is making the move</param>
-        /// <param name="enPassantSquare">The en passant target square from FEN (e.g., "e3") or "-" if none</param>
-        public static List<Threat> AnalyzeThreatsAfterMove(ChessBoard board, string move, bool movingPlayerIsWhite, string enPassantSquare = "-")
+        public static List<Threat> AnalyzeThreatsAfterMove(ChessBoard board, string move, bool movingPlayerIsWhite)
         {
             var threatsAfter = new List<Threat>();
 
@@ -122,9 +121,6 @@ namespace ChessDroid.Services
                 {
                     DetectTrappedPieces(afterMove, movingPlayerIsWhite, threatsAfter);
                 }
-
-                // Detect if we have an en passant capture available (using the EP square from the FEN)
-                DetectEnPassantThreat(board, enPassantSquare, movingPlayerIsWhite, threatsAfter);
 
                 // Filter out threats that already existed before the move
                 var beforeDescriptions = new HashSet<string>(threatsBefore.Count);
@@ -824,80 +820,6 @@ namespace ChessDroid.Services
                 }
             }
         }
-
-        /// <summary>
-        /// Detect en passant capture opportunities.
-        /// En passant is a special pawn capture that can only happen immediately after
-        /// an enemy pawn moves two squares forward from its starting position.
-        /// </summary>
-        private static void DetectEnPassantThreat(ChessBoard board, string enPassantSquare, bool movingPlayerIsWhite, List<Threat> threats)
-        {
-            // If no en passant square available, nothing to detect
-            if (string.IsNullOrEmpty(enPassantSquare) || enPassantSquare == "-")
-                return;
-
-            // Parse the en passant target square
-            if (enPassantSquare.Length < 2)
-                return;
-
-            int epFile = enPassantSquare[0] - 'a';
-            int epRank = 8 - (enPassantSquare[1] - '0');
-
-            // Validate
-            if (epFile < 0 || epFile > 7 || epRank < 0 || epRank > 7)
-                return;
-
-            // Determine which rank our pawns should be on to capture en passant
-            // White captures en passant on rank 6 (row 2 in array), black on rank 3 (row 5)
-            // The EP square is where the capturing pawn lands (behind the enemy pawn)
-            char ourPawn = movingPlayerIsWhite ? 'P' : 'p';
-            int expectedPawnRank = movingPlayerIsWhite ? 3 : 4; // Rank 5 for white (row 3), rank 4 for black (row 4)
-
-            // Check if we have a pawn that can capture en passant
-            bool canCaptureEP = false;
-            string capturingPawnFile = "";
-
-            // Check left of EP square
-            if (epFile > 0)
-            {
-                char leftPiece = board.GetPiece(expectedPawnRank, epFile - 1);
-                if (leftPiece == ourPawn)
-                {
-                    canCaptureEP = true;
-                    capturingPawnFile = ((char)('a' + epFile - 1)).ToString();
-                }
-            }
-
-            // Check right of EP square
-            if (epFile < 7)
-            {
-                char rightPiece = board.GetPiece(expectedPawnRank, epFile + 1);
-                if (rightPiece == ourPawn)
-                {
-                    canCaptureEP = true;
-                    if (!string.IsNullOrEmpty(capturingPawnFile))
-                        capturingPawnFile += " or " + ((char)('a' + epFile + 1)).ToString();
-                    else
-                        capturingPawnFile = ((char)('a' + epFile + 1)).ToString();
-                }
-            }
-
-            if (canCaptureEP)
-            {
-                // The enemy pawn is on the same file as the EP square, but one rank behind
-                int enemyPawnRank = movingPlayerIsWhite ? epRank + 1 : epRank - 1;
-                string enemyPawnSquare = GetSquareName(enemyPawnRank, epFile);
-
-                threats.Add(new Threat
-                {
-                    Description = $"en passant capture available on {enPassantSquare}",
-                    Type = ThreatType.EnPassant,
-                    Severity = 2, // Moderate severity - it's a pawn capture
-                    Square = enPassantSquare
-                });
-            }
-        }
-
         /// <summary>
         /// Scan all of the mover's pieces for a mate-in-1 threat from the current position.
         /// Catches battery/setup moves (e.g. Qc6 threatening Qxg2#) that don't give direct check

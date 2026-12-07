@@ -740,10 +740,9 @@ namespace ChessDroid.Services
             {
                 string[] fenParts = completeFen.Split(' ');
                 bool whiteToMove = fenParts.Length > 1 && fenParts[1] == "w";
-                string enPassantSquare = fenParts.Length > 3 ? fenParts[3] : "-";
 
                 ChessBoard board = ChessBoard.FromFEN(completeFen);
-                var threats = ThreatDetection.AnalyzeThreatsAfterMove(board, move, whiteToMove, enPassantSquare);
+                var threats = ThreatDetection.AnalyzeThreatsAfterMove(board, move, whiteToMove);
 
                 if (threats.Count > 0)
                 {
