@@ -731,8 +731,12 @@ namespace ChessDroid.Services
         /// </summary>
         public static bool IsPieceImmediatelyRecapturable(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite, ChessBoard? originalBoard = null)
         {
-            // Check if our piece can be captured by the opponent
-            bool canBeRecaptured = IsSquareDefended(board, pieceRow, pieceCol, !isWhite);
+            // Check if our piece can be captured by the opponent. The king counts only when the
+            // square isn't covered: …Rxg2+ with Bh3 behind the rook can't be met by Kxg2.
+            bool canBeRecaptured = false;
+            foreach (var (r, c, p) in FindAttackers(board, pieceRow, pieceCol, !isWhite))
+                if (PieceHelper.GetPieceType(p) != PieceType.King || !IsSquareAttackedBy(board, pieceRow, pieceCol, isWhite))
+                { canBeRecaptured = true; break; }
             if (!canBeRecaptured) return false;
 
             // SCENARIO 1: Check if we're giving check
@@ -779,32 +783,13 @@ namespace ChessDroid.Services
             // (e.g., moving to a defended square without capturing - opponent might not want to trade)
             if (!givesCheck && !madeCapture) return false;
 
-            // For captures on defended squares (without check), opponent will almost certainly recapture
-            // Exception: if our piece is worth much more than theirs, they might not want to trade
-            if (madeCapture && !givesCheck)
-            {
-                // Get the value of our piece
-                int ourPieceValue = GetPieceValue(PieceHelper.GetPieceType(piece));
+            // A capture on a defended square gets taken back — with or without check. A check
+            // doesn't change that: taking back answers the check AND regains the material, so
+            // the king stepping aside is no reason to expect the piece to survive (18...Rxd1+
+            // 19.Rxd1 read "controls center" because Kf1 was available).
+            if (madeCapture) return true;
 
-                // Get the lowest value attacker (recapturer)
-                int lowestRecapturerValue = GetLowestAttackerValue(board, pieceRow, pieceCol, !isWhite);
-
-                // If they can recapture with equal or lower value piece, they will definitely do it
-                // e.g., Bishop (3) captured knight, queen (9) or bishop (3) can recapture - they will
-                if (lowestRecapturerValue <= ourPieceValue)
-                {
-                    return true; // Piece will be recaptured - threats are phantom
-                }
-
-                // If recapturer is worth more than our piece, they might still recapture
-                // but it's less certain. For now, assume they will if it's a minor piece capturing
-                // and they have any defender (tactical complexity often forces recapture)
-                // Actually, let's be conservative: if ANY piece can recapture, assume they will
-                // because leaving our piece there is usually worse
-                return true;
-            }
-
-            // From here on, we're giving check - use the more sophisticated logic
+            // From here on, a non-capturing check - use the more sophisticated logic
             // to determine if opponent MUST recapture (no other way to escape check)
 
             // IMPORTANT: If a PAWN can recapture, it's almost always going to happen.

@@ -932,11 +932,13 @@ namespace ChessDroid.Services
                     var xrayInfo = DetectXRayAttack(board, pieceRow, pieceCol, piece, isWhite, originalBoard, srcRow, srcCol);
                     if (!string.IsNullOrEmpty(xrayInfo))
                         return xrayInfo;
-
-                    var decoyInfo = DetectDecoy(fen, movePlies, pieceRow, pieceCol, isWhite);
-                    if (!string.IsNullOrEmpty(decoyInfo))
-                        return decoyInfo;
                 }
+
+                // A decoy is meant to be taken (…Qxd4+ Kxd4 Bg7+): judged from the line itself,
+                // never skipped because the piece gets recaptured.
+                var decoyInfo = DetectDecoy(fen, movePlies, pieceRow, pieceCol, isWhite);
+                if (!string.IsNullOrEmpty(decoyInfo))
+                    return decoyInfo;
 
                 // Check detection - only return specific tactical patterns, not generic "gives check"
                 // ThreatDetection already handles "gives check" and "attacks X" in the threats section

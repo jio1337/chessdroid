@@ -142,4 +142,15 @@ public class ExplainerClaimTests
             "-5.07", "-0.50", includeThreats: false);
         Assert.DoesNotContain("rook", shown.Replace("activates rook", ""));
     }
+
+    [Fact]
+    public void ACaptureWithCheckThatIsTakenBackControlsNothing()
+    {
+        // 18...Rxd1+ 19.Rxd1: the rook is traded off, so it doesn't "control the center".
+        string fen = "3q1rk1/2pb1ppp/3r4/p3p1b1/Pp2P3/1B2N3/1PP1QPPP/R2R2K1 b - - 0 18";
+        string pv = "d6d1 a1d1 g5e3 e2e3 d8e8";
+        var (shown, _, _) = ConsoleOutputFormatter.ComposeMoveLine("d6d1", fen, new List<string> { pv },
+            "+0.59", "+0.40", includeThreats: false);
+        Assert.Equal("trades rook", shown);
+    }
 }
