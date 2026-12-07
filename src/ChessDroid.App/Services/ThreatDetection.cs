@@ -687,6 +687,12 @@ namespace ChessDroid.Services
                                         }
                                     }
 
+                                    // Not pinned in any useful sense if it can just take the pinner (Bg5
+                                    // against Bf6 and Kd8: Bxg5), unless taking would lose material.
+                                    if (ChessUtilities.CanAttackSquare(board, firstRow, firstCol, firstPiece.Value, pieceRow, pieceCol) &&
+                                        (!IsSquareAttackedBy(board, pieceRow, pieceCol, attackerIsWhite) || firstValue <= attackerValue))
+                                        break;
+
                                     bool isAbsolutePin = secondType == PieceType.King;
                                     bool wouldWinMaterial = false;
 

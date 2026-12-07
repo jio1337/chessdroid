@@ -1031,16 +1031,23 @@ namespace ChessDroid.Services
                                     int pinnedValue = ChessUtilities.GetPieceValue(pinnedPieceType);
                                     int behindValue = ChessUtilities.GetPieceValue(behindPieceType);
 
-                                    // Pawn special case: same guard as ThreatDetection
-                                    // File/rank pins on pawns are not meaningful (pawn's forward moves stay on the same line)
-                                    // Backward-diagonal pins are not meaningful (pawns can't move that way)
-                                    if (pinnedPieceType == PieceType.Pawn)
+                                    // A pawn pinned along its file still pushes along the pin, so that
+                                    // pin costs it nothing. On a rank or a diagonal it can't push at all —
+                                    // worth saying when the king is behind it (Qc4 against f7/g8). (Diagonals
+                                    // "behind" the pawn used to be skipped as moves it can't make, but its
+                                    // push is exactly what the pin forbids; such pins read "x-ray attack on
+                                    // king".) A pawn "pinned" to a knight or rook is rarely worth a mention.
+                                    if (pinnedPieceType == PieceType.Pawn && (dF == 0 || behindPieceType != PieceType.King))
+                                        break;
+
+                                    // Not pinned in any useful sense if it can just take the pinner —
+                                    // Bg5 "pinning" Bf6 to Kd8 (Bxg5) — unless taking would lose material
+                                    // (a queen pinned by a defended rook really is stuck).
+                                    if (ChessUtilities.CanAttackSquare(board, firstPieceRow, firstPieceCol, firstPiece.Value, pieceRow, pieceCol))
                                     {
-                                        bool isDiagonalPin = (dR != 0 && dF != 0);
-                                        if (!isDiagonalPin) break;
-                                        bool pinnedPawnIsWhite = char.IsUpper(firstPiece.Value);
-                                        int pawnForwardDir = pinnedPawnIsWhite ? -1 : 1;
-                                        if (dR != pawnForwardDir) break; // Backward diagonal — pawn can't move that way
+                                        bool pinnerDefended = ChessUtilities.IsSquareAttackedBy(board, pieceRow, pieceCol, isWhite);
+                                        if (!pinnerDefended || ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(firstPiece.Value)) <= pinnerValue)
+                                            break;
                                     }
 
                                     // ABSOLUTE PIN: The piece behind is the King - always report
@@ -2335,6 +2342,12 @@ namespace ChessDroid.Services
                             // attacks c4 — but Nxc4 leaves the knight on c4, still in the way. On a
                             // diagonal or rank the pawn's push does leave the line (…Ba6 vs Pc4/Qe2).
                             if (firstType == PieceType.Pawn && dF == 0)
+                                continue;
+
+                            // Nothing x-rayed through a piece that just takes the x-raying one (Bg5
+                            // against Bf6 and Kd8: Bxg5), unless taking would lose material.
+                            if (ChessUtilities.CanAttackSquare(board, firstPieceRow, firstPieceCol, firstPiece, pieceRow, pieceCol) &&
+                                (!ChessUtilities.IsSquareAttackedBy(board, pieceRow, pieceCol, isWhite) || firstValue <= attackerValue))
                                 continue;
 
                             // Skip if this x-ray already existed before the move

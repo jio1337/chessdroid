@@ -97,7 +97,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "EvansGambitBxb4NoXray",
             "r1bqk1nr/pppp1ppp/2n5/2b1p3/1PB1P3/5N2/P1PP1PPP/RNBQK2R b KQkq b3 0 4",
             "c5b4", new List<string> { "c5b4" }, "-0.17",
-            "wins pawn, creates isolated a-pawn for opponent" };
+            "pins pawn to king (absolute), wins pawn" };
 
         // 18...Nc4 "attacks" Ba3 and Ne5, but Ne5 just takes the knight — not a fork.
         yield return new object[] { "KnightForkRefutedByKnightRecapture",
@@ -158,7 +158,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "EarlyQueenDevelopment",
             "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/8/PPPP1PPP/RNBQK1NR w KQkq - 2 3",
             "d1h5", new List<string> { "d1h5" }, "+0.40",
-            "x-ray attack on king" };
+            "pins pawn to king (absolute)" };
 
         // Move 4 of the same sequence — Qxf7# — exercises the dedicated "forced checkmate"
         // early-return branch (triggered by an evaluation starting with "Mate in ", which

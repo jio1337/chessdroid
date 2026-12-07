@@ -164,6 +164,46 @@ public class ExplainerClaimTests
         Assert.Equal("trades rook", shown);
     }
 
+    // ------------------------------------------------------------ pins
+
+    [Fact]
+    public void APieceThatCanSimplyTakeThePinnerIsNotPinned()
+    {
+        // Bg5 against Bf6 and Kd8: Bxg5.
+        Assert.DoesNotContain("pins", Explain("3k4/8/5b2/8/8/8/8/2B1K3 w - - 0 1", "c1g5", "+0.00"));
+    }
+
+    [Fact]
+    public void AQueenPinnedByADefendedRookIsPinned()
+    {
+        // 24...Rh5 pins Qh3 to Kh1: Qxh5 Qxh5 would give the queen for a rook.
+        string exp = Explain("5rk1/pp3qpp/2pB4/3b1r2/8/2P4Q/PP1NR1P1/R6K b - - 0 24", "f5h5", "-4.62");
+        Assert.Contains("pins queen to king (absolute)", exp);
+    }
+
+    [Theory]
+    [InlineData("8/8/8/k2p4/8/8/8/4K2R w - - 0 1", "h1h5")]   // on the rank: …d4 is illegal
+    [InlineData("8/5k2/8/3p4/8/8/8/1B2K3 w - - 0 1", "b1a2")]  // on the diagonal behind it
+    public void APawnThatCannotAdvanceIsPinned(string fen, string uci)
+        => Assert.Contains("pins pawn to king (absolute)", Explain(fen, uci, "+0.00"));
+
+    [Fact]
+    public void APawnInFrontOfARookIsNotWorthCallingPinned()
+        => Assert.DoesNotContain("pins pawn", Explain("8/8/8/r2p4/8/8/8/4K2R w - - 0 1", "h1h5", "+0.00"));
+
+    [Fact]
+    public void TheThreatListDoesNotPinAPieceThatTakesThePinner()
+    {
+        // 15.Bg5: the f6 bishop can take it (Bxg5), so it's neither pinned nor x-rayed to Kd8.
+        string fen = "r1bk3r/1pp2pQp/p2q1b2/8/8/1P6/1PP2PPP/RNB1R1K1 w - - 0 15";
+        string pv = "c1g5 c8e6 g7h8 d8d7 h8f6 a8g8";
+        var (shown, threats, _) = ConsoleOutputFormatter.ComposeMoveLine("c1g5", fen,
+            new List<string> { pv }, "+7.88", "+7.88", includeThreats: true);
+        Assert.DoesNotContain("pins", threats);
+        Assert.DoesNotContain("pins", shown);
+        Assert.DoesNotContain("x-ray", shown);
+    }
+
     // ------------------------------------------------------------ smothered mate
 
     [Fact]
