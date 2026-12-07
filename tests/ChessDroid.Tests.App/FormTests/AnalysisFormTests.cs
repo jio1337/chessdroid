@@ -13,6 +13,38 @@ public class AnalysisFormTests
     // Out of every book: White to move, a quiet middlegame.
     private const string MateInOne = "7k/6pp/8/8/8/8/8/R5K1 w - - 0 1";   // Ra8#
     private const string Middlegame = "r1bq1rk1/pp3ppp/2n1pn2/3p4/1bPP4/2N1PN2/PP3PPP/R2QKB1R w KQ - 0 8";
+    // Black two pawns down; 1.Nxd5 Rxd5 is a knight trade. The material alone (Black still two
+    // pawns down after ...Rxd5) made it "wins knight".
+    private const string TwoPawnsDownBeforeNxd5 = "3r1rk1/ppp2p2/8/3n4/8/2N5/PPP2PPP/4RRK1 w - - 0 1";
+
+    [Fact]
+    public void TheConsoleIsToldWhatTheMoveIntoThePositionCaptured() => FormTestHost.Run(d =>
+    {
+        d.LoadFen(TwoPawnsDownBeforeNxd5);
+        Assert.Null(d.PreviousMoveForBoard);                     // a loaded position: no move into it
+        d.UserMove("c3d5");
+        Assert.Equal("d5", d.PreviousMoveForBoard!.CapturedOn);  // Nxd5 took the knight
+        d.UserMove("d8d5");
+        Assert.Equal("d5", d.PreviousMoveForBoard!.CapturedOn);  // ...Rxd5 took it back
+        d.UserMove("g2g3");
+        Assert.Null(d.PreviousMoveForBoard!.CapturedOn);         // a quiet move
+        d.Click("Previous");
+        Assert.Equal("d5", d.PreviousMoveForBoard!.CapturedOn);
+        d.Click("Previous");
+        Assert.Equal("d5", d.PreviousMoveForBoard!.CapturedOn);
+        d.Click("Previous");
+        Assert.Null(d.PreviousMoveForBoard);
+    });
+
+    [EngineFact]
+    public void TakingBackAKnightReadsAsARecaptureWhateverTheMaterial() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(10);
+        await d.AnalyseAfter(() => d.LoadFen(TwoPawnsDownBeforeNxd5));
+        await d.AnalyseAfter(() => d.UserMove("c3d5"));
+        Assert.Contains("recaptures knight", d.AnalysisText);
+        Assert.DoesNotContain("wins knight", d.AnalysisText);
+    });
 
     [EngineFact]
     public void APositionGetsItsLinesArrowAndEvalAndRevisitingItUsesTheCache() => FormTestHost.Run(async d =>

@@ -383,6 +383,9 @@ namespace ChessDroid
                 MovesExplanation.GenerateMoveExplanation);
             consoleFormatter.OnSeeLineClicked  += _nav.InsertLine;
             consoleFormatter.CurrentNodeProvider = () => moveTree.CurrentNode; // review step links
+            // The move into the analysed position ("recaptures" vs "wins"): only when the tree's
+            // current node is that position, so a stale or browsed-away node never answers.
+            consoleFormatter.PreviousMoveFor = fen => PreviousMove.For(moveTree?.CurrentNode, fen);
             consoleFormatter.OnNavigateToNode  += node =>
             {
                 moveListBox.ActivateNode(node);

@@ -667,6 +667,10 @@ internal sealed class FormDriver
         Analysis.ReviewLookup[node] = new MoveReviewResult { Node = node, Symbol = symbol };
     }
 
+    /// <summary>What the console is told about the move into the board's position ("recaptures" vs "wins"); null when unknown.</summary>
+    public ChessDroid.Services.PreviousMove? PreviousMoveForBoard =>
+        Get<ChessDroid.Services.ConsoleOutputFormatter>("consoleFormatter").PreviousMoveFor?.Invoke(Board.GetFEN());
+
     /// <summary>Clicks an engine line in the console to play it into the move list (<paramref name="pvUci"/> from the current position).</summary>
     public void ClickConsoleLine(string pvUci)
     {

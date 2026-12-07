@@ -15,6 +15,12 @@ namespace ChessDroid.Services
         private readonly AppConfig config;
         private readonly Func<string, string, List<string>, string, string> generateExplanation;
 
+        /// <summary>
+        /// The move that led to a position (FEN), from the move tree; null when unknown. Decides
+        /// "recaptures" vs "wins" in place of a guess from the material — see <see cref="PreviousMove"/>.
+        /// </summary>
+        public Func<string, PreviousMove?>? PreviousMoveFor { get; set; }
+
         // Clickable marker infrastructure — supports eval click (PV), count navigation, game review, line expand
         private enum ClickAction { InsertPv, NavigateToNode, ShowGameReview, ExpandLine, ExpandLiveLine, CollapseLines }
         private sealed class ClickMarker
@@ -221,7 +227,37 @@ namespace ChessDroid.Services
             string firstMove, string completeFen, List<string> pvs, string evaluation,
             bool showThreats, bool showExplanation, string? overrideExplanation, string? bestEvaluation = null)
             => ComposeMoveLine(firstMove, completeFen, pvs, evaluation, bestEvaluation,
-                showThreats && config?.ShowThreats == true, showExplanation, overrideExplanation, generateExplanation);
+                showThreats && config?.ShowThreats == true, showExplanation, overrideExplanation, generateExplanation,
+                PreviousMoveFor?.Invoke(completeFen));
+
+        private static readonly System.Text.RegularExpressions.Regex CaptureWording =
+            new(@"^(?:wins|recaptures) (pawn|knight|bishop|rook|queen)$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>
+        /// "recaptures X" when <paramref name="move"/> takes back on the square the previous move
+        /// just captured on, "wins X" otherwise. MovesExplanation can only guess from the material
+        /// (a capture that levels it is "probably" a recapture), which is wrong whenever the
+        /// material was already uneven: two pawns down, 1.Nxd5 Rxd5 read "wins knight".
+        /// </summary>
+        internal static string RecaptureWording(string explanation, string move, string fen, PreviousMove previous)
+        {
+            if (string.IsNullOrEmpty(explanation) || move.Length < 4) return explanation;
+            var board = ChessBoard.FromFEN(fen);
+            char mover = board.GetPiece('8' - move[1], move[0] - 'a');
+            char target = board.GetPiece('8' - move[3], move[2] - 'a');
+            bool capture = (target != '.' && char.IsUpper(target) != char.IsUpper(mover))
+                           || (char.ToLower(mover) == 'p' && move[0] != move[2]);
+            if (!capture) return explanation;
+
+            bool takesBack = previous.CapturedOn == move.Substring(2, 2);
+            string[] parts = explanation.Split(", ");
+            for (int i = 0; i < parts.Length; i++)
+            {
+                var m = CaptureWording.Match(parts[i]);
+                if (m.Success) parts[i] = (takesBack ? "recaptures " : "wins ") + m.Groups[1].Value;
+            }
+            return string.Join(", ", parts);
+        }
 
         /// <summary>
         /// Pure composition of one analysis line's explanation / ⚔ threats / 🛡 defenses. Public
@@ -233,7 +269,7 @@ namespace ChessDroid.Services
         public static (string explanation, string threatsText, string defensesText) ComposeMoveLine(
             string firstMove, string completeFen, List<string> pvs, string evaluation, string? bestEvaluation,
             bool includeThreats, bool showExplanation = true, string? overrideExplanation = null,
-            Func<string, string, List<string>, string, string>? explain = null)
+            Func<string, string, List<string>, string, string>? explain = null, PreviousMove? previous = null)
         {
             explain ??= MovesExplanation.GenerateMoveExplanation;
 
@@ -249,6 +285,8 @@ namespace ChessDroid.Services
                     ? overrideExplanation
                     : explain(firstMove, completeFen, pvs, evaluation))
                 : "";
+            if (previous != null)
+                explanation = RecaptureWording(explanation, firstMove, completeFen, previous);
 
             // A brilliant sacrifice that forces mate: "sacrifices queen for decisive advantage"
             // undersells it and hides what the move does. Keep the piece, but say what it leads
