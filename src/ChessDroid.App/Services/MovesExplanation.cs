@@ -484,8 +484,7 @@ namespace ChessDroid.Services
                 // OPENING ANALYSIS (controlled by ShowOpeningPrinciples toggle)
                 if (ExplanationFormatter.Features.ShowOpeningPrinciples && reasons.Count < 2)
                 {
-                    int estimatedPly = 2;
-                    string? openingInfo = AdvancedAnalysis.GetOpeningMoveDescription(bestMove, estimatedPly, piece);
+                    string? openingInfo = AdvancedAnalysis.GetOpeningMoveDescription(bestMove, PlyOf(fen), piece);
                     if (!string.IsNullOrEmpty(openingInfo) && !reasons.Contains(openingInfo))
                         reasons.Add(openingInfo);
                 }
@@ -710,6 +709,19 @@ namespace ChessDroid.Services
         /// <summary>
         /// Converts a UCI move to SAN notation for display
         /// </summary>
+        /// <summary>
+        /// Plies played before this position, from the FEN's move number and side to move;
+        /// int.MaxValue when the FEN has no move number, so nothing counts as the opening.
+        /// </summary>
+        internal static int PlyOf(string fen)
+        {
+            string[] f = fen.Split(' ');
+            if (f.Length < 6 || !int.TryParse(f[5], System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int move) || move < 1)
+                return int.MaxValue;
+            return 2 * (move - 1) + (f[1] == "b" ? 1 : 0);
+        }
+
         private static string ConvertUciToSan(string uciMove, string fen)
         {
             try

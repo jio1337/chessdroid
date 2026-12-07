@@ -385,4 +385,8 @@ public class ExplainerClaimTests
         Assert.DoesNotContain("opening principle", Explain("6k1/4bp2/8/4Pp1p/8/1P6/PBKQ1P1q/8 w - - 0 46",
             "d2d4", "+0.38", "d2d4", "g8f8", "b2c1", "h2g2"));
     }
+
+    [Fact]
+    public void ACentralPawnLateInTheGameIsNoOpeningPrinciple()
+        => Assert.DoesNotContain("opening principle", Explain("4k3/8/8/8/8/8/4P3/4K3 w - - 0 30", "e2e4"));
 }
