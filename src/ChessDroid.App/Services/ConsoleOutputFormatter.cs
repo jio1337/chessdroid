@@ -265,6 +265,57 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
+        /// A zwischenzug is a check played instead of a capture that was there to be made — and
+        /// the line makes that capture on its next move (14.Re1+ Be6 Qxf6, Mackenzie–Hosmer).
+        /// MovesExplanation only sees a check while some enemy piece hangs, and always said
+        /// "before recapturing" and named the most valuable hanging piece: a check whose line
+        /// never takes anything read as a zwischenzug, and 14.Re1+ read "check before recapturing
+        /// rook" though the line takes the bishop and nothing had been captured. Now the line's
+        /// capture decides: "recapturing" when the previous move captured on that square,
+        /// "taking" otherwise; no such capture, no zwischenzug.
+        /// </summary>
+        internal static string ZwischenzugWording(string explanation, string move, string fen, List<string>? pvs, PreviousMove? previous)
+        {
+            if (string.IsNullOrEmpty(explanation) || !explanation.Contains("zwischenzug", StringComparison.Ordinal))
+                return explanation;
+
+            string? keep = null;
+            var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (move.Length >= 4 && plies is { Length: >= 3 } && plies[1].Length >= 4 && plies[2].Length >= 4)
+            {
+                string square = plies[2].Substring(2, 2);
+                int row = '8' - square[1], col = square[0] - 'a';
+                var board = ChessBoard.FromFEN(fen);
+                char mover = board.GetPiece('8' - move[1], move[0] - 'a');
+                char taken = board.GetPiece(row, col);
+                bool moverWhite = char.IsUpper(mover);
+                // An enemy piece we could already take now, still there after the reply.
+                if (mover != '.' && taken != '.' && char.IsUpper(taken) != moverWhite && move.Substring(2, 2) != square &&
+                    ChessUtilities.IsSquareAttackedBy(board, row, col, moverWhite))
+                {
+                    string[] parts0 = fen.Split(' ');
+                    string castling = parts0.Length > 2 ? parts0[2] : "-", ep = parts0.Length > 3 ? parts0[3] : "-";
+                    var after = ChessBoard.FromFEN(fen);
+                    ChessRulesService.ApplyUciMove(after, plies[0], ref castling, ref ep);
+                    ChessRulesService.ApplyUciMove(after, plies[1], ref castling, ref ep);
+                    if (after.GetPiece(row, col) == taken)
+                    {
+                        string verb = previous?.CapturedOn == square ? "recapturing" : "taking";
+                        keep = $"zwischenzug (check before {verb} {ChessUtilities.GetPieceName(PieceHelper.GetPieceType(taken))})";
+                    }
+                }
+            }
+
+            var parts = explanation.Split(", ").ToList();
+            for (int i = parts.Count - 1; i >= 0; i--)
+            {
+                if (!parts[i].StartsWith("zwischenzug", StringComparison.Ordinal)) continue;
+                if (keep != null) parts[i] = keep; else parts.RemoveAt(i);
+            }
+            return string.Join(", ", parts);
+        }
+
+        /// <summary>
         /// Pure composition of one analysis line's explanation / ⚔ threats / 🛡 defenses. Public
         /// and static so the explanation audit harness runs exactly what the app shows.
         /// <paramref name="bestEvaluation"/> (the top line's eval) lets a line whose own PV just
@@ -292,6 +343,8 @@ namespace ChessDroid.Services
                 : "";
             if (previous != null)
                 explanation = RecaptureWording(explanation, firstMove, completeFen, previous);
+            string unfiltered = explanation; // for the fallback when every claim is dropped
+            explanation = ZwischenzugWording(explanation, firstMove, completeFen, pvs, previous);
 
             // A brilliant sacrifice that forces mate: "sacrifices queen for decisive advantage"
             // undersells it and hides what the move does. Keep the piece, but say what it leads
@@ -476,7 +529,7 @@ namespace ChessDroid.Services
                 }
 
                 // Every claim refuted: fall back to the usual evaluation wording rather than nothing.
-                if (string.IsNullOrWhiteSpace(cleanedExplanation) && !string.IsNullOrWhiteSpace(explanation))
+                if (string.IsNullOrWhiteSpace(cleanedExplanation) && !string.IsNullOrWhiteSpace(unfiltered))
                     cleanedExplanation = LineMaterialOutcome.DescribeEvaluationAfter(firstMove, completeFen, evaluation) ?? "";
             }
 

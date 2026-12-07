@@ -176,6 +176,44 @@ public class ExplainerClaimTests
         Assert.Equal("discovered check, wins rook", wording);
     }
 
+    // ------------------------------------------------------------ zwischenzug
+
+    // 1...Bxf3 took a knight; 2.Qd5+ checks first and takes the bishop back next move.
+    private const string AfterBxf3 = "6k1/6pp/8/8/8/5b2/5PPP/3Q2K1 w - - 0 1";
+    private const string QdFiveLine = "d1d5 g8h8 d5f3";
+
+    private static string Shown(string fen, string uci, string pv, PreviousMove? previous, string eval = "+0.50")
+        => ConsoleOutputFormatter.ComposeMoveLine(uci, fen, new List<string> { pv }, eval, eval,
+            includeThreats: false, previous: previous).explanation;
+
+    [Fact]
+    public void ACheckBeforeTakingBackWhatWasJustCapturedIsAZwischenzug()
+        => Assert.Contains("zwischenzug (check before recapturing bishop)",
+            Shown(AfterBxf3, "d1d5", QdFiveLine, new PreviousMove("f3")));
+
+    [Fact]
+    public void WithoutACaptureJustBeforeItIsTakingNotRecapturing()
+    {
+        Assert.Contains("zwischenzug (check before taking bishop)", Shown(AfterBxf3, "d1d5", QdFiveLine, new PreviousMove(CapturedOn: null)));
+        Assert.Contains("zwischenzug (check before taking bishop)", Shown(AfterBxf3, "d1d5", QdFiveLine, null));
+    }
+
+    [Fact]
+    public void ACheckWhoseLineNeverTakesIsNoZwischenzug()
+        => Assert.DoesNotContain("zwischenzug",
+            Shown(AfterBxf3, "d1d5", "d1d5 g8h8 d5d8", new PreviousMove("f3")));
+
+    [Fact]
+    public void TheZwischenzugNamesWhatTheLineTakes()
+    {
+        // 14.Re1+ Be6 Qxf6 (Mackenzie–Hosmer): the check comes before taking the bishop that
+        // attacked the queen. It used to say "before recapturing rook" — nothing had been
+        // captured, and the h8 rook isn't what the line takes.
+        string fen = "r1b1k2r/1pp2pQp/p2q1b2/8/8/1P6/1PP2PPP/RNB2RK1 w kq - 0 14";
+        string shown = Shown(fen, "f1e1", "f1e1 c8e6 g7f6 h8g8", new PreviousMove(CapturedOn: null), "+5.12");
+        Assert.StartsWith("zwischenzug (check before taking bishop)", shown);
+    }
+
     // ------------------------------------------------------------ pins
 
     [Fact]

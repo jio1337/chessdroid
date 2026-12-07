@@ -301,7 +301,7 @@ public class ExplanationAuditRegressionTests
 
     [Fact]
     public void BestMoveCheckBeforeRecapturingIsAZwischenzug()
-        => Assert.StartsWith("zwischenzug (check before recapturing rook)", Explain("Mackenzie-Hosmer", "14.Re1+", "f1e1"));
+        => Assert.StartsWith("zwischenzug (check before taking bishop)", Explain("Mackenzie-Hosmer", "14.Re1+", "f1e1"));
 
     // A gain promised by a line a Mistake below best, whose continuation wins nothing, isn't
     // real: 14.Re1 (-4.17 vs 14.Qxd2 -0.83) "traps knight" — the d2 knight is never taken.
