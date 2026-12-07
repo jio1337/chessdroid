@@ -95,4 +95,14 @@ public class ExplainerClaimTests
         string exp = Explain("rnbq1rk1/pppn1ppp/4p3/3pP3/1b1P4/2NB1N2/PPP2PPP/R1BQK2R w KQ - 0 1", "d3h7", "+0.50");
         Assert.Contains("Greek Gift", exp);
     }
+
+    // ------------------------------------------------------------ desperado
+
+    [Fact]
+    public void APawnTakingARookIsNotADesperado()
+    {
+        // The d4 pawn is attacked by the queen and can't move on; dxe5 simply wins a rook.
+        string exp = Explain("4k3/8/3q4/4r3/3P4/8/8/4K3 w - - 0 1", "d4e5", "+3.00");
+        Assert.DoesNotContain("desperado", exp);
+    }
 }

@@ -184,8 +184,12 @@ namespace ChessDroid.Services
                                     board, destRank, destFile, targetPiece, srcRank, srcFile);
                                 if (!capturingOurAttacker)
                                 {
+                                    // A desperado sells a doomed piece for something worth no more
+                                    // than itself; taking more than it's worth (a pawn taking a rook)
+                                    // simply wins material.
                                     PieceType capturedType = PieceHelper.GetPieceType(targetPiece);
-                                    if (ChessUtilities.GetPieceValue(capturedType) >= 3)
+                                    int capturedValue = ChessUtilities.GetPieceValue(capturedType);
+                                    if (capturedValue >= 3 && capturedValue <= ChessUtilities.GetPieceValue(pieceType))
                                         reasons.Add($"desperado — captures {ChessUtilities.GetPieceName(capturedType)} before recapture");
                                 }
                             }
