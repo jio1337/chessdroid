@@ -297,7 +297,7 @@ namespace ChessDroid.Services
                     // say what's given up (pawn pushes keep their "e-pawn break" etc.). A pawn push
                     // whose point was an attack that just got dropped is a pawn sacrifice too
                     // (15.c3 "attacks queen" …Nxc3).
-                    string? sac = LineMaterialOutcome.DescribeSacrifice(firstMove, completeFen, evaluation);
+                    string? sac = LineMaterialOutcome.DescribeSacrifice(firstMove, completeFen, evaluation, pvs);
                     bool attackDropped = cleanedExplanation != beforeDrop;
                     bool pieceNotPawn = sac != null && (attackDropped || !sac.EndsWith(" pawn", StringComparison.Ordinal));
                     bool alreadySaid = System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"sacrific|gives up|loses ");

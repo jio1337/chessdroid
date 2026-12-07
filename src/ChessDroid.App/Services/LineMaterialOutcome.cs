@@ -345,8 +345,10 @@ namespace ChessDroid.Services
         }
 
         /// <summary>"sacrifices knight" for the piece <paramref name="move"/> moves, when the engine
-        /// still rates the line ~equal or better for the mover; otherwise null.</summary>
-        public static string? DescribeSacrifice(string move, string fen, string? lineEval)
+        /// still rates the line ~equal or better for the mover; otherwise null. With the engine
+        /// lines (<paramref name="pvs"/>), not when the captures on that square leave the mover level
+        /// or ahead: 35.Rxf2 Bxf2 Qxf2 gives the rook for two minor pieces.</summary>
+        public static string? DescribeSacrifice(string move, string fen, string? lineEval, List<string>? pvs = null)
         {
             try
             {
@@ -362,9 +364,31 @@ namespace ChessDroid.Services
                 // Taking something worth about as much (Bxc6 dxc6) is a trade, not a sacrifice.
                 char captured = board.GetPiece('8' - move[3], move[2] - 'a');
                 if (captured != '.' && Value(captured) >= Value(piece) - 1) return null;
+                if (ExchangeOnSquare(move, fen, pvs) is >= 0) return null;
                 return $"sacrifices {Name(piece)}";
             }
             catch { return null; }
+        }
+
+        /// <summary>
+        /// The mover's material change once the line's captures on the square <paramref name="move"/>
+        /// lands on stop: 35.Rxf2 Bxf2 Qxf2 is +1 (rook for knight and bishop), Bxb6 axb6 is -2.
+        /// Null without a line for the move.
+        /// </summary>
+        private static int? ExchangeOnSquare(string move, string fen, List<string>? pvs)
+        {
+            var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (plies == null || plies.Length == 0) return null;
+            string[] parts = fen.Split(' ');
+            bool moverWhite = parts.Length > 1 && parts[1] == "w";
+            var b = ChessBoard.FromFEN(fen);
+            string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+            int start = Balance(b, moverWhite);
+            string dest = move.Substring(2, 2);
+            ChessRulesService.ApplyUciMove(b, plies[0], ref castling, ref ep);
+            for (int i = 1; i < plies.Length && plies[i].Length >= 4 && plies[i].Substring(2, 2) == dest; i++)
+                ChessRulesService.ApplyUciMove(b, plies[i], ref castling, ref ep);
+            return Balance(b, moverWhite) - start;
         }
 
         /// <summary>"gives up pawn (Bxc4)": the moved piece and the reply that takes it.</summary>

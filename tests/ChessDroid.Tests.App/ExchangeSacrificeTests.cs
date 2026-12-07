@@ -25,6 +25,25 @@ public class ExchangeSacrificeTests
         Assert.DoesNotContain("exchange sacrifice", text);
     }
 
+    // The console said "sacrifices rook" for a rook given for two minor pieces: it saw the rook
+    // taken and stopped there, without the line taking back on the same square.
+    [Theory]
+    // Petrosian–Antoshin, URS-ch 1957: 35.Rxf2 Bxf2 Qxf2.
+    [InlineData("5rk1/5p1p/6p1/8/2qPP3/2B1bR2/4NnPP/5Q1K w - - 0 35",
+        "f3f2 e3f2 f1f2 f7f5 e4e5 f8a8 f2e1 a8a3 d4d5 c4d5 h2h3 a3b3 e2d4 b3b8 e5e6 d5e4 e1a1", "+2.76")]
+    // 11.Rxf2 Nxf2 Kxf2 (CCRL Blitz).
+    [InlineData("r1bqk2r/1pp2ppp/p1np4/4p3/PP2P1n1/2PP1N2/B2N1bPP/R1BQ1RK1 w kq - 0 11",
+        "f1f2 g4f2 g1f2 e8g8 d2f1 g8h8 f1e3 c6e7 f2g1 d8e8 f3h4 c8e6 h2h3 e7g6 h4g6 h7g6 c1d2 f7f5 a2e6", "+2.29")]
+    // 14...Rxc6 Nxc6 bxc6 (German Amateur Ch).
+    [InlineData("2r1k2r/pp3ppp/2B1pn2/q2pN3/1b1PbPP1/2N1B2P/PPPQ4/R3K1R1 b Qk - 0 14",
+        "c8c6 e5c6 b7c6 a2a3 e4g6 a1c1 b4c3 d2c3 a5c7 e3d2 f6e4 c3e3 e8g8 d2b4 f8e8 g1g2 c7d8", "+0.14")]
+    public void ARookForTwoMinorPiecesIsNotASacrifice(string fen, string pv, string eval)
+    {
+        string move = pv.Split(' ')[0];
+        var (text, _, _) = ConsoleOutputFormatter.ComposeMoveLine(move, fen, new List<string> { pv }, eval, eval, includeThreats: true);
+        Assert.DoesNotContain("sacrific", text);
+    }
+
     [Theory]
     // ...Rxd5 Rxd5: the rook for the knight, and the engine says Black is fine.
     [InlineData("3r2k1/ppp2ppp/8/3N4/8/8/PPP2PPP/3R2K1 b - - 0 1", "d8d5", "-0.10")]
