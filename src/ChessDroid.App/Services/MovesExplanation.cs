@@ -455,18 +455,6 @@ namespace ChessDroid.Services
                         reasons.Add(tempoAttack);
                 }
 
-                // Basic positional considerations (fallback) - skip if piece will be immediately recaptured
-                if (ExplanationFormatter.Features.ShowPositionalAnalysis && reasons.Count < 2 && !pieceWillBeRecaptured)
-                {
-                    if (pieceType == PieceType.Knight || pieceType == PieceType.Bishop)
-                    {
-                        if (destFile >= 2 && destFile <= 5 && destRank >= 2 && destRank <= 5)
-                        {
-                            reasons.Add($"centralizes {ChessUtilities.GetPieceName(pieceType)} to {ChessUtilities.GetSquareName(destRank, destFile)}");
-                        }
-                    }
-                }
-
                 // After positional labels, check if the move also newly attacks an undefended pawn —
                 // a threat worth mentioning even when the piece isn't being recaptured
                 if (ExplanationFormatter.Features.ShowTacticalAnalysis && reasons.Count < 2 && !pieceWillBeRecaptured)

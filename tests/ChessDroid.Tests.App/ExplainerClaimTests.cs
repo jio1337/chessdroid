@@ -341,4 +341,13 @@ public class ExplainerClaimTests
     [InlineData("6k1/5ppp/8/8/8/8/5PPP/1R4K1 b - - 0 1", "g8h8", "Mate in +2", "can't avoid checkmate (mate in 2)")]
     public void MateCountsHaveNoSign(string fen, string uci, string eval, string expected)
         => Assert.Equal(expected, Explain(fen, uci, eval));
+
+    // ------------------------------------------------------------ positional wording
+
+    [Theory]
+    [InlineData("4k3/8/8/8/8/8/3N4/4K3 w - - 0 1", "d2e4")]   // Ne4: a knight on a central square
+    [InlineData("4k3/8/8/8/8/8/8/4KN2 w - - 0 1", "f1e3")]    // Ne3
+    [InlineData("4k3/8/8/8/8/8/8/4KB2 w - - 0 1", "f1c4")]    // Bc4
+    public void AMinorPieceOnAMiddleSquareIsNotCalledCentralized(string fen, string uci)
+        => Assert.DoesNotContain("centralizes", Explain(fen, uci));
 }
