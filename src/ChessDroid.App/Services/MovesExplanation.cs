@@ -466,7 +466,7 @@ namespace ChessDroid.Services
 
                 // Development moves - skip if piece will be immediately recaptured
                 if (ExplanationFormatter.Features.ShowPositionalAnalysis && reasons.Count < 2 && !pieceWillBeRecaptured &&
-                    (srcRank == 0 || srcRank == 7) && (pieceType == PieceType.Knight || pieceType == PieceType.Bishop))
+                    srcRank == (isWhite ? 7 : 0) && (pieceType == PieceType.Knight || pieceType == PieceType.Bishop))
                 {
                     reasons.Add("develops");
                 }

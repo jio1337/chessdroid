@@ -361,4 +361,12 @@ public class ExplainerClaimTests
         Assert.Matches(@"(^|, )develops(,|$)", exp);
         Assert.DoesNotContain("good square", exp);
     }
+
+    [Fact]
+    public void APieceLeavingTheOpponentsBackRankDoesNotDevelop()
+    {
+        // Chigorin-Rubinstein, Karlsbad 1907, 64.Bd7: White's bishop leaving e8.
+        Assert.DoesNotContain("develops", Explain("4B3/8/1p4n1/p3P1k1/P3Kp1p/1P6/8/8 w - - 0 64",
+            "e8d7", "-5.51", "e8d7", "f4f3", "e4e3", "g6e5", "d7c8", "f3f2", "e3f2", "e5f4"));
+    }
 }
