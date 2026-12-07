@@ -119,4 +119,13 @@ public class ExplainerClaimTests
         Assert.DoesNotContain("rook,", shown.Replace("activates rook", ""));
         Assert.DoesNotContain("wins", shown);
     }
+
+    // ------------------------------------------------------------ en passant capture
+
+    [Fact]
+    public void AnEnPassantCaptureIsACapture()
+    {
+        string exp = Explain("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6");
+        Assert.Contains("wins pawn", exp);
+    }
 }

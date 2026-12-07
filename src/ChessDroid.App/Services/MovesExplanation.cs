@@ -96,6 +96,20 @@ namespace ChessDroid.Services
                     return kingside ? "castles kingside, activates rook" : "castles queenside, activates rook";
                 }
 
+                // En passant: the pawn lands on an empty square and takes the pawn beside it. Put
+                // that pawn on the landing square so the rest reads it as the capture it is (it
+                // used to say "advances passed pawn").
+                if (pieceType == PieceType.Pawn && srcFile != destFile && targetPiece == '.')
+                {
+                    char passed = board.GetPiece(srcRank, destFile);
+                    if (passed == (isWhite ? 'p' : 'P'))
+                    {
+                        board.SetPiece(srcRank, destFile, '.');
+                        board.SetPiece(destRank, destFile, passed);
+                        targetPiece = passed;
+                    }
+                }
+
                 List<string> reasons = new List<string>();
 
                 // Create a temporary board with the move applied to check for tactics (using pooling)
