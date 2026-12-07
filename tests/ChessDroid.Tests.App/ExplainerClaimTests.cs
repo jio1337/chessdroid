@@ -201,6 +201,17 @@ public class ExplainerClaimTests
         Assert.DoesNotContain("promotion", threats);
     }
 
+    // ------------------------------------------------------------ promotion piece
+
+    [Fact]
+    public void TheNewQueenIsWhatGetsAnalysed()
+    {
+        // e8=Q+ checks the h5 king and hits the b8 knight.
+        string exp = Explain("1n6/4P3/8/7k/8/8/8/4K3 w - - 0 1", "e7e8q", "+9.00");
+        Assert.Contains("promotes to Q", exp);
+        Assert.Contains("forks king and knight", exp);
+    }
+
     // ------------------------------------------------------------ mate wording
 
     [Theory]

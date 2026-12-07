@@ -120,12 +120,18 @@ namespace ChessDroid.Services
                 // Create a temporary board with the move applied to check for tactics (using pooling)
                 using var pooled = BoardPool.Rent(board);
                 ChessBoard tempBoard = pooled.Board;
-                tempBoard.SetPiece(destRank, destFile, piece);
+                // What stands on the destination afterwards: the new piece for a promotion. It used
+                // to be the pawn, so e8=Q+ "checked" and "forked" nothing.
+                char landed = piece;
+                if (pieceType == PieceType.Pawn && bestMove.Length > 4 && "qrbn".Contains(char.ToLowerInvariant(bestMove[4])))
+                    landed = isWhite ? char.ToUpperInvariant(bestMove[4]) : char.ToLowerInvariant(bestMove[4]);
+                PieceType landedType = PieceHelper.GetPieceType(landed);
+                tempBoard.SetPiece(destRank, destFile, landed);
                 tempBoard.SetPiece(srcRank, srcFile, '.');
 
                 // Check if piece will be immediately recaptured (gives check OR captures on defended square)
                 // If so, most threats are "phantom" - they won't materialize
-                bool pieceWillBeRecaptured = IsPieceImmediatelyRecapturable(tempBoard, destRank, destFile, piece, isWhite, board);
+                bool pieceWillBeRecaptured = IsPieceImmediatelyRecapturable(tempBoard, destRank, destFile, landed, isWhite, board);
 
                 // Uncovered blunder: the move leaves a piece of ours (other than the mover) newly en
                 // prise, e.g. ...Bd7-e8 opening the d-file so Rd1xd8 wins the queen. Not reported when
@@ -203,7 +209,7 @@ namespace ChessDroid.Services
                     if (reasons.Count < 2 && !pieceWillBeRecaptured)
                     {
                         string? threatCreation = StockfishFeatures.DetectThreatCreation(
-                            board, tempBoard, destRank, destFile, piece, isWhite);
+                            board, tempBoard, destRank, destFile, landed, isWhite);
 
                         if (!string.IsNullOrEmpty(threatCreation))
                             reasons.Add(threatCreation);
@@ -212,7 +218,7 @@ namespace ChessDroid.Services
                     // Check for tactical patterns SECOND (after singular/threat detection)
                     // Pass both original board and temp board for discovered attack detection
                     string[]? movePlies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    string? tacticalPattern = DetectTacticalPattern(board, tempBoard, srcRank, srcFile, destRank, destFile, piece, pieceType, isWhite, fen, movePlies);
+                    string? tacticalPattern = DetectTacticalPattern(board, tempBoard, srcRank, srcFile, destRank, destFile, landed, landedType, isWhite, fen, movePlies);
                     if (!string.IsNullOrEmpty(tacticalPattern))
                     {
                         reasons.Add(tacticalPattern);
@@ -221,7 +227,7 @@ namespace ChessDroid.Services
                     // Overloading: our quiet move threatens a piece whose only defender is already guarding something else
                     if (reasons.Count < 2 && targetPiece == '.')
                     {
-                        string? overloadInfo = DetectOverloading(board, tempBoard, destRank, destFile, piece, isWhite);
+                        string? overloadInfo = DetectOverloading(board, tempBoard, destRank, destFile, landed, isWhite);
                         if (!string.IsNullOrEmpty(overloadInfo))
                             reasons.Add(overloadInfo);
                     }
@@ -471,7 +477,7 @@ namespace ChessDroid.Services
                 // a threat worth mentioning even when the piece isn't being recaptured
                 if (ExplanationFormatter.Features.ShowTacticalAnalysis && reasons.Count < 2 && !pieceWillBeRecaptured)
                 {
-                    string? pawnAttack = DetectNewUndefendedPawnAttack(board, tempBoard, destRank, destFile, piece, isWhite);
+                    string? pawnAttack = DetectNewUndefendedPawnAttack(board, tempBoard, destRank, destFile, landed, isWhite);
                     if (!string.IsNullOrEmpty(pawnAttack))
                         reasons.Add(pawnAttack);
                 }
