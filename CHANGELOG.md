@@ -7,6 +7,58 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.23.1] - 2026-12-07
+
+A release about the move explanations: the text next to each engine line. A full audit of the
+code that writes it found claims that the position didn't support: tactics that weren't there,
+weaknesses that already existed, Chess960 castling read as winning a rook. Each was checked
+against more than 33,000 recorded engine lines before and after the fix, and each fix has its
+own test. The test suite grew from 854 to 920 tests.
+
+### Changed
+- **En passant is named** — An en passant capture reads "takes en passant". The move itself (exf6) doesn't show it.
+- **Mate counts have no sign** — "forced checkmate (mate in 3)" instead of "(mate in -3)". The engine's sign is from White's point of view, which only confused the text.
+- **Pawns pinned to the king are pins** — Qh5 against f7 and e8 reads "pins pawn to king". It used to read "x-ray attack on king", or nothing. Pawns "pinned" to other pieces are still left out.
+- **Zwischenzug names what it takes** — "check before taking bishop", or "check before recapturing bishop" when the opponent has just captured on that square. It used to always say "recapturing", naming whichever enemy piece was hanging.
+
+### Fixed
+
+**Captures and trades**
+- A defended capture read as losing material, so a rook taking back a bishop could read "exchange sacrifice".
+- "recaptures" or "wins" was guessed from the material. It now comes from the move that led to the position: a knight trade with Black two pawns down read "wins knight". Taking back a piece that had only taken a pawn (…Rxg5 for a pawn, then Bxg5+) reads "wins".
+- A rook given for two minor pieces in the line read "sacrifices rook".
+- En passant read as a plain pawn move ("advances passed pawn"), and the line's material missed the pawn taken that way.
+- Chess960 castling read as "wins rook", and the line's material counted the castling rook as won ("loses bishop for rook").
+- "desperado" for a capture that simply wins material, such as a pawn taking a rook.
+
+**Tactics that weren't there**
+- "back rank mate threat" for a check the opponent just takes (…Rd1+ Rxd1). A quiet move on the back rank now counts only if mate really follows.
+- "Greek Gift sacrifice" for Bxh7+ / …Bxh2+ when the king can't take the bishop.
+- "pins" when the pinned piece can simply take the pinner (Bg5 against Bf6 and Kd8). The same applies to the threat list's pins and to x-rays.
+- "zwischenzug" for any check while some enemy piece hangs. Now the line must make a capture that was already good before the check.
+- "removes defender" when the piece it guarded just moves away. The line must now win that piece.
+- "overloads … defending king", and overloads where another piece covers the second target once the defender moves.
+- "smothered mate" for a knight check the opponent can take.
+- "threatens promotion", in the text and the threat list, for a pawn with a piece in front of it and nothing to take.
+- "controls center" and other positional praise for a capture with check that is simply taken back (…Rxd1+ Rxd1).
+- The threat list showed "en passant capture available" after a move that let the chance expire.
+
+**Things that were missed**
+- A promotion was analysed with the pawn still on the last rank, so the new queen's check or fork went unmentioned.
+- Perpetual check was never detected. It now reads "perpetual check" when the engine's line keeps checking and repeats.
+
+**Pawn structure**
+- "creates isolated / doubled pawn for opponent" for pawns that were already isolated or doubled. In the recorded games that was 393 of 696 isolated-pawn claims, and every doubled-pawn claim. A recapture in the line now counts: Bxc6 dxc6 doubles the c-pawns.
+
+**Without an engine**
+- With no engine configured, every move overwrote the status bar with "Analyzing…" and nothing followed. The Position Editor left "Restarting engine…" in it for good. Saved analysis from a PGN and the opening book still show.
+
+### Development
+- **CI can be started by hand** (`workflow_dispatch`), for when GitHub drops a push event.
+- **The explanation audit uses the move before** each position, as the app does.
+
+---
+
 ## [3.23.0] - 2026-12-05 — "God Object & Mutations"
 
 The biggest refactor in chessdroid's history. `AnalysisBoardForm`, the 9,228-line "God object"
