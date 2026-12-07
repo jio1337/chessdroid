@@ -126,7 +126,17 @@ public class ExplainerClaimTests
     public void AnEnPassantCaptureIsACapture()
     {
         string exp = Explain("4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6");
-        Assert.Contains("wins pawn", exp);
+        Assert.Contains("takes en passant", exp);
+    }
+
+    [Fact]
+    public void TheConsoleNamesEnPassant()
+    {
+        // 12.exf6 e.p. Nxf6: the line evens the material, and the console used to say "trades pawn".
+        string fen = "r1bq1rk1/1pp1b1pp/p1n5/3pPp2/B3n3/2PQBN2/PP1N1PPP/R4RK1 w - f6 0 12";
+        var (shown, _, _) = ConsoleOutputFormatter.ComposeMoveLine("e5f6", fen,
+            new List<string> { "e5f6 e4f6 a1e1 g8h8 e3g5 f6g8" }, "+0.95", "+0.95", includeThreats: false);
+        Assert.StartsWith("takes en passant", shown);
     }
 
     // ------------------------------------------------------------ live-test follow-ups

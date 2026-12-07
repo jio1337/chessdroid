@@ -99,11 +99,13 @@ namespace ChessDroid.Services
                 // En passant: the pawn lands on an empty square and takes the pawn beside it. Put
                 // that pawn on the landing square so the rest reads it as the capture it is (it
                 // used to say "advances passed pawn").
+                bool enPassant = false;
                 if (pieceType == PieceType.Pawn && srcFile != destFile && targetPiece == '.')
                 {
                     char passed = board.GetPiece(srcRank, destFile);
                     if (passed == (isWhite ? 'p' : 'P'))
                     {
+                        enPassant = true;
                         board.SetPiece(srcRank, destFile, '.');
                         board.SetPiece(destRank, destFile, passed);
                         targetPiece = passed;
@@ -255,7 +257,10 @@ namespace ChessDroid.Services
                 }
 
                 // Capture evaluation with SEE
-                if (targetPiece != '.' && reasons.Count < 2)
+                // En passant is named as such: the move text (exf6) doesn't show it.
+                if (enPassant && reasons.Count < 2)
+                    reasons.Add("takes en passant");
+                else if (targetPiece != '.' && reasons.Count < 2)
                 {
                     // Use SEE to determine if capture wins material
                     string? seeInfo = MoveEvaluation.DetectWinningCapture(board, srcRank, srcFile,

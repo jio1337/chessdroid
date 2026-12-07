@@ -54,7 +54,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "EnPassantCapture",
             "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1",
             "e5d6", new List<string> { "e5d6" }, "+1.00",
-            "advances passed pawn, wins pawn" };
+            "advances passed pawn, takes en passant" };
 
         yield return new object[] { "KingPawnEndgameStep",
             "8/8/8/4k3/4P3/4K3/8/8 w - - 0 1",
