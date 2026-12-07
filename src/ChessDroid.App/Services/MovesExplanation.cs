@@ -2444,7 +2444,9 @@ namespace ChessDroid.Services
                                 }
                             }
 
-                            if (ownPiecesSurrounding == validNeighbors) // Every escape square blocked by own material
+                            // Every escape square blocked by own material — and it must be mate:
+                            // Nf7+ that the queen simply takes (…Qxf7) smothers nothing.
+                            if (ownPiecesSurrounding == validNeighbors && ChessUtilities.IsKingMated(board, !isWhite))
                             {
                                 return "smothered mate";
                             }

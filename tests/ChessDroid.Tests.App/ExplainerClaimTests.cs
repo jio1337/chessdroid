@@ -164,6 +164,12 @@ public class ExplainerClaimTests
         Assert.Equal("trades rook", shown);
     }
 
+    // ------------------------------------------------------------ smothered mate
+
+    [Fact]
+    public void AKnightCheckTheQueenCanTakeIsNoSmotheredMate()
+        => Assert.DoesNotContain("smothered", Explain("6rk/6pp/8/6N1/8/8/8/K4q2 w - - 0 1", "g5f7"));
+
     // ------------------------------------------------------------ mate wording
 
     [Theory]
