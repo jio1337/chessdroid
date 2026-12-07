@@ -274,6 +274,23 @@ public class EndgameDrillServiceTests : IDisposable
     }
 
     [Fact]
+    public void RealShippedDrills_EveryMoveIsLegalFromTheChaptersFen()
+    {
+        // A chapter whose FEN has the wrong side to move (Rook Endgames-4 said Black, its
+        // moves are White's) is drilled from the wrong side; its moves don't read.
+        string drillsFolder = Path.Combine(AppContext.BaseDirectory, "Drills");
+        var bad = new List<string>();
+        foreach (var file in Directory.GetFiles(drillsFolder, "*.pgn"))
+            foreach (var pgn in ChessDroid.PgnGamePickerDialog.SplitPgnGames(File.ReadAllText(file)))
+            {
+                var game = ChessDroid.Services.PgnReader.Read(pgn);
+                if (game.SkippedMoves > 0)
+                    bad.Add($"{Path.GetFileName(file)}: {game.Headers.GetValueOrDefault("ChapterName")} ({string.Join(", ", game.SkippedSamples)})");
+            }
+        Assert.Empty(bad);
+    }
+
+    [Fact]
     public void GetStudyNames_ReturnsDistinctNamesOnly()
     {
         var chapters = new List<ChessDroid.Services.EndgameChapter>
