@@ -246,7 +246,7 @@ namespace ChessDroid.Services
             char mover = board.GetPiece('8' - move[1], move[0] - 'a');
             char target = board.GetPiece('8' - move[3], move[2] - 'a');
             bool capture = (target != '.' && char.IsUpper(target) != char.IsUpper(mover))
-                           || (char.ToLower(mover) == 'p' && move[0] != move[2]);
+                           || (char.ToLowerInvariant(mover) == 'p' && move[0] != move[2]);
             if (!capture) return explanation;
 
             bool takesBack = previous.CapturedOn == move.Substring(2, 2);

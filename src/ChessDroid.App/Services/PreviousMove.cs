@@ -27,7 +27,7 @@ namespace ChessDroid.Services
             // An opponent's piece on the square (a Chess960 king "taking" its own rook is
             // castling), or a pawn moving diagonally onto an empty square (en passant).
             bool captured = (target != '.' && char.IsUpper(target) != char.IsUpper(mover))
-                            || (char.ToLower(mover) == 'p' && fromCol != toCol && target == '.');
+                            || (char.ToLowerInvariant(mover) == 'p' && fromCol != toCol && target == '.');
             return new PreviousMove(captured ? move.Substring(2, 2) : null);
         }
 
