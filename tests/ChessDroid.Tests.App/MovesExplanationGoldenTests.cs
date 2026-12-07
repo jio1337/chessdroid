@@ -88,7 +88,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "TradeIsNotRemovalOfDefender",
             "3r3k/1p6/2n5/N7/8/8/8/4K3 w - - 0 1",
             "a5c6", new List<string> { "a5c6" }, "+0.00",
-            "trades knight, creates isolated b-pawn for opponent" };
+            "trades knight" };
 
         // Positions from Mackenzie–Paulsen, London 1862 (Evans Gambit), each a false
         // positive reported from live play.

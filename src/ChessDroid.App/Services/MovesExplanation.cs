@@ -361,7 +361,8 @@ namespace ChessDroid.Services
                     // Check if capture creates pawn weaknesses for opponent
                     if (targetPiece != '.' && reasons.Count < 2)
                     {
-                        string? opponentWeakness = DetectOpponentPawnWeakness(tempBoard, destRank, destFile, !isWhite);
+                        string[]? linePlies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        string? opponentWeakness = DetectOpponentPawnWeakness(board, tempBoard, destRank, destFile, !isWhite, linePlies);
                         if (!string.IsNullOrEmpty(opponentWeakness))
                             reasons.Add(opponentWeakness);
                     }
@@ -2846,80 +2847,51 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Detects if our capture/move creates pawn structure weaknesses for the OPPONENT.
-        /// This is a positive - we're damaging their pawn structure!
-        /// Checks for: isolated pawns, doubled pawns left behind after we capture
+        /// Pawn weaknesses our capture leaves the opponent with. Judged against the position
+        /// before the move: a pawn that was already isolated, or pawns already doubled, aren't
+        /// "created" (most of these claims used to be). When the line's reply recaptures on the
+        /// square, that recapture counts too — a pawn taking back can double the pawns
+        /// (Bxc6 bxc6), and a pawn taking back can also undo an isolation.
         /// </summary>
-        private static string? DetectOpponentPawnWeakness(ChessBoard board, int captureRow, int captureCol, bool opponentIsWhite)
+        private static string? DetectOpponentPawnWeakness(ChessBoard before, ChessBoard afterMove, int captureRow, int captureCol,
+            bool opponentIsWhite, string[]? plies)
         {
             try
             {
                 char opponentPawn = opponentIsWhite ? 'P' : 'p';
+                string captureSquare = ChessUtilities.GetSquareName(captureRow, captureCol);
 
-                // Check adjacent files for opponent pawns that might now be isolated or doubled
-                for (int fileOffset = -1; fileOffset <= 1; fileOffset++)
+                // The position after the line's reply, if that reply takes back on the square.
+                ChessBoard after = afterMove;
+                bool pawnRecaptured = false;
+                if (plies is { Length: >= 2 } && plies[1].Length >= 4 && plies[1].Substring(2, 2) == captureSquare)
                 {
-                    int checkFile = captureCol + fileOffset;
-                    if (checkFile < 0 || checkFile >= 8) continue;
-
-                    // Look for opponent pawns on this file
-                    for (int row = 0; row < 8; row++)
+                    int fr = '8' - plies[1][1], fc = plies[1][0] - 'a';
+                    char recapturer = afterMove.GetPiece(fr, fc);
+                    if (recapturer != '.' && char.IsUpper(recapturer) == opponentIsWhite)
                     {
-                        if (board.GetPiece(row, checkFile) == opponentPawn)
-                        {
-                            // Found an opponent pawn - check if it's now isolated
-                            bool hasLeftSupport = false;
-                            bool hasRightSupport = false;
-
-                            // Check left file for supporting pawns
-                            if (checkFile > 0)
-                            {
-                                for (int r = 0; r < 8; r++)
-                                {
-                                    if (board.GetPiece(r, checkFile - 1) == opponentPawn)
-                                    {
-                                        hasLeftSupport = true;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            // Check right file for supporting pawns
-                            if (checkFile < 7)
-                            {
-                                for (int r = 0; r < 8; r++)
-                                {
-                                    if (board.GetPiece(r, checkFile + 1) == opponentPawn)
-                                    {
-                                        hasRightSupport = true;
-                                        break;
-                                    }
-                                }
-                            }
-
-                            // If no support on either side, it's an isolated pawn
-                            if (!hasLeftSupport && !hasRightSupport)
-                            {
-                                char file = (char)('a' + checkFile);
-                                return $"creates isolated {file}-pawn for opponent";
-                            }
-                        }
-                    }
-
-                    // Check for doubled pawns on this file
-                    int pawnCount = 0;
-                    for (int row = 0; row < 8; row++)
-                    {
-                        if (board.GetPiece(row, checkFile) == opponentPawn)
-                            pawnCount++;
-                    }
-
-                    if (pawnCount >= 2)
-                    {
-                        char file = (char)('a' + checkFile);
-                        return $"creates doubled {file}-pawns for opponent";
+                        after = new ChessBoard(afterMove.GetArray());
+                        after.SetPiece(fr, fc, '.');
+                        after.SetPiece(captureRow, captureCol, recapturer);
+                        pawnRecaptured = recapturer == opponentPawn && fc != captureCol;
                     }
                 }
+
+                int Count(ChessBoard b, int file) =>
+                    file < 0 || file > 7 ? 0 : Enumerable.Range(0, 8).Count(r => b.GetPiece(r, file) == opponentPawn);
+                bool Isolated(ChessBoard b, int file) =>
+                    Count(b, file) > 0 && Count(b, file - 1) == 0 && Count(b, file + 1) == 0;
+
+                for (int file = captureCol - 1; file <= captureCol + 1; file++)
+                {
+                    if (file < 0 || file > 7) continue;
+                    if (Isolated(after, file) && !Isolated(before, file))
+                        return $"creates isolated {(char)('a' + file)}-pawn for opponent";
+                }
+
+                // Only the pawn that takes back can add a pawn to a file.
+                if (pawnRecaptured && Count(after, captureCol) >= 2 && Count(before, captureCol) < 2)
+                    return $"creates doubled {(char)('a' + captureCol)}-pawns for opponent";
 
                 return null;
             }
