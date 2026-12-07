@@ -170,6 +170,13 @@ public class ExplainerClaimTests
     public void AKnightCheckTheQueenCanTakeIsNoSmotheredMate()
         => Assert.DoesNotContain("smothered", Explain("6rk/6pp/8/6N1/8/8/8/K4q2 w - - 0 1", "g5f7"));
 
+    // ------------------------------------------------------------ overloading
+
+    [Fact]
+    public void TheKingIsNotAPieceToOverloadADefenderOf()
+        => Assert.DoesNotContain("defending king",
+            Explain("rnb1kn1r/ppp1qp2/7p/2bP2p1/2B2p2/2NQ1N2/PPP3PP/R1B1R1K1 w kq - 0 14", "c1e3", "-2.00"));
+
     // ------------------------------------------------------------ mate wording
 
     [Theory]

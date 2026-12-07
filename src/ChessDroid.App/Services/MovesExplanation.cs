@@ -3177,6 +3177,9 @@ namespace ChessDroid.Services
                                         if (char.IsUpper(w) == isWhite) continue; // Must be enemy
 
                                         PieceType wType = PieceHelper.GetPieceType(w);
+                                        // The king isn't won by luring its defender away ("overloads
+                                        // queen defending king").
+                                        if (wType == PieceType.King) continue;
                                         if (ChessUtilities.GetPieceValue(wType) < 3) continue;
                                         if (!ChessUtilities.CanAttackSquare(board, dr, dc, defender, wr, wc)) continue;
 
@@ -3216,6 +3219,10 @@ namespace ChessDroid.Services
                                                         exploitable = true;
                                                 }
                                             }
+                                            // …and with D gone, nothing else covers W — D leaving can
+                                            // open a line for another defender (Qc3xc4 lets Bb2 see e5).
+                                            if (exploitable && ChessUtilities.IsSquareAttackedBy(exploitBoard, wr, wc, !isWhite))
+                                                exploitable = false;
                                             if (exploitable)
                                                 return $"overloads {ChessUtilities.GetPieceName(defType)} defending {ChessUtilities.GetPieceName(wType)}";
                                         }
