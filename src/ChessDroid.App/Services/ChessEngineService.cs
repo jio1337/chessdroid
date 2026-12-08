@@ -273,8 +273,14 @@ namespace ChessDroid.Services
             return ok;
         }
 
-        private async Task<bool> SafeWriteLineAsync(string command)
+        // One command at a time: a "stop" from the UI, the annotator and a search's
+        // "position"/"go" can arrive together, and overlapping WriteLineAsync calls on the
+        // same StreamWriter throw ("stream is currently in use"), losing the command.
+        private readonly SemaphoreSlim _writeLock = new(1, 1);
+
+        internal async Task<bool> SafeWriteLineAsync(string command)
         {
+            await _writeLock.WaitAsync().ConfigureAwait(false);
             try
             {
                 if (!IsEngineAlive())
@@ -296,6 +302,10 @@ namespace ChessDroid.Services
             {
                 CrashLogger.LogHandled(ex, "Writing to engine");
                 return false;
+            }
+            finally
+            {
+                _writeLock.Release();
             }
         }
 
@@ -982,8 +992,9 @@ namespace ChessDroid.Services
             // a bug) before the two calls ever get close enough to actually interleave their
             // writes — the real race window is narrower than a black-box timing test can
             // force without adding a test-only delay seam to this method, which wasn't worth
-            // doing. Confirmed safe by code review (SafeWriteLineAsync has zero internal
-            // synchronization of its own — see its own body) and by live testing in the app.
+            // doing. Confirmed safe by code review and by live testing in the app. (Single
+            // writes are now serialized too, by SafeWriteLineAsync's own lock; this semaphore
+            // keeps a whole position/go exchange together.)
             try { await _analysisSemaphore.WaitAsync(ct).ConfigureAwait(false); }
             catch (OperationCanceledException) { return (null, null); }
 
