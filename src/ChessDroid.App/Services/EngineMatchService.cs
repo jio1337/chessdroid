@@ -579,32 +579,12 @@ namespace ChessDroid.Services
             return false;
         }
 
-        private static int? ParseEvalCp(string? eval)
+        // Centipawns, White's view; a mate either way counts as +-30000.
+        internal static int? ParseEvalCp(string? eval)
         {
-            if (string.IsNullOrEmpty(eval)) return null;
-
-            // Mate scores: "#3" or "#-3"
-            if (eval.StartsWith('#'))
-            {
-                if (int.TryParse(eval.AsSpan(1), out int mate))
-                    return mate >= 0 ? 30000 : -30000;
-                return null;
-            }
-
-            // Mate scores from StreamPositionEvalAsync: "Mate in +3" or "Mate in -5"
-            if (eval.StartsWith("Mate in ", StringComparison.OrdinalIgnoreCase))
-            {
-                if (int.TryParse(eval.AsSpan(8), out int mate))
-                    return mate >= 0 ? 30000 : -30000;
-                return null;
-            }
-
-            // Centipawn scores: "+2.50" or "-3.00"
-            if (double.TryParse(eval.TrimStart('+'), System.Globalization.NumberStyles.Float,
-                                 System.Globalization.CultureInfo.InvariantCulture, out double pawns))
-                return (int)(pawns * 100);
-
-            return null;
+            if (!Models.Score.TryParse(eval, out var score)) return null;
+            if (score.Mate is int mate) return mate >= 0 ? 30000 : -30000;
+            return score.Cp;
         }
 
         private void EndMatch(MatchTermination termination, MatchOutcome outcome)

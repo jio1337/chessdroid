@@ -156,4 +156,17 @@ public class EngineMatchServiceTests
                 Assert.NotEqual(MatchTermination.EngineError, (await ended.Task).Termination);
         }
     }
+
+    // Adjudication reads the annotator's evals in centipawns. "+0.29" came out as 28: the
+    // pawns were multiplied by 100 and truncated, and 0.29 * 100 is 28.999999999999996.
+    [Theory]
+    [InlineData("+0.29", 29)]
+    [InlineData("+0.57", 57)]
+    [InlineData("-2.01", -201)]
+    [InlineData("+0.00", 0)]
+    [InlineData("Mate in +3", 30000)]
+    [InlineData("Mate in -3", -30000)]
+    [InlineData("#-2", -30000)]
+    public void AdjudicationReadsEvalsToTheCentipawn(string eval, int cp)
+        => Assert.Equal(cp, EngineMatchService.ParseEvalCp(eval));
 }
