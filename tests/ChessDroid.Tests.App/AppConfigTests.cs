@@ -47,6 +47,22 @@ public class AppConfigTests : IDisposable
         try { if (File.Exists(path)) File.Delete(path); } catch { /* best effort cleanup */ }
     }
 
+    // Crash log 2026-11-26: "Unable to remove the file to be replaced" — another program had
+    // config.json open for a moment (an editor, antivirus, a second chessdroid), and the
+    // settings of that save were lost. A save now waits it out briefly.
+    [Fact]
+    public async Task ASaveWaitsForAMomentaryLockOnConfigJson()
+    {
+        new AppConfig { EngineDepth = 11 }.Save();
+        var held = new FileStream(_configPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);   // no delete
+        var release = Task.Run(async () => { await Task.Delay(300); held.Dispose(); });
+
+        new AppConfig { EngineDepth = 23 }.Save();
+        await release;
+
+        Assert.Equal(23, AppConfig.Load().EngineDepth);
+    }
+
     [Fact]
     public void SaveThenLoad_RoundTrips()
     {

@@ -255,13 +255,23 @@ namespace ChessDroid
                 string json = JsonSerializer.Serialize(this, SaveJsonOptions);
                 File.WriteAllText(TempFilePath, json);
 
-                if (File.Exists(ConfigFilePath))
+                // Another program can hold config.json open for a moment (an editor,
+                // antivirus, a second chessdroid): retry for up to a second rather than lose
+                // this save.
+                for (int attempt = 1; ; attempt++)
                 {
-                    File.Replace(TempFilePath, ConfigFilePath, null);
-                }
-                else
-                {
-                    File.Move(TempFilePath, ConfigFilePath);
+                    try
+                    {
+                        if (File.Exists(ConfigFilePath))
+                            File.Replace(TempFilePath, ConfigFilePath, null);
+                        else
+                            File.Move(TempFilePath, ConfigFilePath);
+                        break;
+                    }
+                    catch (Exception ex) when (attempt < 10 && ex is IOException or UnauthorizedAccessException)
+                    {
+                        Thread.Sleep(100);
+                    }
                 }
             }
             catch (Exception ex)
