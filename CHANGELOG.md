@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.23.2] - 2026-12-08
+
+A bug-fix release. The move explanations got a second audit, against 28 new games from 2026
+(the World Championship match and the Italian Championship) on top of the earlier collection:
+about 40,900 recorded engine lines. Most of what it found was one mistake repeated: a claim made
+about the position after the move without asking whether it was already true before it. The crash
+log of real sessions turned up two more problems, and a list of smaller bugs is done. Each fix has
+its own test; the suite grew from 920 to 961 tests.
+
+### Changed
+- **"develops" says just that** — "develops Nf3" repeated the move next to it.
+- **"activates rook"** instead of "maximizes piece activity", and only when the piece really gains squares.
+- **No more "centralizes (piece) to (square)"** — its "centre" was the whole c-f / 3-6 block, so Nf3 read "centralizes knight to f3".
+- **Settings Help is up to date** — it said v3.17.0, 22 piece sets and Stockfish 18. The version now comes from the build, and it covers the Training modes.
+- **A reviewed game keeps its review in PGN** — the export adds `[WhiteAccuracy]` and `[BlackAccuracy]`, and importing that PGN shows the Game Review summary again, as opening it from the library does.
+
+### Fixed
+
+**Claims that were already true before the move**
+- "creates connected pawns" for a pawn that already had a neighbour: …h6 next to g7, a3 next to b2.
+- "controls center" for a piece that already eyed the centre: 34.Qa8+ from b7 in the World Championship's game 4.
+- "pins" for a pin that was already there: …Qb6-c5 along the same diagonal, Rh7-g7 behind f7.
+- "bishop controls long diagonal" for a bishop sliding along a diagonal it already held.
+- "improves king safety" for a king walking up in a queenless ending.
+- "develops" for a piece leaving the opponent's back rank (Chigorin-Rubinstein 1907, 64.Bd7 from e8).
+
+**Opening principles**
+- "strong opening principle (controls center)" checked only the move's squares, so a queen going d2-d4 at move 46 qualified, and it could appear at any point in a game. It now needs a pawn move in the first moves.
+
+**Crashes and lost data**
+- Closing the window during an engine match showed an error dialog.
+- Copy FEN crashed when another program was using the clipboard; it now retries, then says so.
+- Settings could be lost when another program had config.json open for a moment; the save now waits it out.
+
+**Play and training**
+- The bot played whatever the engine sent: an illegal move, or a promotion without its piece (which opened the promotion dialog), now ends the game as a bot error.
+- The drill Rook Endgames-4 had Black to move while its moves are White's; it is back to the Lichess study's position.
+- Square training showed every piece as captured in the material strips on its empty board.
+- A long opening name in Opening training was cut off.
+- The starting position said "Opening: Out of book" above its book moves.
+
+### Development
+- **28 new games in the explanation audit** — the 2026 World Championship and Italian Championship, from the Lichess broadcasts.
+- **A test replays every shipped drill** from its FEN, so a wrong side to move fails.
+
+---
+
 ## [3.23.1] - 2026-12-07
 
 A release about the move explanations: the text next to each engine line. A full audit of the
