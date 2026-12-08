@@ -49,148 +49,170 @@ namespace ChessDroid
 
         private void LoadHelpText()
         {
-            string helpText =
-"CHESSDROID v3.17.0 - CHESS ANALYSIS BOARD\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"FEATURES AT A GLANCE\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"  • 30+ tactical pattern detection (pins, forks, skewers, X-rays...)\r\n" +
-"  • Move quality classification (Brilliant !! to Blunder ??)\r\n" +
-"  • Continuous analysis with live depth-by-depth streaming\r\n" +
-"  • Opening book (Polyglot .bin) + ECO database with SF18 evals\r\n" +
-"  • Bot mode -- Elo targeting 1320-3190, Challenge & Friendly\r\n" +
-"  • Engine vs Engine matches + round-robin Tournament mode\r\n" +
-"  • Chess 960 (Fischer Random) -- position browser + bot support\r\n" +
-"  • Puzzle Training -- Lichess DB (5.9M puzzles), streaks, Gauntlet\r\n" +
-"  • Opening Explorer -- ECO/Name/Eval grid, load into board\r\n" +
-"  • Drills -- 10 PGN studies (tactics + endgames), Practice vs Bot\r\n" +
-"  • Game Library -- save, rename, reload games\r\n" +
-"  • Annotated PGN import/export (NAGs, eval comments)\r\n" +
-"  • Eval bar + eval graph + [See line] animated PV exploration\r\n" +
-"  • Threat arrows (red) and engine arrows (green/yellow/red)\r\n" +
-"  • Sound effects, board effects (gradient, vignette, glow, frame)\r\n" +
-"  • 22 piece sets, 6 UI themes, custom board colors\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"KEYBOARD SHORTCUTS\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"  Left / Right     Navigate moves (previous / next)\r\n" +
-"  Up / Down        Navigate variations at same level\r\n" +
-"  Home / End       Jump to start / end of game\r\n" +
-"  Ctrl+N           New Game\r\n" +
-"  Ctrl+F           Flip Board\r\n" +
-"  Backspace        Take back last move\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"CHESS ENGINE\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"Engine Depth (1-40)\r\n" +
-"  • 12-18: Good balance of speed and quality\r\n" +
-"  • 19-30: Stronger, slower\r\n" +
-"  • 31-40: Deep analysis, may take time on complex positions\r\n" +
-"\r\n" +
-"Continuous Analysis - Live streaming up to max depth, then full\r\n" +
-"  result with explanations at the final depth\r\n" +
-"Auto-play speed - Delay between moves in ms (default 600)\r\n" +
-"\r\n" +
-"Engine Selection - Choose from engines in /Engines folder\r\n" +
-"  Bundled: Stockfish 18, Ethereal 14.40, Berserk 13\r\n" +
-"Piece Set - Choose from 22 sets in /Templates folder\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"ANALYSIS SETTINGS\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"Feature Toggles (independently controllable):\r\n" +
-"  Tactical Analysis  - Pins, forks, sacrifices, zwischenzug\r\n" +
-"  Positional         - Pawn structure, outposts, king safety\r\n" +
-"  Endgame            - Opposition, rule of the square, zugzwang\r\n" +
-"  Opening Principles - Center control, development advice\r\n" +
-"  Threats Analysis   - Opponent threats, mate-in-1 detection\r\n" +
-"  WDL + Sharpness    - Win/Draw/Loss percentages, sharpness score\r\n" +
-"\r\n" +
-"Show Best/Second/Third Line - How many engine PV lines to display\r\n" +
-"Engine Arrows - None / Best only / Best+2nd / All 3\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"BOT MODE\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"Elo targeting from 1320 (Beginner) to 3190 (Superhuman).\r\n" +
-"  Presets: Beginner 1350 / Club 1700 / Advanced 2100 / Expert 2500\r\n" +
-"\r\n" +
-"Choose engine, color (White or Black), and mode:\r\n" +
-"  Friendly  - Analysis runs normally while you play\r\n" +
-"  Challenge - Engine eval hidden; no arrows or analysis shown\r\n" +
-"\r\n" +
-"Take Back goes back 2 moves (your move + bot response).\r\n" +
-"Draw detection: insufficient material, 50-move rule, threefold.\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"CHESS 960\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"960 Fischer Random starting positions. Click the 960 toolbar\r\n" +
-"button to open the position browser -- filter by SP number or\r\n" +
-"piece layout (e.g. 518 or RNBQKBNR). Load a position or launch\r\n" +
-"a bot game directly from the browser.\r\n" +
-"\r\n" +
-"SP-518 = RNBQKBNR = standard chess starting position.\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"PUZZLE TRAINING\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"Training sub-modes:\r\n" +
-"  Training    - Solve puzzles one at a time, build streaks\r\n" +
-"  Gauntlet    - Escalating difficulty until you fail\r\n" +
-"  Puzzle Rush - Timed solve-as-many-as-you-can sprint\r\n" +
-"\r\n" +
-"Filters: Rating range, Opening theme, Daily Puzzle.\r\n" +
-"Personal bests saved per mode. 5.9M puzzles from Lichess DB.\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"DRILLS\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"10 PGN study files -- 5 tactics + 5 endgame series:\r\n" +
-"  Tactics: Pins, Back-rank, Forks, Discovered attacks, Checkmates\r\n" +
-"  Endgames: Beginner -> Intermediate -> Advanced -> More + Rook DB\r\n" +
-"\r\n" +
-"Navigate chapters with Prev/Next. Load any position onto the\r\n" +
-"board. Practice vs Bot plays from that FEN.\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"DISPLAY OPTIONS\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"Eval Bar      - Vertical bar showing white/black advantage\r\n" +
-"Eval Graph    - Move-by-move eval curve across the full game\r\n" +
-"Show Coords   - Toggle board coordinates (a-h, 1-8)\r\n" +
-"Square Labels - Show square names (e4, d5...) on the board\r\n" +
-"Threat Arrows - Red arrows for opponent threats on your pieces\r\n" +
-"Book Arrows   - Blue arrows showing opening book moves\r\n" +
-"\r\n" +
-"Board Effects - Gradient, Vignette, Piece Glow, Board Frame\r\n" +
-"Themes        - Dark / Light / Cyberpunk / Dracula / Nord / Sepia\r\n" +
-"\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"TIPS\r\n" +
-"═══════════════════════════════════════════════════════════════\r\n" +
-"\r\n" +
-"Engine slow      -> Reduce Depth in Settings\r\n" +
-"No book arrows   -> Ensure a .bin file is in /Books folder\r\n" +
-"Threat arrows    -> Enable in Settings > Threat Arrows toggle\r\n" +
-"Auto-play pauses -> Press '>>' again or press Right arrow\r\n" +
-"Bot draw         -> Detected automatically (repetition/50-move)";
-
+            string helpText = BuildHelpText();
             txtHelp.Text = helpText;
             txtHelp.SelectionStart = 0;
             txtHelp.ScrollToCaret();
         }
+
+        /// <summary>The help text, with this build's version.</summary>
+        internal static string BuildHelpText()
+        {
+            string version = Application.ProductVersion.Split('+')[0];
+            return HelpTemplate.Replace("{VERSION}", version, StringComparison.Ordinal).ReplaceLineEndings("\r\n");
+        }
+
+        private const string HelpTemplate = """
+CHESSDROID v{VERSION} - CHESS ANALYSIS BOARD
+
+═══════════════════════════════════════════════════════════════
+FEATURES AT A GLANCE
+═══════════════════════════════════════════════════════════════
+
+  • Move explanations: tactics (pins, forks, skewers, x-rays...)
+    and positional ideas, next to each engine line
+  • Game review: Brilliant !! to Blunder ??, accuracy per side
+  • Continuous analysis with live depth-by-depth streaming
+  • Opening book (Polyglot .bin) + ECO opening names
+  • Bot mode -- Elo targeting 1320-3190, Friendly or Challenge
+  • Engine vs Engine matches + round-robin Tournament mode
+  • Chess 960 (Fischer Random) -- position browser + bot games
+  • Training -- Square, Vision, Opening, Puzzles, Drills
+  • Opening Explorer -- browse the openings, load one onto the board
+  • Game Library -- save games (with their review) and open them again
+  • Annotated PGN import/export (NAGs, evals, review accuracy)
+  • Eval bar + eval graph + [See line] animated PV exploration
+  • Threat arrows (red), engine arrows and book arrows
+  • Sound effects, board effects (gradient, vignette, glow, frame)
+  • 21 piece sets, 8 UI themes, custom board colors
+
+═══════════════════════════════════════════════════════════════
+KEYBOARD SHORTCUTS
+═══════════════════════════════════════════════════════════════
+
+  Left / Right     Navigate moves (previous / next)
+  Up / Down        Navigate variations at same level
+  Home / End       Jump to start / end of game
+  Ctrl+N           New Game
+  Ctrl+F           Flip Board
+  Backspace        Take back last move
+
+═══════════════════════════════════════════════════════════════
+ENGINE
+═══════════════════════════════════════════════════════════════
+
+Chess Engine - Choose from the engines in the Engines folder
+  Bundled: Stockfish 19 (default), Stockfish 8, Berserk 13,
+  Ethereal 14.40
+
+Engine Depth (1-40)
+  • 12-18: Good balance of speed and quality
+  • 19-30: Stronger, slower
+  • 31-40: Deep analysis, may take time on complex positions
+
+Continuous analysis - Live streaming up to max depth, then the
+  full result with explanations at the final depth
+Auto-play speed - Delay between moves, 200-2000 ms (default 600)
+Syzygy tablebase path - Optional; the engine uses the tablebases
+  in endgames
+Response Timeout / Max Retries / Move Timeout - How long to wait
+  for the engine, and how often to retry
+
+═══════════════════════════════════════════════════════════════
+ANALYSIS
+═══════════════════════════════════════════════════════════════
+
+Show Best / 2nd Best / 3rd Best Line - Engine lines to display
+Engine Arrows - None / Best only / Best + 2nd / All 3
+Show Eval Bar, Console Font
+
+Feature toggles (independently controllable):
+  Show Explanations   - The text next to each engine line
+  Tactical Analysis   - Pins, forks, sacrifices, zwischenzug
+  Positional Analysis - Pawn structure, outposts, king safety
+  Endgame Analysis    - Opposition, rule of the square, zugzwang
+  Opening Principles  - Central pawns and development, first moves
+  Threats Analysis    - Opponent threats, mate-in-1 detection
+  WDL + Sharpness     - Win/Draw/Loss percentages, sharpness score
+  Show Opening Name   - The opening's ECO code and name
+  Move Quality        - Brilliant / Best ... labels on each line
+  Show Book Moves     - The opening book's moves for the position
+
+Play style - Aggressiveness, Solid to Aggressive: which line is
+  recommended when the engine's evals are within 0.30
+
+═══════════════════════════════════════════════════════════════
+BOT MODE
+═══════════════════════════════════════════════════════════════
+
+Elo targeting from 1320 (Beginner) to 3190 (Superhuman).
+  Presets: Beginner 1350 / Club 1700 / Advanced 2100 / Expert 2500
+
+Choose engine, color (White or Black), and mode:
+  Friendly  - Analysis runs normally while you play
+  Challenge - Engine eval hidden; no arrows, analysis or take backs
+
+Take Back returns to before your last move (and the bot's reply).
+Draw detection: insufficient material, 50-move rule, threefold.
+
+═══════════════════════════════════════════════════════════════
+CHESS 960
+═══════════════════════════════════════════════════════════════
+
+960 Fischer Random starting positions. Click the 960 toolbar
+button to open the position browser -- filter by SP number or
+piece layout (e.g. 518 or RNBQKBNR). Load a position or launch
+a bot game directly from the browser.
+
+SP-518 = RNBQKBNR = standard chess starting position.
+
+═══════════════════════════════════════════════════════════════
+TRAINING
+═══════════════════════════════════════════════════════════════
+
+Square   - Find the named square: Easy (hover shows the square's
+           name) or Challenge (no hints), as White, Black or Random
+Vision   - Is the square light or dark? Training, Timed, Survival
+Opening  - Watch an opening play out, then recreate it move by
+           move; a selected opening or a random one each round
+Puzzles  - Training, Rush, Gauntlet (until the first mistake) and
+           the Daily puzzle; filters for rating, opening and theme.
+           400,000 Lichess puzzles are bundled; the puzzle pack
+           adds the full 5.9M
+Drills   - 10 PGN studies (tactics + endgames). Pick a study and a
+           position, then Practice vs Bot or Watch engines play it
+
+Personal bests are saved per mode.
+
+═══════════════════════════════════════════════════════════════
+BOARD AND STYLE
+═══════════════════════════════════════════════════════════════
+
+Light / Dark Squares - Board colors
+Square Labels        - Square names (e4, d5...) on the board
+Coordinates          - Board coordinates (a-h, 1-8)
+Move Highlight       - The last move's squares
+Legal Move Dots      - Where the picked-up piece can go
+Piece Movement       - Drag, Click, or Both
+Panel Layout         - Order of board, moves and analysis
+Material Strips      - Captured pieces above and below the board
+Eval Graph           - Move-by-move eval curve across the game
+Animations           - Piece movement, with its speed in ms
+Board Effects        - Gradient, Vignette, Piece Glow, Board Frame
+Book Arrows          - Arrows for the opening book's moves
+Threat Arrows        - Red arrows for opponent threats
+Sound effects        - Move, capture, check and game-end sounds
+Theme                - Dark / Light / Cyberpunk / Dracula / Nord /
+                       Sepia / Solarized / Miami
+
+═══════════════════════════════════════════════════════════════
+TIPS
+═══════════════════════════════════════════════════════════════
+
+Engine slow      -> Reduce Depth in Settings
+No book arrows   -> Ensure a .bin file is in the Books folder
+Threat arrows    -> Enable in Settings > Threat Arrows
+Bot draw         -> Detected automatically (repetition/50-move)
+""";
     }
 }
