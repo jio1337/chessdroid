@@ -477,4 +477,14 @@ public class ExplainerClaimTests
             new List<string> { "f7g7 h8e8 a6a3 g3h2" }, "-6.97", "-6.97", includeThreats: true);
         Assert.DoesNotContain("king safety", defenses);
     }
+
+    [Fact]
+    public void AMateThatWasAlreadyThereIsNotThreatenedByTheMove()
+    {
+        // Haughton-Mackenzie 1871, 29...Kf8: ...Bg4 was already mate; the king move doesn't threaten it.
+        string fen = "4k3/5p1p/1B6/8/5P2/1B3K1b/P3r1rP/5R2 b - - 0 29";
+        var (_, threats, _) = ConsoleOutputFormatter.ComposeMoveLine("e8f8", fen,
+            new List<string> { "e8f8 b6f2 e2d2 b3c4" }, "-2.42", "Mate in -1", includeThreats: true);
+        Assert.DoesNotContain("checkmate", threats);
+    }
 }

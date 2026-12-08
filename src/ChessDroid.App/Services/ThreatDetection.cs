@@ -99,7 +99,16 @@ namespace ChessDroid.Services
                 // mate-in-1 threats (e.g. a battery move that threatens Qxg2#)
                 if (!pieceWillBeRecaptured && !HasThreatType(threatsAfter, ThreatType.CheckmateThreat))
                 {
+                    int before = threatsAfter.Count;
                     DetectMateInOneThreat(afterMove, movingPlayerIsWhite, threatsAfter);
+                    // A mate that was already there isn't threatened by this move: Haughton-
+                    // Mackenzie 1871, 29...Kf8 with ...Bg4# on the board before the king moved.
+                    if (threatsAfter.Count > before)
+                    {
+                        var alreadyMate = new List<Threat>();
+                        DetectMateInOneThreat(board, movingPlayerIsWhite, alreadyMate);
+                        if (alreadyMate.Count > 0) threatsAfter.RemoveRange(before, threatsAfter.Count - before);
+                    }
                 }
 
                 // Skip phantom threats if piece gives check and will be recaptured
