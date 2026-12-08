@@ -3,7 +3,7 @@
 [![.NET](https://img.shields.io/badge/.NET-8.0-blue.svg)](https://dotnet.microsoft.com/download/dotnet/8.0)
 [![Platform](https://img.shields.io/badge/platform-Windows-lightgrey.svg)](https://www.microsoft.com/windows)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-3.23.0-brightgreen.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-3.23.2-brightgreen.svg)](CHANGELOG.md)
 
 **Offline chess analysis and training for Windows**
 
@@ -15,7 +15,7 @@ no internet connection needed.
 It ships ready to use: four engines (Stockfish 19 is the default), an opening book, 400,000
 Lichess puzzles, drills and 21 piece sets.
 
-![chessdroid Analysis Board](chessdroid.png)
+<img src="chessdroid.png" alt="chessdroid" width="200">
 
 Website: [chessdroid.net](https://chessdroid.net)
 
