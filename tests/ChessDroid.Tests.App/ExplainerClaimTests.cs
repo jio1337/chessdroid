@@ -419,4 +419,18 @@ public class ExplainerClaimTests
     [Fact]
     public void AKnightComingToTheCentreControlsIt()
         => Assert.Contains("controls center", Explain("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "b1c3"));
+
+    // ------------------------------------------------------------ piece activity
+
+    [Fact]
+    public void APieceThatLosesMobilityDoesNotMaximizeItsActivity()
+    {
+        // Godena-Moroni, ITA-ch 2026, 40...Ra6: the rook had more squares on a4 than on a6.
+        Assert.DoesNotContain("activates", Explain("8/5pkp/6p1/1R6/r7/7P/5PK1/8 b - - 0 40",
+            "a4a6", "-0.16", "a4a6", "b5b3", "h7h6"));
+    }
+
+    [Fact]
+    public void ARookLeavingItsCornerGainsActivity()
+        => Assert.Contains("activates rook", Explain("4k3/8/8/8/8/8/P7/R5K1 w - - 0 1", "a1f1"));
 }

@@ -462,7 +462,7 @@ public class ExplanationAuditRegressionTests
     // 28.Rxe4 Rxc7 is an even trade on the spot; a pawn picked up later doesn't make it "wins".
     [Fact]
     public void CaptureTradedStraightBackIsACaptureNotAWin()
-        => Assert.Equal("captures knight, maximizes piece activity",
+        => Assert.Equal("captures knight, activates rook",
             Explain("Club05 1499-1469 (German Amateur Ch 2026/27 Group G r4.9)", "28.Nb5", "e3e4"));
 
     // In a line the engine still likes, a piece given to the opponent's very next move is named

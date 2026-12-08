@@ -599,10 +599,11 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Calculate piece mobility (number of legal moves)
-        /// Higher mobility = more active piece
+        /// The moved piece is highly mobile on its new square, and more mobile than it was:
+        /// a rook sliding a4-a6 with fewer squares doesn't "maximize" anything.
         /// </summary>
-        public static string? DetectHighMobility(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite)
+        public static string? DetectHighMobility(ChessBoard before, int srcRow, int srcCol,
+            ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite)
         {
             try
             {
@@ -624,8 +625,9 @@ namespace ChessDroid.Services
                     _ => 0
                 };
 
-                if (moveCount >= highMobilityThreshold)
-                    return "maximizes piece activity";
+                if (moveCount >= highMobilityThreshold &&
+                    moveCount > CountPossibleMoves(before, srcRow, srcCol, piece, isWhite))
+                    return $"activates {ChessUtilities.GetPieceName(pieceType)}";
 
                 return null;
             }

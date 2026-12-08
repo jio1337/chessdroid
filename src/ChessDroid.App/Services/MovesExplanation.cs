@@ -403,7 +403,7 @@ namespace ChessDroid.Services
                         // High mobility (active pieces)
                         if (reasons.Count < 2)
                         {
-                            string? mobilityInfo = PositionalEvaluation.DetectHighMobility(tempBoard, destRank, destFile, piece, isWhite);
+                            string? mobilityInfo = PositionalEvaluation.DetectHighMobility(board, srcRank, srcFile, tempBoard, destRank, destFile, piece, isWhite);
                             if (!string.IsNullOrEmpty(mobilityInfo))
                                 reasons.Add(mobilityInfo);
                         }

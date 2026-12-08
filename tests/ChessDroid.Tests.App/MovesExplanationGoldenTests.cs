@@ -103,7 +103,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "KnightForkRefutedByKnightRecapture",
             "r2q1r1k/pp1bn1pB/1b2p2p/n1p1N3/8/B1N5/P1Q2PPP/3R1RK1 b - - 1 18",
             "a5c4", new List<string> { "a5c4" }, "+2.00",
-            "maximizes piece activity, attacks knight" };
+            "activates knight, attacks knight" };
 
         // 18...Be8 unblocks the d-file, so Rd1xd8 wins the queen — must NOT be described as
         // "clears d-file for queen".
@@ -139,7 +139,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "SmotheredMateOnBackRankNowReachable",
             "5rkb/5ppp/2N5/8/8/8/8/4K3 w - - 0 1",
             "c6e7", new List<string> { "c6e7" }, "+5.00",
-            "smothered mate, maximizes piece activity" };
+            "smothered mate" };   // Ne7 has fewer squares than on c6: it doesn't "activate" the knight
 
         // Regression: CountPawnShield's "rank in front of the king" formula was inverted
         // (kingRow + 1 for White instead of - 1, confirmed wrong by contrast with DetectLuft's
