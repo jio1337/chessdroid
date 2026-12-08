@@ -741,11 +741,9 @@ namespace ChessDroid
             UpdateAggregate(s2);
             UpdateStandingsView();
 
-            if (_focusedPanel == panel)
-            {
-                panel.AnnotatorEngine = null;
-                _focusedPanel = null;
-            }
+            // An expanded board stays expanded, and keeps the annotator for the pairing it
+            // plays next. (Forgetting the focus here left the board expanded: the next board
+            // clicked expanded beside it, the old one keeping its move list and eval bar.)
 
             // Collect PGN before this panel is reassigned to a new series
             int gamesJustPlayed = panel.GamesPlayed;
