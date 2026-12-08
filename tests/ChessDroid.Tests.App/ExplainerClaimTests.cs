@@ -487,4 +487,15 @@ public class ExplainerClaimTests
             new List<string> { "e8f8 b6f2 e2d2 b3c4" }, "-2.42", "Mate in -1", includeThreats: true);
         Assert.DoesNotContain("checkmate", threats);
     }
+
+    [Fact]
+    public void APawnCannotMateByMovingDiagonallyToAnEmptySquare()
+    {
+        // Club game, FIDE World Amateur Ch 2026: the mate scan found ...axb1=Q# with nothing on b1
+        // to take (Stockfish: no mate in one here), so the threat list claimed "checkmate on b1".
+        var board = ChessDroid.Models.ChessBoard.FromFEN("1k4r1/1p3R2/2p2p2/5P2/R6P/8/p5r1/7K b - - 0 34");
+        var threats = new List<ThreatDetection.Threat>();
+        ThreatDetection.DetectMateInOneThreat(board, movingPlayerIsWhite: false, threats);
+        Assert.Empty(threats);
+    }
 }

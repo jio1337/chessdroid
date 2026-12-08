@@ -848,7 +848,7 @@ namespace ChessDroid.Services
         /// Catches battery/setup moves (e.g. Qc6 threatening Qxg2#) that don't give direct check
         /// but leave a forced checkmate available on the very next move.
         /// </summary>
-        private static void DetectMateInOneThreat(ChessBoard board, bool movingPlayerIsWhite, List<Threat> threats)
+        internal static void DetectMateInOneThreat(ChessBoard board, bool movingPlayerIsWhite, List<Threat> threats)
         {
             var (kingRow, kingCol) = board.GetKingPosition(!movingPlayerIsWhite);
             if (kingRow < 0) return;
@@ -897,6 +897,9 @@ namespace ChessDroid.Services
 
                             bool isPawnPromoCandidate = pawnPromoCandidates.Contains((tr, tc));
                             if (!isPawnPromoCandidate && !ChessUtilities.CanAttackSquare(board, r, c, piece, tr, tc)) continue;
+                            // A pawn only goes diagonally to take something: ...axb1=Q with b1 empty
+                            // isn't a move (it read as mate on b1).
+                            if (isPawn && !isPawnPromoCandidate && targetPiece == '.') continue;
 
                             // Simulate pawn promotion to queen on back rank
                             char pieceOnTarget = (isPawn && tr == backRank)
