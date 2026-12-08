@@ -55,4 +55,55 @@ public class MatchBoardPanelTests
         Assert.True(mate);
         Assert.Equal(mateIn, n);
     }
+
+    private static void OnSta(Action body)
+    {
+        Exception? error = null;
+        var t = new Thread(() => { try { body(); } catch (Exception ex) { error = ex; } });
+        t.SetApartmentState(ApartmentState.STA);
+        t.Start();
+        t.Join();
+        if (error != null) throw new InvalidOperationException(error.Message, error);
+    }
+
+    private static T Field<T>(object o, string name)
+        => (T)o.GetType().GetField(name, Flags)!.GetValue(o)!;
+
+    // Each game of a series gets a new match service; the annotator was only handed to the
+    // one there when the board was expanded, so from the second game on the expanded board
+    // got no evals and its bar stayed on the last game's final eval.
+    [Fact]
+    public void TheNextGameOfTheSeriesKeepsTheAnnotator()
+    {
+        OnSta(() =>
+        {
+            using var panel = new MatchBoardPanel();
+            using var annotator = new ChessDroid.Services.ChessEngineService(new AppConfig());
+            panel.StartSeries(FakeEngineFixture.HangPath, FakeEngineFixture.HangPath, "W", "B",
+                new ChessDroid.Models.EngineMatchTimeControl { Type = ChessDroid.Models.TimeControlType.FixedTimePerMove, MoveTimeMs = 10 },
+                "", new AppConfig(), gamesTotal: 2, adjudicate: false, updateRatings: false);
+            panel.AnnotatorEngine = annotator;
+
+            typeof(MatchBoardPanel).GetMethod("BeginGame", Flags)!.Invoke(panel, null); // the series' next game
+            var service = Field<ChessDroid.Services.EngineMatchService>(panel, "_service");
+            Assert.Same(annotator, service.AnnotatorEngine);
+            panel.StopSeries();
+        });
+    }
+
+    // The annotator's eval of the final position arrived after the bar was reset for the
+    // next game ("M0" left standing).
+    [Fact]
+    public void AnEvalFromAFinishedGameIsIgnored()
+    {
+        OnSta(() =>
+        {
+            using var panel = new MatchBoardPanel();
+            int game = Field<int>(panel, "_gameId");
+            typeof(MatchBoardPanel).GetMethod("OnAnnotatorEval", Flags)!.Invoke(panel, ["Mate in 0", game - 1]);
+            var bar = Field<EvalBarControl>(panel, "_evalBar");
+            Assert.False(Field<bool>(bar, "isMate"));
+            Assert.Equal(0.0, Field<double>(bar, "_targetEvaluation"));
+        });
+    }
 }

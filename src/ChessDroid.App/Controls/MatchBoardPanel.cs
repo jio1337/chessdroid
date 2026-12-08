@@ -100,10 +100,23 @@ namespace ChessDroid.Controls
         public string Eng1Name    => _eng1Name;
         public string Eng2Name    => _eng2Name;
 
+        // Each game of the series gets a new match service: the annotator is kept here and
+        // handed to every one of them (it used to reach only the service of the moment).
+        private ChessEngineService? _annotator;
         public ChessEngineService? AnnotatorEngine
         {
-            set { if (_service != null) _service.AnnotatorEngine = value; }
+            set
+            {
+                _annotator = value;
+                if (_service != null) _service.AnnotatorEngine = value;
+            }
         }
+
+        // Numbers the games; events reach the window thread late (Invoke), so one carrying an
+        // older number belongs to a game that has ended and is dropped. A game's end moves the
+        // number on too: the annotator's eval of the final position arrived after the bar
+        // had been reset.
+        private int _gameId;
 
         public bool IsExpanded
         {
@@ -256,10 +269,13 @@ namespace ChessDroid.Controls
             _service.AdjudicationEnabled = _adjudicate;
             _service.WaitForAnimation    = false;
 
-            _service.OnMovePlayed            += OnMovePlayed;
-            _service.OnClockUpdated          += OnClockUpdated;
-            _service.OnMatchEnded            += OnMatchEnded;
-            _service.OnAnnotatorEvalUpdated  += OnAnnotatorEval;
+            _service.AnnotatorEngine     = _annotator;
+
+            int game = ++_gameId;
+            _service.OnMovePlayed            += (uci, fen, ms, eval) => OnMovePlayed(uci, fen, ms, eval, game);
+            _service.OnClockUpdated          += (w, b, wtm) => OnClockUpdated(w, b, wtm, game);
+            _service.OnMatchEnded            += result => OnMatchEnded(result, game);
+            _service.OnAnnotatorEvalUpdated  += eval => OnAnnotatorEval(eval, game);
 
             _clockTimer.Start();
 
@@ -270,9 +286,10 @@ namespace ChessDroid.Controls
         }
 
         // ── Engine callbacks ─────────────────────────────────────────────────
-        private void OnMovePlayed(string uciMove, string fen, long moveTimeMs, string? eval)
+        private void OnMovePlayed(string uciMove, string fen, long moveTimeMs, string? eval, int game)
         {
-            if (InvokeRequired) { Invoke(() => OnMovePlayed(uciMove, fen, moveTimeMs, eval)); return; }
+            if (InvokeRequired) { Invoke(() => OnMovePlayed(uciMove, fen, moveTimeMs, eval, game)); return; }
+            if (game != _gameId) return;
 
             // Grab FEN BEFORE applying the move (board is still at prev position)
             string prevFen = _board.GetFEN();
@@ -310,9 +327,10 @@ namespace ChessDroid.Controls
             if (eval != null) ApplyEval(eval);
         }
 
-        private void OnClockUpdated(long whiteMs, long blackMs, bool whiteToMove)
+        private void OnClockUpdated(long whiteMs, long blackMs, bool whiteToMove, int game)
         {
-            if (InvokeRequired) { Invoke(() => OnClockUpdated(whiteMs, blackMs, whiteToMove)); return; }
+            if (InvokeRequired) { Invoke(() => OnClockUpdated(whiteMs, blackMs, whiteToMove, game)); return; }
+            if (game != _gameId) return;
             _lblWhiteClock.Text = ClockStr(whiteMs);
             _lblBlackClock.Text = ClockStr(blackMs);
             var active   = Color.FromArgb(240, 240, 240);
@@ -323,15 +341,18 @@ namespace ChessDroid.Controls
             _lblBlackClock.ForeColor = whiteToMove ? inactive : active;
         }
 
-        private void OnAnnotatorEval(string eval)
+        private void OnAnnotatorEval(string eval, int game)
         {
-            if (InvokeRequired) { Invoke(() => OnAnnotatorEval(eval)); return; }
+            if (InvokeRequired) { Invoke(() => OnAnnotatorEval(eval, game)); return; }
+            if (game != _gameId) return;
             ApplyEval(eval);
         }
 
-        private void OnMatchEnded(EngineMatchResult result)
+        private void OnMatchEnded(EngineMatchResult result, int game)
         {
-            if (InvokeRequired) { Invoke(() => OnMatchEnded(result)); return; }
+            if (InvokeRequired) { Invoke(() => OnMatchEnded(result, game)); return; }
+            if (game != _gameId) return;
+            _gameId++; // anything this game still sends is late
 
             _clockTimer.Stop();
 
