@@ -47,5 +47,10 @@ namespace ChessDroid.Models
         // Accuracy scores (0–100)
         public double WhiteAccuracy { get; set; }
         public double BlackAccuracy { get; set; }
+        /// <summary>
+        /// False for a review read from a PGN's annotations without its accuracy tags: the
+        /// scores aren't known, and are neither shown nor saved as 0.
+        /// </summary>
+        public bool AccuracyKnown { get; set; } = true;
     }
 }

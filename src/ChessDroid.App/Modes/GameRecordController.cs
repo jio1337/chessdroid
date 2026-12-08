@@ -168,8 +168,8 @@ namespace ChessDroid.Modes
                 Result = Result(),
                 EngineName = host.EngineName,
                 EngineDepth = host.Config?.EngineDepth ?? 0,
-                WhiteAccuracy = review?.WhiteAccuracy,
-                BlackAccuracy = review?.BlackAccuracy,
+                WhiteAccuracy = review is { AccuracyKnown: true } ? review.WhiteAccuracy : null,
+                BlackAccuracy = review is { AccuracyKnown: true } ? review.BlackAccuracy : null,
                 HasClassification = review != null,
                 Opening = opening,
                 Pgn = Pgn(white, black)
@@ -211,7 +211,8 @@ namespace ChessDroid.Modes
                 {
                     if (saved.WhiteAccuracy.HasValue) review.WhiteAccuracy = saved.WhiteAccuracy.Value;
                     if (saved.BlackAccuracy.HasValue) review.BlackAccuracy = saved.BlackAccuracy.Value;
-                    host.ShowReviewSummary(review);
+                    review.AccuracyKnown |= saved.WhiteAccuracy.HasValue && saved.BlackAccuracy.HasValue;
+                    if (review.AccuracyKnown) host.ShowReviewSummary(review);
                 }
             }
         }
@@ -279,6 +280,13 @@ namespace ChessDroid.Modes
             {
                 string annotator = analysis.Review?.EngineName is { Length: > 0 } n ? n : "chessdroid";
                 sb.AppendLine(CultureInfo.InvariantCulture, $"[Annotator \"{annotator}\"]");
+                // Not standard PGN tags (any tag is allowed): they bring the review's summary
+                // back when the game is imported again.
+                if (analysis.Review is { AccuracyKnown: true } r)
+                {
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"[WhiteAccuracy \"{r.WhiteAccuracy:F1}\"]");
+                    sb.AppendLine(CultureInfo.InvariantCulture, $"[BlackAccuracy \"{r.BlackAccuracy:F1}\"]");
+                }
             }
 
             if (host.Chess960) sb.AppendLine("[Variant \"Chess960\"]");
@@ -398,8 +406,15 @@ namespace ChessDroid.Modes
                         EngineName = annotator,
                         MoveResults = moveResults,
                         WhiteMoveCount = whiteMoveCount,
-                        BlackMoveCount = blackMoveCount
+                        BlackMoveCount = blackMoveCount,
+                        AccuracyKnown = false
                     };
+                    if (Accuracy(headers, "WhiteAccuracy") is double wa && Accuracy(headers, "BlackAccuracy") is double ba)
+                    {
+                        analysis.Review.WhiteAccuracy = wa;
+                        analysis.Review.BlackAccuracy = ba;
+                        analysis.Review.AccuracyKnown = true;
+                    }
 
                     foreach (var r in moveResults)
                     {
@@ -443,6 +458,11 @@ namespace ChessDroid.Modes
                 host.Nav.ShowLastMove();
                 host.ShowCurrentMove();
                 host.RefreshEvalGraph();
+
+                // A reviewed game exported by chessdroid: its Game Review summary, as when it
+                // is opened from the library.
+                if (analysis.Review is { AccuracyKnown: true } imported)
+                    host.ShowReviewSummary(imported);
             }
             catch (Exception ex)
             {
@@ -450,6 +470,12 @@ namespace ChessDroid.Modes
                 Debug.WriteLine($"PGN import error: {ex}");
             }
         }
+
+        /// <summary>A [WhiteAccuracy]/[BlackAccuracy] tag's score (0-100), or null.</summary>
+        private static double? Accuracy(Dictionary<string, string> headers, string tag)
+            => headers.TryGetValue(tag, out var v)
+               && double.TryParse(v, NumberStyles.Float, CultureInfo.InvariantCulture, out double a)
+               && a >= 0 && a <= 100 ? a : null;
 
         // Builds the full annotation token for a node (move text + NAG + comment + cache).
         private string MoveToken(MoveNode node, string moveStr)

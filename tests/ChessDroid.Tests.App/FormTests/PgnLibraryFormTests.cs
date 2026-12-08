@@ -105,6 +105,30 @@ public sealed class PgnLibraryFormTests
         Assert.Contains("[Annotator \"Stockfish 18\"]", pgn, StringComparison.Ordinal);
         Assert.Contains("2. Qh5 $4 { [-1.50] Blunder }", pgn, StringComparison.Ordinal);
         Assert.Contains("Nc6 { [%cda d=12;b=g1f3;e=+0.40] }", pgn, StringComparison.Ordinal);   // the cached analysis
+        Assert.DoesNotContain("Accuracy", pgn, StringComparison.Ordinal);   // not known: not made up
+    });
+
+    // A reviewed game exported and imported again lost its Game Review summary: the PGN had
+    // no accuracy, and the import showed only the move list's symbols.
+    private static readonly string AnnotatedWithAccuracy =
+        Annotated.Replace("[Result \"*\"]", "[WhiteAccuracy \"91.5\"]\n[BlackAccuracy \"40.2\"]\n[Result \"*\"]", StringComparison.Ordinal);
+
+    [Fact]
+    public void AReviewedGamesPgnBringsBackItsSummary() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(AnnotatedWithAccuracy);
+        Assert.Contains($"White  {91.5:F1}%        Black  {40.2:F1}%", d.AnalysisText, StringComparison.Ordinal);
+        Assert.True(d.ReviewLinkShown);
+        Assert.Equal("??", d.ReviewSymbol(3));
+    });
+
+    [Fact]
+    public void AReviewedGameExportsItsAccuracy() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(AnnotatedWithAccuracy);
+        string pgn = d.ExportPgn();
+        Assert.Contains("[WhiteAccuracy \"91.5\"]", pgn, StringComparison.Ordinal);
+        Assert.Contains("[BlackAccuracy \"40.2\"]", pgn, StringComparison.Ordinal);
     });
 
     [Fact]
