@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.23.3] - 2026-12-08
+
+A small bug-fix release. The audit of the move explanations moved on to the two lists under each
+engine line (the threats it makes and what it defends) and to Chess960: 30 games from the Chess960
+section of the 2026 European Rapid & Blitz Championships joined the audit collection, which the test harness can now
+replay from any start position. Each fix has its own test; the suite grew from 961 to 969 tests.
+
+### Fixed
+
+**Threats and defences**
+- "improves king safety" in the defence list for a king in a queenless ending, as the explanation already required.
+- "threatens checkmate" for a move when the mate in one was already on the board before it (Haughton-Mackenzie 1871, 29...Kf8).
+- A pawn stepping diagonally onto an empty square counted as a mating move, so ...axb1=Q with nothing on b1 read as mate.
+
+**Explanations**
+- "fianchettoes bishop" for a bishop on b2/g2 (b7/g7) without its own pawn in front: Bg2 with a knight on g3, ...Bb7 after ...b5.
+- "creates luft for king" in Chess960 from the first move: a king starting on b1, c1, f1 or g1 read as already castled. No luft is claimed while the side can still castle.
+
+### Development
+- **Chess960 games in the explanation audit** — 30 games from the Chess960 section of the 2026 European Rapid & Blitz Championships, from the Lichess broadcast.
+
+---
+
 ## [3.23.2] - 2026-12-08
 
 A bug-fix release. The move explanations got a second audit, against 28 new games from 2026
