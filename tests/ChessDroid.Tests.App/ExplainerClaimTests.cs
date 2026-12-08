@@ -512,4 +512,18 @@ public class ExplainerClaimTests
         // Antunes-Mamedov, Euro 960 2026, 8.Bb2 from a1 behind b3.
         => Assert.Contains("fianchettoes bishop on b2",
             Explain("b1rn1rkb/p2pqp1p/1pn1p1p1/2p5/4P3/1PPPN1P1/P3QP1P/BNR1K1RB w CG - 0 8", "a1b2"));
+
+    // ------------------------------------------------------------ luft
+
+    [Fact]
+    public void AKingThatCanStillCastleHasNoLuftToMake()
+    {
+        // Nainys-Lupulescu, Euro 960 2026, 1.b4: the king starts on c1, but nothing is castled.
+        Assert.DoesNotContain("luft", Explain("qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1", "b2b4"));
+    }
+
+    [Fact]
+    public void H3ForACastledKingIsLuft()
+        => Assert.Contains("creates luft for king",
+            Explain("r1bq1rk1/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQ1RK1 w - - 0 7", "h2h3"));
 }

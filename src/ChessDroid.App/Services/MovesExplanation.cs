@@ -86,6 +86,9 @@ namespace ChessDroid.Services
                 char targetPiece = board.GetPiece(destRank, destFile);
                 PieceType pieceType = PieceHelper.GetPieceType(piece);
                 bool isWhite = char.IsUpper(piece);
+                // The side still has a castling right (KQkq, or Chess960's AHah/file letters).
+                string castlingField = fen.Split(' ') is { Length: > 2 } fenParts ? fenParts[2] : "-";
+                bool canStillCastle = castlingField.Any(ch => ch != '-' && char.IsUpper(ch) == isWhite);
 
                 // Castling: the king moves two squares (e1g1), or — as Chess960 engines write it,
                 // and from any file — "takes" its own rook (c1b1, c1f1). Was only recognised with
@@ -324,7 +327,7 @@ namespace ChessDroid.Services
                         // Prepares a neighbour's push: …c6 for …d5, …h6 for …g5. Not when the step is
                         // luft for a castled king — that's what it's for.
                         if (reasons.Count < 2 && targetPiece == '.' &&
-                            string.IsNullOrEmpty(DetectLuft(board, srcRank, srcFile, destRank, destFile, isWhite)))
+                            string.IsNullOrEmpty(DetectLuft(board, srcRank, srcFile, destRank, destFile, isWhite, canStillCastle)))
                         {
                             string? prepares = PositionalEvaluation.DetectPreparesPawnPush(board, srcRank, srcFile, destRank, destFile, isWhite);
                             if (!string.IsNullOrEmpty(prepares))
@@ -366,7 +369,7 @@ namespace ChessDroid.Services
                         // Luft: quiet advance near castled king creates breathing room
                         if (reasons.Count < 2 && targetPiece == '.')
                         {
-                            string? luft = DetectLuft(board, srcRank, srcFile, destRank, destFile, isWhite);
+                            string? luft = DetectLuft(board, srcRank, srcFile, destRank, destFile, isWhite, canStillCastle);
                             if (!string.IsNullOrEmpty(luft))
                                 reasons.Add(luft);
                         }
@@ -3443,10 +3446,14 @@ namespace ChessDroid.Services
             catch { return null; }
         }
 
-        private static string? DetectLuft(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite)
+        private static string? DetectLuft(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite, bool canStillCastle)
         {
             try
             {
+                // A side that can still castle hasn't: its king isn't settled yet. In Chess960 the
+                // king starts on b1/c1/f1/g1 and read as castled from move 1 (1.b4 "luft").
+                if (canStillCastle) return null;
+
                 var (kingRow, kingCol) = board.GetKingPosition(isWhite);
                 if (kingRow < 0) return null;
 
