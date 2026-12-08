@@ -19,6 +19,7 @@ public sealed class SquareVisionFormTests
         Assert.True(d.BoardTrainingMode);
         Assert.False(d.BoardFlipped);                        // White's view (the default)
         Assert.Equal("8/8/8/8/8/8/8/8", d.Fen.Split(' ')[0]); // an empty board
+        Assert.False(d.MaterialStripsVisible);               // (they showed every piece captured)
         Assert.False(d.Enabled("New Game"));
         Assert.Equal("Question  1  /  5", d.PanelText("_lblTrainingRound"));
         var (row, col) = d.SquareTarget;
@@ -43,6 +44,7 @@ public sealed class SquareVisionFormTests
         Assert.Equal(4, d.Config.TrainingPersonalBests["Easy-White"].BestCorrect);
         Assert.False(d.BoardTrainingMode);
         Assert.Equal(fenBefore, d.Fen);                      // the board is back
+        Assert.True(d.MaterialStripsVisible);
 
         PressResultButton(d, "Try Again");
         Assert.True(d.PanelVisible("_pnlTrainingStart"));

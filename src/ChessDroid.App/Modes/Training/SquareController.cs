@@ -73,6 +73,8 @@ namespace ChessDroid.Modes.Training
             Board.HoverSquareLabelEnabled = P._rbTrainingEasy?.Checked == true;
             Board.HideCoordinates         = P._rbTrainingEasy?.Checked != true;
             Board.LoadFEN(TrainingBoard.EmptyFen);
+            // The empty board would read as every piece captured (Board Vision hides them too).
+            _host.HideMaterialStrips();
 
             _correct = 0;
             _wrong = 0;
