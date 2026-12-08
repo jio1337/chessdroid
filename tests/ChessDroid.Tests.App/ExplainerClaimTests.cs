@@ -498,4 +498,18 @@ public class ExplainerClaimTests
         ThreatDetection.DetectMateInOneThreat(board, movingPlayerIsWhite: false, threats);
         Assert.Empty(threats);
     }
+
+    // ------------------------------------------------------------ fianchetto
+
+    [Theory]
+    [InlineData("4rrk1/pp2qpbp/2np2p1/2p5/4P1b1/2PPB1N1/PP1Q3P/1K2RR1B w - - 5 22", "h1g2")]      // Pavlidou-Lazavik, Euro 960 2026: a knight on g3, no pawn
+    [InlineData("r1bqkb1r/2pp1ppp/p1n5/1p2p3/3Pn3/1B3N2/PPP2PPP/RNBQ1RK1 b kq - 0 7", "c8b7")]  // Mackenzie-Hosmer 1874, 7...Bb7 after ...b5
+    public void ABishopOnB2OrG2WithoutThePawnInFrontIsNoFianchetto(string fen, string uci)
+        => Assert.DoesNotContain("fianchetto", Explain(fen, uci));
+
+    [Fact]
+    public void ABishopBehindAPawnOnB3IsFianchettoed()
+        // Antunes-Mamedov, Euro 960 2026, 8.Bb2 from a1 behind b3.
+        => Assert.Contains("fianchettoes bishop on b2",
+            Explain("b1rn1rkb/p2pqp1p/1pn1p1p1/2p5/4P3/1PPPN1P1/P3QP1P/BNR1K1RB w CG - 0 8", "a1b2"));
 }

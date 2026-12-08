@@ -486,8 +486,11 @@ namespace ChessDroid.Services
                 if (ExplanationFormatter.Features.ShowPositionalAnalysis && pieceType == PieceType.Bishop &&
                     reasons.Count < 2 && !pieceWillBeRecaptured)
                 {
-                    bool isFianchetto = (isWhite && destRank == 6 && (destFile == 1 || destFile == 6)) ||
-                                       (!isWhite && destRank == 1 && (destFile == 1 || destFile == 6));
+                    // ...and a pawn of ours one square in front of it (b3/g3, b6/g6): without it a
+                    // bishop on g2 is no fianchetto (…Bb7 after …b5; Bg2 with a knight on g3).
+                    bool isFianchetto = ((isWhite && destRank == 6) || (!isWhite && destRank == 1)) &&
+                                        (destFile == 1 || destFile == 6) &&
+                                        tempBoard.GetPiece(destRank + (isWhite ? -1 : 1), destFile) == (isWhite ? 'P' : 'p');
                     if (isFianchetto)
                         reasons.Add($"fianchettoes bishop on {ChessUtilities.GetSquareName(destRank, destFile)}");
                 }
