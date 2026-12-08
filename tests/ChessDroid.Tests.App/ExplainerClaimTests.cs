@@ -405,4 +405,18 @@ public class ExplainerClaimTests
         // a2-a3: the b4 pawn had no neighbour within a rank; now a3 defends it.
         Assert.Contains("creates connected pawns", Explain("4k3/8/8/8/1P6/8/P7/4K3 w - - 0 1", "a2a3"));
     }
+
+    // ------------------------------------------------------------ central control
+
+    [Fact]
+    public void APieceThatAlreadyEyedTheCentreDoesNotNowControlIt()
+    {
+        // Gukesh-Sindarov, WCC 2026 game 4, 34.Qa8+: from b7 the queen already hit d5 and e4.
+        Assert.DoesNotContain("controls center", Explain("5k2/1Q4pp/p4q2/Pp6/8/6PP/5P2/6K1 w - - 0 34",
+            "b7a8", "+0.00", "b7a8", "f8f7", "a8b7", "f7g8"));
+    }
+
+    [Fact]
+    public void AKnightComingToTheCentreControlsIt()
+        => Assert.Contains("controls center", Explain("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "b1c3"));
 }

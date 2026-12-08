@@ -435,9 +435,12 @@ namespace ChessDroid.Services
                         // Central control
                         if (reasons.Count < 2)
                         {
-                            string? centralInfo = PositionalEvaluation.DetectCentralControl(tempBoard, destRank, destFile, piece, isWhite);
-                            if (!string.IsNullOrEmpty(centralInfo))
-                                reasons.Add(centralInfo);
+                            // Only when the move adds to the piece's hold on the centre: a queen
+                            // that already hit d5 and e4 from b7 doesn't "control" it from a8.
+                            int centralBefore = PositionalEvaluation.CentralSquaresAttacked(board, srcRank, srcFile, piece);
+                            int centralAfter = PositionalEvaluation.CentralSquaresAttacked(tempBoard, destRank, destFile, piece);
+                            if (centralAfter >= 2 && centralAfter > centralBefore)
+                                reasons.Add("controls center");
                         }
                     }
 

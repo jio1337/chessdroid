@@ -770,10 +770,10 @@ namespace ChessDroid.Services
         #region Space Control
 
         /// <summary>
-        /// Detect central control (controlling key center squares)
-        /// Inspired by Ethereal's space evaluation
+        /// How many of d4, e4, d5, e5 the piece on (<paramref name="pieceRow"/>,
+        /// <paramref name="pieceCol"/>) attacks.
         /// </summary>
-        public static string? DetectCentralControl(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite)
+        public static int CentralSquaresAttacked(ChessBoard board, int pieceRow, int pieceCol, char piece)
         {
             try
             {
@@ -793,14 +793,11 @@ namespace ChessDroid.Services
                         controlledSquares++;
                 }
 
-                if (controlledSquares >= 2)
-                    return "controls center";
-
-                return null;
+                return controlledSquares;
             }
             catch
             {
-                return null;
+                return 0;
             }
         }
 

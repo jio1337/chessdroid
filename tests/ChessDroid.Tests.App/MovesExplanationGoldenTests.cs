@@ -73,7 +73,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "NoFalseXrayThroughUnthreatenedPawn",
             "rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 3",
             "d5a5", new List<string> { "d5a5" }, "+0.76",
-            "controls center" };
+            "reduces disadvantage" };   // Qa5 leaves the centre: no "controls center"
 
         // DetectRemovalOfDefender used to read the "captured piece" from the post-move board,
         // where the destination already holds the mover's own piece, so it never fired at all.
