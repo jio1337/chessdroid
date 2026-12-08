@@ -266,7 +266,7 @@ namespace ChessDroid.Services
 
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "PositionalEvaluation.DetectFianchetto"); return null; }
         }
 
         /// <summary>
@@ -339,7 +339,7 @@ namespace ChessDroid.Services
                 }
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "PositionalEvaluation.DetectProphylacticMove"); return null; }
         }
 
         /// <summary>
@@ -396,7 +396,7 @@ namespace ChessDroid.Services
                 }
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "PositionalEvaluation.DetectPreparesPawnPush"); return null; }
         }
 
         /// <summary>Is (row, col) already attacked by one of our (the mover's) pawns?</summary>

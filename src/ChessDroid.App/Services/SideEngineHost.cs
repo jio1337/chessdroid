@@ -66,7 +66,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[SideEngine] failed to start: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Side engine start");
                 return null;
             }
             finally { _gate.Release(); }

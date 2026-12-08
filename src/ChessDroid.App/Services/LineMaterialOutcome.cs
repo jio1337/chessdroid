@@ -184,7 +184,7 @@ namespace ChessDroid.Services
                 if (capturer == '.' || captured == '.') return null;
                 return (Name(capturer), Name(captured), reply[..2]);
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.ReplyCapture"); return null; }
         }
 
         /// <summary>
@@ -253,7 +253,7 @@ namespace ChessDroid.Services
                 var outcome = Simulate(pv, fen, parts.Length > 1 && parts[1] == "w");
                 return outcome == null ? null : outcome.Value.net <= -MinLoss;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.PvLosesMaterial"); return null; }
         }
 
         /// <summary>
@@ -269,7 +269,7 @@ namespace ChessDroid.Services
                 string[] parts = fen.Split(' ');
                 return Simulate(pv, fen, parts.Length > 1 && parts[1] == "w")?.net;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.LineNet"); return null; }
         }
 
         /// <summary>
@@ -306,7 +306,7 @@ namespace ChessDroid.Services
                 if (plies == null || plies.Length < 2) return true; // no PV: trust the static check
                 return replyTakes;
             }
-            catch { return false; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.MovedPieceIsTaken"); return false; }
         }
 
         /// <summary>
@@ -325,7 +325,7 @@ namespace ChessDroid.Services
                 string[] parts = fen.Split(' ');
                 return KeptByOpponent(plies, fen, parts.Length > 1 && parts[1] == "w");
             }
-            catch { return false; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.MovedPieceIsLost"); return false; }
         }
 
         // plies[1] has taken the piece plies[0] moved: not retaken (Nc4 Bxc4 Nf5+ Kd8 Qxc4 is a
@@ -367,7 +367,7 @@ namespace ChessDroid.Services
                 if (ExchangeOnSquare(move, fen, pvs) is >= 0) return null;
                 return $"sacrifices {Name(piece)}";
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.DescribeSacrifice"); return null; }
         }
 
         /// <summary>
@@ -402,7 +402,7 @@ namespace ChessDroid.Services
                 string san = pv != null ? SanAt(pv, fen, 1) : "";
                 return san != "" ? $"gives up {Name(piece)} ({san})" : $"gives up {Name(piece)}";
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.DescribeGivenUp"); return null; }
         }
 
         /// <summary>MovesExplanation's evaluation wording for the position after <paramref name="move"/>.</summary>
@@ -417,7 +417,7 @@ namespace ChessDroid.Services
                 ChessRulesService.ApplyUciMove(board, move, ref castling, ref ep);
                 return MovesExplanation.DescribeEvaluation(board, evaluation, parts.Length > 1 && parts[1] == "w");
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.DescribeEvaluationAfter"); return null; }
         }
 
         /// <summary>The mover's material change once the mover has answered the reply (three plies
@@ -431,7 +431,7 @@ namespace ChessDroid.Services
                 string[] parts = fen.Split(' ');
                 return NetAfterPlies(pv, fen, parts.Length > 1 && parts[1] == "w", 3);
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.NetAfterMoversNextMove"); return null; }
         }
 
         /// <summary>The mover's material change after the first <paramref name="count"/> plies of the line.</summary>

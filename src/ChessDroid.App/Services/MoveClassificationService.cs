@@ -175,7 +175,7 @@ namespace ChessDroid.Services
                 catch (OperationCanceledException) { break; }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"Error classifying move {i + 1}: {ex.Message}");
+                    CrashLogger.LogHandled(ex, "Move classification", $"move {i + 1}");
                 }
             }
 

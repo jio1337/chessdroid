@@ -467,7 +467,7 @@ namespace ChessDroid.Modes
             catch (Exception ex)
             {
                 host.SetStatus($"Import error: {ex.Message}");
-                Debug.WriteLine($"PGN import error: {ex}");
+                CrashLogger.LogHandled(ex, "PGN import");
             }
         }
 

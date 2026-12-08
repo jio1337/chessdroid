@@ -159,7 +159,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"ThreatDetection error: {ex.Message}");
+                CrashLogger.LogHandled(ex, "ThreatDetection", $"{move} @ {board.ToFEN()}");
             }
 
             // Sort by severity (highest first), deduplicate by description, take top 3
@@ -219,7 +219,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"ThreatDetection opponent error: {ex.Message}");
+                CrashLogger.LogHandled(ex, "ThreatDetection (opponent)", board.ToFEN());
             }
 
             threats.Sort((a, b) => b.Severity.CompareTo(a.Severity));

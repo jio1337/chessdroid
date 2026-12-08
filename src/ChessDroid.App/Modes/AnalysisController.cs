@@ -275,7 +275,7 @@ namespace ChessDroid.Modes
                     if (!ct.IsCancellationRequested)
                     {
                         _host.SetStatus($"Analysis error: {ex.Message}");
-                        Debug.WriteLine($"Analysis error: {ex}");
+                        CrashLogger.LogHandled(ex, "Analysis", fen);
                     }
                 }
                 return;
@@ -344,7 +344,7 @@ namespace ChessDroid.Modes
                 if (!ct.IsCancellationRequested)
                 {
                     _host.SetStatus($"Analysis error: {ex.Message}");
-                    Debug.WriteLine($"Analysis error: {ex}");
+                    CrashLogger.LogHandled(ex, "Analysis", fen);
                 }
             }
         }
@@ -549,7 +549,7 @@ namespace ChessDroid.Modes
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[Analysis] live game-move line failed: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Live game-move line", fen);
             }
         }
 
@@ -602,7 +602,7 @@ namespace ChessDroid.Modes
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"[Analysis] game-move search failed: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Game-move search", fen);
                 return null;
             }
         }

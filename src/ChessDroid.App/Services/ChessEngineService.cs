@@ -74,7 +74,7 @@ namespace ChessDroid.Services
                         catch (OperationCanceledException) { break; }
                         catch (Exception ex)
                         {
-                            Debug.WriteLine($"Engine reader task error: {ex.Message}");
+                            CrashLogger.LogHandled(ex, "Engine reader task");
                             break;
                         }
                         if (line == null) break; // EOF — engine process exited
@@ -248,7 +248,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"SyncWithEngine: Error - {ex.Message}");
+                CrashLogger.LogHandled(ex, "SyncWithEngine");
                 LogM($"SYNC ERROR: {ex.Message}");
                 State = EngineState.Error;
                 return false;
@@ -289,12 +289,12 @@ namespace ChessDroid.Services
             }
             catch (IOException ex)
             {
-                Debug.WriteLine($"IOException writing to engine: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Writing to engine (IO)");
                 return false;
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error writing to engine: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Writing to engine");
                 return false;
             }
         }
@@ -388,7 +388,7 @@ namespace ChessDroid.Services
                         }
                         catch (OperationCanceledException)
                         {
-                            Debug.WriteLine("Warning: Timeout waiting for uciok");
+                            CrashLogger.LogWarning("Engine start: timeout waiting for uciok");
                             break;
                         }
                     }
@@ -432,7 +432,7 @@ namespace ChessDroid.Services
                         }
                         catch (OperationCanceledException)
                         {
-                            Debug.WriteLine("Warning: Timeout waiting for readyok");
+                            CrashLogger.LogWarning("Engine start: timeout waiting for readyok");
                             break;
                         }
                     }
@@ -452,7 +452,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error starting engine: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Engine start");
                 State = EngineState.Error;
                 CleanupProcess();
                 throw;
@@ -618,14 +618,14 @@ namespace ChessDroid.Services
                 }
                 catch (IOException ex)
                 {
-                    Debug.WriteLine($"Engine IO error: {ex.Message}");
+                    CrashLogger.LogHandled(ex, "Engine analysis (IO)");
                     State = EngineState.Error;
                     // IO error likely means pipe is broken - force restart
                     CleanupProcess();
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"Engine communication error: {ex.Message}");
+                    CrashLogger.LogHandled(ex, "Engine analysis");
                     State = EngineState.Error;
                 }
 
@@ -1078,7 +1078,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"GetMoveForMatchAsync: Error - {ex.Message}");
+                CrashLogger.LogHandled(ex, "GetMoveForMatchAsync");
                 LogM($"EXCEPTION: {ex.GetType().Name} — {ex.Message}");
                 State = EngineState.Error;
                 return (null, null);
@@ -1150,7 +1150,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"GetPositionEvalAsync: Error - {ex.Message}");
+                CrashLogger.LogHandled(ex, "GetPositionEvalAsync");
                 State = EngineState.Error;
                 return null;
             }
@@ -1222,7 +1222,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"GetPositionEvalTimedAsync: Error - {ex.Message}");
+                CrashLogger.LogHandled(ex, "GetPositionEvalTimedAsync");
                 State = EngineState.Error;
                 return null;
             }
@@ -1285,7 +1285,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"StreamPositionEvalAsync: Error - {ex.Message}");
+                CrashLogger.LogHandled(ex, "StreamPositionEvalAsync");
                 State = EngineState.Error;
                 return null;
             }
@@ -1374,7 +1374,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error during cleanup: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Engine cleanup");
             }
         }
 
@@ -1405,7 +1405,7 @@ namespace ChessDroid.Services
                 }
                 catch (Exception ex)
                 {
-                    Debug.WriteLine($"Failed to start engine: {ex.Message}");
+                    CrashLogger.LogHandled(ex, "Engine restart");
                 }
             }
             else

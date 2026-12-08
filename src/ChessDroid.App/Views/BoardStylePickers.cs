@@ -1,3 +1,4 @@
+using ChessDroid.Services;
 using System.Diagnostics;
 using ChessDroid.Controls;
 
@@ -99,7 +100,7 @@ namespace ChessDroid.Views
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error loading piece templates: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Piece templates");
             }
         }
 

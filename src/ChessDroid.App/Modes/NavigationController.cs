@@ -594,7 +594,7 @@ namespace ChessDroid.Modes
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"InsertPvIntoMoveTree error: {ex.Message}");
+                CrashLogger.LogHandled(ex, "InsertPvIntoMoveTree");
             }
 
             // Navigate back to start, update move list to show the new variation

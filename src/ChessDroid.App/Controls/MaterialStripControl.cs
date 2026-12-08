@@ -1,3 +1,4 @@
+using ChessDroid.Services;
 using System.Diagnostics;
 
 namespace ChessDroid.Controls
@@ -67,7 +68,7 @@ namespace ChessDroid.Controls
                 if (!File.Exists(path))
                     path = Path.Combine(lichessPath, kvp.Value);
                 try { _images[kvp.Key] = File.Exists(path) ? Image.FromFile(path) : null; }
-                catch (Exception ex) { Debug.WriteLine($"MaterialStrip load failed: {ex.Message}"); _images[kvp.Key] = null; }
+                catch (Exception ex) { CrashLogger.LogHandled(ex, "Material strip image", path); _images[kvp.Key] = null; }
             }
         }
 

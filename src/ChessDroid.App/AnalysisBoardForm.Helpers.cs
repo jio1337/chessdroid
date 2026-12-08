@@ -55,7 +55,7 @@ namespace ChessDroid
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"ConvertUciToSan failed for '{uciMove}': {ex.Message}");
+                CrashLogger.LogHandled(ex, "ConvertUciToSan", $"{uciMove} @ {fen}");
                 return uciMove; // Fallback to UCI notation
             }
         }

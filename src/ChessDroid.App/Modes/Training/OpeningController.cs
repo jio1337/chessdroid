@@ -357,7 +357,7 @@ namespace ChessDroid.Modes.Training
                 // Unreachable in normal play: OnMoveAttempted refuses a wrong recreate move
                 // before it is played. Kept as a defensive net: if this fires, the veto has
                 // a gap worth investigating, not something to crash on.
-                Debug.WriteLine($"OpeningController.ValidateMove: unexpected wrong move '{uciMove}' reached post-commit handling (expected '{expected}') — the MoveAttempted veto should have caught this.");
+                CrashLogger.LogWarning($"OpeningController.ValidateMove: unexpected wrong move '{uciMove}' reached post-commit handling (expected '{expected}') — the MoveAttempted veto should have caught this.");
             }
         }
 

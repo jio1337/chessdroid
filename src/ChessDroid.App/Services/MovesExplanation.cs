@@ -989,7 +989,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error in DetectTacticalPattern: {ex.Message}\n{ex.StackTrace}");
+                CrashLogger.LogHandled(ex, "DetectTacticalPattern", fen);
                 return null;
             }
         }
@@ -3173,7 +3173,7 @@ namespace ChessDroid.Services
 
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DetectBattery"); return null; }
         }
 
         private static bool LineHasEnemy(ChessBoard board, int startRow, int startCol, int[] dir, bool isWhite)
@@ -3320,7 +3320,7 @@ namespace ChessDroid.Services
                 }
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DetectOverloading"); return null; }
         }
 
         private static string? DetectUncoveredHangingPiece(ChessBoard board, ChessBoard tempBoard,
@@ -3391,7 +3391,7 @@ namespace ChessDroid.Services
                 }
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DetectClearance"); return null; }
         }
 
         private static bool IsSquareOnLineBetween(int r1, int c1, int r2, int c2, int r, int c)
@@ -3443,7 +3443,7 @@ namespace ChessDroid.Services
                 }
                 return null;
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DetectPawnBreak"); return null; }
         }
 
         private static string? DetectLuft(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite, bool canStillCastle)
@@ -3472,7 +3472,7 @@ namespace ChessDroid.Services
 
                 return "creates luft for king";
             }
-            catch { return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DetectLuft"); return null; }
         }
     }
 }

@@ -91,7 +91,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"DefenseDetection error: {ex.Message}");
+                CrashLogger.LogHandled(ex, "DefenseDetection", $"{move} @ {board.ToFEN()}");
             }
 
             // Sort by importance (highest first) and deduplicate

@@ -31,7 +31,7 @@ namespace ChessDroid.Services
             if (File.Exists(png))
             {
                 try { return Image.FromFile(png); }
-                catch (Exception ex) { Debug.WriteLine($"Failed to load {png}: {ex.Message}"); }
+                catch (Exception ex) { CrashLogger.LogHandled(ex, "PNG piece load", png); }
             }
 
             string svg = Path.Combine(baseDir, stem + ".svg");
@@ -60,7 +60,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Failed to render SVG {path}: {ex.Message}");
+                CrashLogger.LogHandled(ex, "SVG piece render", path);
                 return null;
             }
         }

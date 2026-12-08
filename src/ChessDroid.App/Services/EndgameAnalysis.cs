@@ -1108,7 +1108,7 @@ namespace ChessDroid.Services
                     }
                 }
             }
-            catch { }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "EndgameAnalysis.FindPassedPawns"); }
 
             return passedPawns;
         }
@@ -1371,7 +1371,7 @@ namespace ChessDroid.Services
                 var kpk = DetectKPvK(board, whiteToMove);
                 if (kpk != null) insights.Add(kpk);
             }
-            catch { }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "EndgameAnalysis.GetEndgameInsights"); }
 
             return insights;
         }

@@ -525,7 +525,7 @@ namespace ChessDroid.Controls
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error loading FEN: {ex.Message}");
+                CrashLogger.LogHandled(ex, "LoadFEN", fen);
             }
         }
 

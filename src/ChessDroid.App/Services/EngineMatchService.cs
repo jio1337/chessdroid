@@ -210,7 +210,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"EngineMatchService: StartMatch error - {ex.Message}");
+                CrashLogger.LogHandled(ex, "EngineMatchService.StartMatch");
                 OnStatusChanged?.Invoke($"Match error: {ex.Message}");
                 OnMatchEnded?.Invoke(new EngineMatchResult
                 {
@@ -398,7 +398,7 @@ namespace ChessDroid.Services
                                   (!whiteToMove && char.IsUpper(movingPiece));
                 if (wrongColor)
                 {
-                    Debug.WriteLine($"[Match] ILLEGAL MOVE DETECTED: {activeName} played {bestMove} " +
+                    CrashLogger.LogWarning($"[Match] ILLEGAL MOVE DETECTED: {activeName} played {bestMove} " +
                                     $"(piece='{movingPiece}', side={(whiteToMove ? "White" : "Black")}) in FEN: {fen}");
                     EndMatch(MatchTermination.EngineError,
                         whiteToMove ? MatchOutcome.BlackWins : MatchOutcome.WhiteWins);

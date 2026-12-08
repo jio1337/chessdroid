@@ -174,7 +174,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error loading opening database from {filePath}: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Opening database load", filePath);
             }
         }
 
@@ -219,7 +219,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"Error loading opening database from {filePath}: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Opening database load", filePath);
             }
         }
 

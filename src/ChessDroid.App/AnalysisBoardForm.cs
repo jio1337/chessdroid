@@ -344,7 +344,7 @@ namespace ChessDroid
             catch (Exception ex)
             {
                 lblStatus.Text = $"Engine failed: {ex.Message}";
-                Debug.WriteLine($"Engine init failed: {ex}");
+                CrashLogger.LogHandled(ex, "Engine initialisation");
             }
         }
 

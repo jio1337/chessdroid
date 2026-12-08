@@ -821,7 +821,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                Debug.WriteLine($"OpeningBook error: {ex.Message}");
+                CrashLogger.LogHandled(ex, "OpeningBook lookup", fen);
             }
 
             return null;

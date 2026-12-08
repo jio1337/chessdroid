@@ -588,7 +588,7 @@ namespace ChessDroid.Services
                 string t = sq.Groups[1].Value;
                 return ChessUtilities.CanAttackSquare(board, row, col, board.GetPiece(row, col), '8' - t[1], t[0] - 'a');
             }
-            catch { return true; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "ConsoleOutputFormatter.MovedPieceMakesThreat"); return true; }
         }
 
         /// <summary>The line's reply captures on the square <paramref name="move"/> moved to.</summary>
@@ -615,7 +615,7 @@ namespace ChessDroid.Services
                 }
                 return ChessUtilities.GetPieceName(PieceHelper.GetPieceType(victim));
             }
-            catch { return ""; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "ConsoleOutputFormatter.CapturedPieceName"); return ""; }
         }
 
         /// <summary>"Mate in N" in the side to move's favour (the eval string is White's view).</summary>
@@ -817,7 +817,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error getting threats for move: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Threats for move", $"{move} @ {completeFen}");
             }
 
             return "";
@@ -843,7 +843,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error getting defenses for move: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Defences for move", $"{move} @ {completeFen}");
             }
 
             return "";
@@ -3068,7 +3068,7 @@ namespace ChessDroid.Services
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"Error displaying opponent threats: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Opponent threats");
             }
         }
 

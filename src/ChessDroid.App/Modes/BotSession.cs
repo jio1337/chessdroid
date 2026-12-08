@@ -235,7 +235,7 @@ namespace ChessDroid.Modes
             }
             catch (Exception ex)
             {
-                System.Diagnostics.Debug.WriteLine($"BotMove error: {ex.Message}");
+                CrashLogger.LogHandled(ex, "Bot move");
                 _host.SetStatus("Bot error — try again");
                 _host.SetBoardInteraction(true);
             }
