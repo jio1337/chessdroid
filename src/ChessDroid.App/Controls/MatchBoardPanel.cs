@@ -297,12 +297,14 @@ namespace ChessDroid.Controls
 
             string san     = SafeSan(uciMove, prevFen);
             string evalTag = eval != null ? $" [{ShortEval(eval)}]" : "";
-            string timeTag = $" ({moveTimeMs / 1000.0:0.0}s)";
+            // Invariant like the evals beside it ("+0.32 (0.1s)", never "(0,1s)").
+            string seconds = (moveTimeMs / 1000.0).ToString("0.0", CultureInfo.InvariantCulture);
+            string timeTag = $" ({seconds}s)";
 
             // PGN-annotated half-move: "e4 { +0.32 (0.1s) }"
             string pgnComment = eval != null
-                ? $" {{ {ShortEval(eval)} ({moveTimeMs / 1000.0:0.0}s) }}"
-                : $" {{ ({moveTimeMs / 1000.0:0.0}s) }}";
+                ? $" {{ {ShortEval(eval)} ({seconds}s) }}"
+                : $" {{ ({seconds}s) }}";
             _currentGameMoves.Add(san + pgnComment);
 
             if (_whiteToMove)

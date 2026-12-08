@@ -554,7 +554,7 @@ namespace ChessDroid.Modes
 
                 double timeSec = moveTimeMs / 1000.0;
                 string evalStr = !string.IsNullOrEmpty(eval) ? $" [{eval}]" : "";
-                string timeStr = $"({timeSec:F1}s)";
+                string timeStr = $"({timeSec.ToString("F1", CultureInfo.InvariantCulture)}s)";
                 string brilliantStr = !string.IsNullOrEmpty(brilliantExplanation) ? $" {brilliantExplanation}" : "";
                 string moveLogText = newNode.IsWhiteMove
                     ? $"{newNode.MoveNumber}. {sanWithSymbol}{evalStr}{brilliantStr} {timeStr}  "

@@ -106,4 +106,37 @@ public class MatchBoardPanelTests
             Assert.Equal(0.0, Field<double>(bar, "_targetEvaluation"));
         });
     }
+
+    // Move times followed the Windows locale ("(1,5s)") beside evals that never do ("+0.32"),
+    // and the comma went into the tournament's PGN.
+    [Fact]
+    public void MoveTimesUseADecimalPointWhateverTheLocale()
+    {
+        OnSta(() =>
+        {
+            Thread.CurrentThread.CurrentCulture = new System.Globalization.CultureInfo("de-DE");
+            using var panel = new MatchBoardPanel();
+            int game = Field<int>(panel, "_gameId");
+            typeof(MatchBoardPanel).GetMethod("OnMovePlayed", Flags)!.Invoke(panel,
+                ["e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", 1500L, "+0.32", game]);
+            var moves = Field<List<string>>(panel, "_currentGameMoves");
+            Assert.Equal("e4 { +0.32 (1.5s) }", Assert.Single(moves));
+        });
+    }
+
+    // On a board nobody watches, a move's eval is the moving engine's own; on the bar the
+    // two engines' views would take turns. The bar shows the annotator alone.
+    [Fact]
+    public void TheBarIgnoresTheMovesOwnEval()
+    {
+        OnSta(() =>
+        {
+            using var panel = new MatchBoardPanel();
+            int game = Field<int>(panel, "_gameId");
+            typeof(MatchBoardPanel).GetMethod("OnMovePlayed", Flags)!.Invoke(panel,
+                ["e2e4", "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", 100L, "+3.00", game]);
+            var bar = Field<EvalBarControl>(panel, "_evalBar");
+            Assert.Equal(0.0, Field<double>(bar, "_targetEvaluation"));
+        });
+    }
 }
