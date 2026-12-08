@@ -476,6 +476,8 @@ internal sealed class FormDriver
 
     public void StartMatch() => Panel.btnStartMatch.PerformClick();
     public void StopMatch() => Panel.btnStopMatch.PerformClick();
+    /// <summary>Disposes the match controller, as closing the window does.</summary>
+    public void DisposeMatchController() => Get<ChessDroid.Modes.MatchController>("_match").Dispose();
     /// <summary>A match is on (the panel shows Stop instead of Start).</summary>
     public bool MatchOn => Panel.btnStopMatch.Visible;
     public bool MatchPanelVisible => Get<Control>("grpEngineMatch").Visible;

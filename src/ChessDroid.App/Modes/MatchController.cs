@@ -153,10 +153,27 @@ namespace ChessDroid.Modes
             _service?.NotifyAnimationCompleted();
         }
 
+        /// <summary>
+        /// The window is closing: the match is cancelled, and its end no longer reaches the
+        /// window (it came back to controls already gone).
+        /// </summary>
         public void Dispose()
         {
             _clockTimer.Dispose();
-            _service?.Dispose();
+            ReleaseService();
+        }
+
+        /// <summary>Stops listening to the match service, then disposes it.</summary>
+        private void ReleaseService()
+        {
+            if (_service == null) return;
+            _service.OnMovePlayed -= OnMovePlayed;
+            _service.OnClockUpdated -= OnClockUpdated;
+            _service.OnMatchEnded -= OnMatchEnded;
+            _service.OnStatusChanged -= OnStatusChanged;
+            _service.OnAnnotatorEvalUpdated -= OnAnnotatorEvalUpdated;
+            _service.Dispose();
+            _service = null;
         }
 
         // ── Engine Match ─────────────────────────────────────────────────
@@ -616,16 +633,7 @@ namespace ChessDroid.Modes
             }
 
             _awaitingAnimation = false;
-            if (_service != null)
-            {
-                _service.OnMovePlayed -= OnMovePlayed;
-                _service.OnClockUpdated -= OnClockUpdated;
-                _service.OnMatchEnded -= OnMatchEnded;
-                _service.OnStatusChanged -= OnStatusChanged;
-                _service.OnAnnotatorEvalUpdated -= OnAnnotatorEvalUpdated;
-                _service.Dispose();
-                _service = null;
-            }
+            ReleaseService();
 
             if (result.Outcome != MatchOutcome.Interrupted && _seriesPlayed < _seriesTotal)
             {

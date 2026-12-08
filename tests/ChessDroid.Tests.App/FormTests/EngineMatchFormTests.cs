@@ -19,6 +19,24 @@ public class EngineMatchFormTests
         return d;
     }
 
+    // Closing the window during a match disposes the match controller, which cancels the
+    // game; the game's end then came back to a window already gone ("Cannot access a
+    // disposed object" on the match log, in the crash log). It must not come back.
+    [Fact]
+    public void AMatchCancelledByClosingTheWindowDoesNotReportBack() => FormTestHost.Run(
+        c => c.EnginesFolder = DrillFormTests.FakeEngines("fakeuciengine", "fakeuciengine-hang"), async d =>
+    {
+        // Black never answers: the game is still on when the window "closes".
+        OpenPanel(d).SetUpMatch("fakeuciengine.exe", "fakeuciengine-hang.exe", depth: 1, adjudicate: false);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.MatchOn && d.MoveCount >= 1, "White's first move", 30);
+        string log = d.AnalysisText;
+
+        d.DisposeMatchController();                          // what closing the window does
+        await Task.Delay(1500);
+        Assert.Equal(log, d.AnalysisText);
+    });
+
     // ── Random book openings ─────────────────────────────────────────────
     // "Random" used to play the Polyglot book's top two moves (always 1.e4 c5). It now picks
     // a named opening from the same catalog as "Choose" and plays its whole line.
