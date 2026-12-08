@@ -465,4 +465,16 @@ public class ExplainerClaimTests
     public void AFianchettoedBishopControlsTheLongDiagonal()
         => Assert.Contains("bishop controls long diagonal",
             Explain("rnbqkbnr/pppppppp/8/8/8/6P1/PPPPPP1P/RNBQKBNR w KQkq - 0 1", "f1g2"));
+
+    // ------------------------------------------------------------ defences
+
+    [Fact]
+    public void TakingAnAttackerInAQueenlessEndingIsNotKingSafety()
+    {
+        // Freda - Brainless, CCRL Blitz 2024, 56...Kxg7: the king takes the bishop in a rook ending.
+        string fen = "7R/5kB1/rnn1p2p/8/8/6K1/8/8 b - - 0 56";
+        var (_, _, defenses) = ConsoleOutputFormatter.ComposeMoveLine("f7g7", fen,
+            new List<string> { "f7g7 h8e8 a6a3 g3h2" }, "-6.97", "-6.97", includeThreats: true);
+        Assert.DoesNotContain("king safety", defenses);
+    }
 }

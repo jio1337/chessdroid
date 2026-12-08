@@ -438,7 +438,10 @@ namespace ChessDroid.Services
                         Square = GetSquareName(kingRow, kingCol)
                     });
                 }
-                else if (attackersAfter < attackersBefore - 1 && attackersBefore >= 5)
+                // Fewer attackers around the king is safety only while the opponent has a
+                // queen: in an ending the king taking an attacker (…Kxg7) is just a capture.
+                else if (attackersAfter < attackersBefore - 1 && attackersBefore >= 5 &&
+                         HasPiece(after, weAreWhite ? 'q' : 'Q'))
                 {
                     defenses.Add(new Defense
                     {
@@ -449,6 +452,14 @@ namespace ChessDroid.Services
                     });
                 }
             }
+        }
+
+        private static bool HasPiece(ChessBoard board, char piece)
+        {
+            for (int r = 0; r < 8; r++)
+                for (int f = 0; f < 8; f++)
+                    if (board.GetPiece(r, f) == piece) return true;
+            return false;
         }
 
         /// <summary>
