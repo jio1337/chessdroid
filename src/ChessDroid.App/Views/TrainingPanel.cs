@@ -128,6 +128,20 @@ namespace ChessDroid.Views
             BuildUi();
         }
 
+        /// <summary>
+        /// A top-docked label as tall as its wrapped text needs, and at least
+        /// <paramref name="minHeight"/>; setting the same height again changes nothing.
+        /// </summary>
+        private static void FitHeight(Label label, int minHeight)
+        {
+            if (label.ClientSize.Width <= 0) return;
+            int needed = TextRenderer.MeasureText(label.Text, label.Font,
+                new Size(label.ClientSize.Width, int.MaxValue),
+                TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl).Height;
+            int height = Math.Max(minHeight, needed + 4);
+            if (label.Height != height) label.Height = height;
+        }
+
         private void BuildUi()
         {
             _form.boardControl.SquareClicked += _form._square.SquareClicked;
@@ -697,6 +711,10 @@ namespace ChessDroid.Views
                 Font = F(15f, true),
                 Dock = DockStyle.Top, Height = 32, TextAlign = ContentAlignment.MiddleCenter
             };
+            // Opening training puts the opening's name here; a long one wraps, and the label
+            // grows to show every line (it kept one line's height and cut the name).
+            _lblTrainingScore.TextChanged += (_, _) => FitHeight(_lblTrainingScore, 32);
+            _lblTrainingScore.Resize      += (_, _) => FitHeight(_lblTrainingScore, 32);
             _lblTrainingTimer = new Label
             {
                 Font = F(10f),

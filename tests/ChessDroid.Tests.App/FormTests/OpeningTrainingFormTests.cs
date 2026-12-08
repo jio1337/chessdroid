@@ -19,6 +19,23 @@ public sealed class OpeningTrainingFormTests
     private static string Placement(FormDriver d) => d.Fen.Split(' ')[0];
 
     [Fact]
+    public void ALongOpeningNameFitsAboveTheMoveCount() => FormTestHost.Run(async d =>
+    {
+        // A name that wraps used to be cut: its label kept one line's height.
+        var longName = Italian with { Name = "Italian Game: Two Knights Defense, Fried Liver Attack, Lolli Variation" };
+        d.OpenOpeningTraining(longName, watches: 0);
+        d.PressTrainingStart();
+
+        var title = d.PanelControl<Label>("_lblTrainingScore");
+        Assert.Equal($"C50  {longName.Name}", title.Text);
+        var needed = TextRenderer.MeasureText(title.Text, title.Font, new Size(title.ClientSize.Width, int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
+        Assert.True(needed.Height > 32, "the name should wrap at this width");
+        Assert.True(needed.Height <= title.ClientSize.Height, $"needs {needed.Height}px, has {title.ClientSize.Height}px");
+        await Task.CompletedTask;
+    });
+
+    [Fact]
     public void RecreatingCountsTheMissedMovesAndKeepsTheStats() => FormTestHost.Run(async d =>
     {
         d.LoadFen(AfterD4);
