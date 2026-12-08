@@ -433,4 +433,14 @@ public class ExplainerClaimTests
     [Fact]
     public void ARookLeavingItsCornerGainsActivity()
         => Assert.Contains("activates rook", Explain("4k3/8/8/8/8/8/P7/R5K1 w - - 0 1", "a1f1"));
+
+    // ------------------------------------------------------------ king safety
+
+    [Fact]
+    public void AKingWalkingUpInAQueenlessEndingIsNotKingSafety()
+    {
+        // Gukesh-Sindarov, WCC 2026 game 8, 38.Kf3 in a bishop ending.
+        Assert.DoesNotContain("king safety", Explain("8/p5kp/3b2p1/3B1p2/Pp3P2/1P5P/4K3/8 w - - 0 38",
+            "e2f3", "-0.11", "e2f3", "d6e7", "f3g3"));
+    }
 }

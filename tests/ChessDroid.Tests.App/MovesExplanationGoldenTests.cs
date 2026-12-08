@@ -147,9 +147,10 @@ public class MovesExplanationGoldenTests
         // its own back rank — the normal case — the shelter count always computed an
         // out-of-bounds row and returned 0, making "improves king safety" unreachable. No
         // castling rights here so the king is forced to walk rather than castle, which has its
-        // own dedicated message and would otherwise mask this specific comparison.
+        // own dedicated message and would otherwise mask this specific comparison. Black has a
+        // queen: shelter is only claimed while the opponent has one.
         yield return new object[] { "PawnShieldDirectionFixed",
-            "4k3/8/8/8/8/8/5PPP/4K3 w - - 0 1",
+            "q3k3/8/8/8/8/8/5PPP/4K3 w - - 0 1",
             "e1f1", new List<string> { "e1f1" }, "+0.10",
             "improves king safety" };
 

@@ -444,8 +444,10 @@ namespace ChessDroid.Services
                         }
                     }
 
-                    // King safety analysis (only report improvements)
-                    if (pieceType == PieceType.King && reasons.Count < 2)
+                    // King safety analysis (only report improvements), while the opponent still
+                    // has a queen: in a queenless ending the king walks up to be active, and a
+                    // pawn in front of it isn't shelter (Gukesh-Sindarov 2026, 38.Kf3).
+                    if (pieceType == PieceType.King && reasons.Count < 2 && HasPiece(tempBoard, isWhite ? 'q' : 'Q'))
                     {
                         int beforeShelter = CountPawnShield(board, srcRank, srcFile, isWhite);
                         int afterShelter = CountPawnShield(tempBoard, destRank, destFile, isWhite);
@@ -727,6 +729,14 @@ namespace ChessDroid.Services
                     System.Globalization.CultureInfo.InvariantCulture, out int move) || move < 1)
                 return int.MaxValue;
             return 2 * (move - 1) + (f[1] == "b" ? 1 : 0);
+        }
+
+        private static bool HasPiece(ChessBoard board, char piece)
+        {
+            for (int r = 0; r < 8; r++)
+                for (int f = 0; f < 8; f++)
+                    if (board.GetPiece(r, f) == piece) return true;
+            return false;
         }
 
         private static string ConvertUciToSan(string uciMove, string fen)
