@@ -324,7 +324,8 @@ namespace ChessDroid.Controls
 
             _whiteToMove = !_whiteToMove;
 
-            if (eval != null) ApplyEval(eval);
+            // The bar shows the annotator alone (OnAnnotatorEval): a board nobody watched
+            // records the moving engines' own evals, one view, then the other.
         }
 
         private void OnClockUpdated(long whiteMs, long blackMs, bool whiteToMove, int game)

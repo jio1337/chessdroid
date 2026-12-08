@@ -157,7 +157,7 @@ public class EngineMatchServiceTests
         }
     }
 
-    // Adjudication reads the annotator's evals in centipawns. "+0.29" came out as 28: the
+    // Adjudication reads the evals in centipawns. "+0.29" came out as 28: the
     // pawns were multiplied by 100 and truncated, and 0.29 * 100 is 28.999999999999996.
     [Theory]
     [InlineData("+0.29", 29)]
@@ -169,4 +169,49 @@ public class EngineMatchServiceTests
     [InlineData("#-2", -30000)]
     public void AdjudicationReadsEvalsToTheCentipawn(string eval, int cp)
         => Assert.Equal(cp, EngineMatchService.ParseEvalCp(eval));
+
+    // A move's eval came only from the annotator, which a tournament runs on the expanded
+    // board alone: every other game went into the PGN without evals and was never
+    // adjudicated (won positions played on for 100+ moves). The moving engine's own eval
+    // is there in every game.
+    [Fact]
+    public async Task AGameWithoutAnAnnotatorStillGetsTheEnginesEval()
+    {
+        var service = new EngineMatchService(new AppConfig());
+        var firstEval = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnMovePlayed += (_, _, _, eval) => firstEval.TrySetResult(eval);
+
+        var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.HangPath, "White", "Black",
+            new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
+        Assert.Same(firstEval.Task, await Task.WhenAny(firstEval.Task, Task.Delay(TimeSpan.FromSeconds(20))));
+
+        Assert.Equal("+0.15", await firstEval.Task); // the fake's "score cp 15", White to move
+        service.Dispose();
+        await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
+    }
+
+    // With an annotator running it stays the one judge: the engines' own evals, each from
+    // its own point of view, would swing the eval bar, the eval graph and the brilliant-move
+    // check from one view to the other move by move.
+    [Fact]
+    public async Task WithAnAnnotatorTheMovesEvalIsTheAnnotators()
+    {
+        using var annotator = new ChessEngineService(new AppConfig());
+        await annotator.InitializeAsync(FakeEngineFixture.NormalPath);
+
+        var service = new EngineMatchService(new AppConfig()) { AnnotatorEngine = annotator };
+        var annotatorFirst = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var moveEval = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnAnnotatorEvalUpdated += eval => annotatorFirst.TrySetResult(eval);
+        service.OnMovePlayed += (_, _, _, eval) => moveEval.TrySetResult(eval);
+
+        var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.HangPath, "White", "Black",
+            new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
+        Assert.Same(moveEval.Task, await Task.WhenAny(moveEval.Task, Task.Delay(TimeSpan.FromSeconds(20))));
+
+        Assert.NotEqual("+0.15", await moveEval.Task); // not the moving engine's own view
+        Assert.Equal(await annotatorFirst.Task, await moveEval.Task);
+        service.Dispose();
+        await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
+    }
 }

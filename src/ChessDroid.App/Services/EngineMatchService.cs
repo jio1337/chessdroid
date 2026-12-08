@@ -278,12 +278,13 @@ namespace ChessDroid.Services
                 // Measure thinking time
                 moveStopwatch.Restart();
 
-                // Get engine's move — discard its self-reported eval (pre-move position,
-                // shallow depth). Annotator below provides the authoritative post-move eval.
+                // The engine's move and its own eval of it (White's view), the fallback when
+                // no annotator runs (see below).
                 string? bestMove;
+                string? engineEval;
                 try
                 {
-                    (bestMove, _) = await activeEngine.GetMoveForMatchAsync(fen, goCommand, timeoutMs, ct);
+                    (bestMove, engineEval) = await activeEngine.GetMoveForMatchAsync(fen, goCommand, timeoutMs, ct);
                 }
                 catch (OperationCanceledException)
                 {
@@ -434,14 +435,18 @@ namespace ChessDroid.Services
                 }
 
                 string newFen = session.GetFen();
+                // The annotator is the one judge of the game whenever it runs: each engine sees
+                // the position its own way, and their evals in turn would swing the eval bar,
+                // the eval graph and the brilliant-move check from one view to the other.
+                // Without one (a tournament board nobody is watching) the moving engine's eval
+                // still gives the record and adjudication a number.
                 string? moveEval = null;
 
                 if (AnnotatorEngine?.State == EngineState.Ready)
                 {
-                    // Start continuous annotation — fires OnAnnotatorEvalUpdated at each depth.
-                    // Wait briefly for the first result (depth ~6, arrives in ~20ms) so the
-                    // console output gets an eval. Then annotation keeps running in background
-                    // while the next engine thinks.
+                    // Start continuous annotation — fires OnAnnotatorEvalUpdated at each depth
+                    // (the live eval bar), and keeps running while the next engine thinks.
+                    // Wait briefly for its first result so the move gets an eval.
                     var firstEvalTcs = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
                     _annotCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
@@ -463,6 +468,10 @@ namespace ChessDroid.Services
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
                     catch { /* 300ms timeout — proceed with null eval */ }
+                }
+                else
+                {
+                    moveEval = engineEval;
                 }
 
                 OnMovePlayed?.Invoke(bestMove, newFen, moveTimeMs, moveEval);
