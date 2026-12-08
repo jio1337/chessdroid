@@ -392,8 +392,10 @@ namespace ChessDroid.Services
                         if (!string.IsNullOrEmpty(outpostInfo))
                             reasons.Add(outpostInfo);
 
-                        // Long diagonal control (bishops)
-                        if (pieceType == PieceType.Bishop && reasons.Count < 2)
+                        // Long diagonal control (bishops), when the bishop didn't already hold it
+                        // from where it stood (…Bc3-b2 stays on the same diagonal).
+                        if (pieceType == PieceType.Bishop && reasons.Count < 2 &&
+                            PositionalEvaluation.DetectLongDiagonalControl(board, srcRank, srcFile, piece, isWhite) == null)
                         {
                             string? diagonalInfo = PositionalEvaluation.DetectLongDiagonalControl(tempBoard, destRank, destFile, piece, isWhite);
                             if (!string.IsNullOrEmpty(diagonalInfo))

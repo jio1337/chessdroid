@@ -452,4 +452,17 @@ public class ExplainerClaimTests
     [InlineData("r1bq1rk1/ppp1bppp/3p1n2/n3p3/P1B1P3/2NP1N2/1PP2PPP/R1BQ1RK1 w - - 0 8", "c4a2")]     // ITA-ch 2026, 8.Ba2: c4 already pinned f7
     public void APinThatAlreadyExistedIsNotMadeByTheMove(string fen, string uci)
         => Assert.DoesNotContain("pins", Explain(fen, uci));
+
+    // ------------------------------------------------------------ long diagonal
+
+    [Theory]
+    [InlineData("3r1k1r/pbp2pp1/1pn5/7p/2P1N3/P3P3/4BPPP/bQB3K1 b - - 0 19", "a1f6")]   // CCRL Micro-Max - Amelia, 19...Bf6 from a1
+    [InlineData("4r1k1/8/8/3R1K2/P4PP1/1Pb5/8/8 b - - 0 54", "c3b2")]                  // Carlsen-So, Tata Steel 2018, 54...Bb2 from c3
+    public void ABishopAlreadyOnTheLongDiagonalDoesNotNowControlIt(string fen, string uci)
+        => Assert.DoesNotContain("long diagonal", Explain(fen, uci));
+
+    [Fact]
+    public void AFianchettoedBishopControlsTheLongDiagonal()
+        => Assert.Contains("bishop controls long diagonal",
+            Explain("rnbqkbnr/pppppppp/8/8/8/6P1/PPPPPP1P/RNBQKBNR w KQkq - 0 1", "f1g2"));
 }
