@@ -443,4 +443,13 @@ public class ExplainerClaimTests
         Assert.DoesNotContain("king safety", Explain("8/p5kp/3b2p1/3B1p2/Pp3P2/1P5P/4K3/8 w - - 0 38",
             "e2f3", "-0.11", "e2f3", "d6e7", "f3g3"));
     }
+
+    // ------------------------------------------------------------ pins that already existed
+
+    [Theory]
+    [InlineData("r2r2k1/p3pp1p/1qn1b1p1/1p1NP1P1/2p4P/2P5/PP2QPB1/R2R2K1 b - - 0 20", "b6c5")]       // WCC 2026 g5, 20...Qc5: b6 was on the f2-g1 diagonal
+    [InlineData("3r4/4kp1R/4p1pP/1p2P1P1/2p2P2/2P3K1/1P6/8 w - - 0 38", "h7g7")]                      // WCC 2026 g5, 38.Rg7: h7 already pinned f7
+    [InlineData("r1bq1rk1/ppp1bppp/3p1n2/n3p3/P1B1P3/2NP1N2/1PP2PPP/R1BQ1RK1 w - - 0 8", "c4a2")]     // ITA-ch 2026, 8.Ba2: c4 already pinned f7
+    public void APinThatAlreadyExistedIsNotMadeByTheMove(string fen, string uci)
+        => Assert.DoesNotContain("pins", Explain(fen, uci));
 }

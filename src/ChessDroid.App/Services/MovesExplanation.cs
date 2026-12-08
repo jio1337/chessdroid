@@ -820,11 +820,9 @@ namespace ChessDroid.Services
 
                 if (!pieceWillBeRecaptured)
                 {
-                    var pinInfo = DetectPin(board, pieceRow, pieceCol, piece, isWhite);
-                    if (!string.IsNullOrEmpty(pinInfo))
-                    {
-                        return pinInfo;
-                    }
+                    foreach (var pin in FindPins(board, pieceRow, pieceCol, piece, isWhite))
+                        if (!AlreadyPinned(originalBoard, pin.Row, pin.Col, isWhite))
+                            return pin.Text;
                 }
 
                 // Zwischenzug detection - intermediate forcing move instead of "obvious" recapture
@@ -989,8 +987,13 @@ namespace ChessDroid.Services
         }
 
         /// <summary>Detect if this piece is pinning an enemy piece to a more valuable piece behind.</summary>
-        private static string? DetectPin(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite)
+        /// <summary>
+        /// Every pin the piece on (<paramref name="pieceRow"/>, <paramref name="pieceCol"/>)
+        /// makes: the claim and the pinned piece's square.
+        /// </summary>
+        private static List<(string Text, int Row, int Col)> FindPins(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite)
         {
+            var pins = new List<(string Text, int Row, int Col)>();
             try
             {
                 PieceType pieceType = PieceHelper.GetPieceType(piece);
@@ -998,7 +1001,7 @@ namespace ChessDroid.Services
 
                 // Only sliding pieces (Queen, Rook, Bishop) can pin
                 if (pieceType != PieceType.Bishop && pieceType != PieceType.Rook && pieceType != PieceType.Queen)
-                    return null;
+                    return pins;
 
                 // Check all directions for this piece type
                 var directions = ChessUtilities.GetDirectionsForPiece(pieceType);
@@ -1064,7 +1067,7 @@ namespace ChessDroid.Services
                                     // ABSOLUTE PIN: The piece behind is the King - always report
                                     if (behindPieceType == PieceType.King)
                                     {
-                                        return $"pins {ChessUtilities.GetPieceName(pinnedPieceType)} to king (absolute)";
+                                        { pins.Add(($"pins {ChessUtilities.GetPieceName(pinnedPieceType)} to king (absolute)", firstPieceRow, firstPieceCol)); break; }
                                     }
 
                                     // RELATIVE PIN: The piece behind must be more valuable than the pinned piece
@@ -1084,13 +1087,13 @@ namespace ChessDroid.Services
                                         if (defendersOfBehind == 0)
                                         {
                                             // Undefended - definite exploitable pin
-                                            return $"pins {ChessUtilities.GetPieceName(pinnedPieceType)} to {ChessUtilities.GetPieceName(behindPieceType)}";
+                                            { pins.Add(($"pins {ChessUtilities.GetPieceName(pinnedPieceType)} to {ChessUtilities.GetPieceName(behindPieceType)}", firstPieceRow, firstPieceCol)); break; }
                                         }
                                         else if (materialGain >= 4)
                                         {
                                             // Defended but still very profitable to capture (e.g., Queen behind, we'd get +6)
                                             // Only report as "winning" if we gain at least 4 points (significant advantage)
-                                            return $"pins {ChessUtilities.GetPieceName(pinnedPieceType)} to {ChessUtilities.GetPieceName(behindPieceType)}";
+                                            { pins.Add(($"pins {ChessUtilities.GetPieceName(pinnedPieceType)} to {ChessUtilities.GetPieceName(behindPieceType)}", firstPieceRow, firstPieceCol)); break; }
                                         }
                                         // If defended and gain is small, don't report - pinned piece can just move
                                     }
@@ -1104,12 +1107,29 @@ namespace ChessDroid.Services
                     }
                 }
 
-                return null;
+                return pins;
             }
             catch
             {
-                return null;
+                return pins;
             }
+        }
+
+        /// <summary>
+        /// The piece on (<paramref name="row"/>, <paramref name="col"/>) was already pinned by one
+        /// of our pieces before the move: keeping or doubling a pin doesn't make one (…Qb6-c5
+        /// along the same diagonal, Rh7-g7 behind f7).
+        /// </summary>
+        private static bool AlreadyPinned(ChessBoard before, int row, int col, bool isWhite)
+        {
+            for (int r = 0; r < 8; r++)
+                for (int f = 0; f < 8; f++)
+                {
+                    char p = before.GetPiece(r, f);
+                    if (p == '.' || char.IsUpper(p) != isWhite) continue;
+                    if (FindPins(before, r, f, p, isWhite).Any(pin => pin.Row == row && pin.Col == col)) return true;
+                }
+            return false;
         }
 
         /// <summary>
