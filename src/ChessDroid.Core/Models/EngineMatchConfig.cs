@@ -125,7 +125,9 @@ namespace ChessDroid.Models
                 _ => ""
             };
 
-            return $"{result} ({reason}) after {TotalMoves} moves";
+            // TotalMoves counts plies (one per engine move); a move is a White-Black pair.
+            int moves = (TotalMoves + 1) / 2;
+            return $"{result} ({reason}) after {moves} move{(moves == 1 ? "" : "s")}";
         }
     }
 }
