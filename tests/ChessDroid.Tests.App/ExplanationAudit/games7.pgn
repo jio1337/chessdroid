@@ -1,0 +1,330 @@
+[White "Araujo, Ricardo"]
+[Black "Sargsyan, Shant"]
+[Result "0-1"]
+[Name "Araujo-Sargsyan (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. Nc3 g5 2. e4?! c5 3. d3 Nc6 4. Be3 d6 5. g3 g4 6. Nd2 Ne6 7. Nb3 Ned4 8. O-O-O? Nb4?! 9. Bxd4 cxd4 10. Nd5 Nc6 11. Nb4?! Rg5 12. Nxc6+ bxc6 13. f4 gxf3 14. Bxf3 a5 15. Qf2 Rb8 16. Nxd4 c5 17. Nb3 Qa4 18. Qd2 Rxb3 19. cxb3 Qxa2 20. Qc2 Bd4 21. Rge1 Be6 22. Kd2 Bxb3 23. Ra1 Qxa1 24. Rxa1 Bxc2 25. Kxc2 Rg6 26. Rxa5 Rf6 27. Bg4 Rf2+ 28. Kb3?? e6 29. Ra8+?! Ke7 30. Bh5 Rxh2 31. Ra7+?! Kf8 32. Bxf7?! c4+ 0-1 0-1
+
+[White "Lazavik, Denis"]
+[Black "Veiga, Jose Francisco R P Neves"]
+[Result "1-0"]
+[Name "Lazavik-Veiga (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. e4 c5 3. Ne3 Nc6 4. f4 d6 5. c3 Bd7 6. Nf3 Qc7 7. Bg2 e6 8. Bf2 f5 9. O-O Nf6 10. d3 O-O 11. Qc2 Rae8 12. Rae1 Bc8 13. b4 b6 14. b5 Ne7 15. e5 Nfd5? 16. Nc4?! dxe5 17. fxe5 Rd8 18. a4 h6 19. h4? f4 20. g4 Bg7 21. Nd6 Rxd6 22. exd6 Qxd6 23. d4 cxd4 24. cxd4 Ne3 25. Bxe3 fxe3 26. Qe4?? Rf4 27. Qxe3 Rxg4 28. Ne5?! Bxe5?? 29. Qxe5? Qxe5 30. Rxe5 Bb7 31. Rf2 Nf5 32. Rxe6?! Kg7?? 33. h5 g5? 34. Rxf5 Bxg2 35. Kf2 Be4 36. Rg6+ Kh7 37. Rf7+ Kh8 38. Rxh6+ Kg8 39. Rxa7 Bf3? 1-0 1-0
+
+[White "Plat, Vojtech"]
+[Black "Lazavik, Denis"]
+[Result "0-1"]
+[Name "Plat-Lazavik (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. c4 g6 2. g3 c5 3. Nbc3 Nbc6 4. Ne3 f5 5. b3 e6 6. g4 Nf7?! 7. Bxc6 Rxc6 8. Nb5?? Bxa1 9. Rxa1 a6 10. Nc3 f4 11. Nc2 g5 12. f3 b6 13. Qf2 Qg7 14. a4 a5 15. Rd1 O-O 16. O-O?! Ne5? 17. d4 cxd4 18. Nxd4?? Rc5 19. h3 h5 20. Qg2?! hxg4 21. hxg4 Ng6 22. Qf2?? Rf7 23. Ndb5?! Qh6?? 24. Qh2 Nh4 25. Kf2 Rh7 26. Rh1 Qg6?! 27. Nd6?? Bxf3 28. exf3 Qc2+ 29. Ne2 Qxb3 30. Qh3?! Re5 31. Ne4?! d5 32. cxd5 exd5 33. Nf6+ Kg7 34. Nxd5?! Rxd5 35. Rxd5 Qxd5 36. Rc1 Kg6?? 37. Qh1?? Re7 38. Rc3 Qd2 39. Rc6+? Kf7 0-1 0-1
+
+[White "Mamedov, Rauf"]
+[Black "Beerdsen, Thomas"]
+[Result "1-0"]
+[Name "Mamedov-Beerdsen (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. c4 g5 2. Nc3 f5 3. d3 Bg6?! 4. Bd2 h6?! 5. g3 f4?! 6. gxf4 gxf4 7. Nf3?! a6?! 8. Rg1 Bh7 9. Nd5 Ne6 10. Rxg8 Bxg8? 11. Nxe7+ Kd8 12. Ng6 b5?! 13. Nxh8 bxc4?! 14. Ng6 cxd3 15. Nxf8 Qc6+ 16. Bc3 Nxf8 17. exd3 Ne6 18. Kd2 Nc5 19. b4 Nxd3 20. Ne5 Qd6 21. Nxd3 Bh7 22. Bf6+ 1-0 1-0
+
+[White "Pavlidou, Ekaterini"]
+[Black "Lazavik, Denis"]
+[Result "0-1"]
+[Name "Pavlidou-Lazavik (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. d3 d6 3. Nc3 e5 4. Bd2 Ne6 5. e3?! Nc6 6. Nd5 Ne7 7. e4 c6 8. Nxe7 Qxe7 9. O-O-O O-O 10. f4?! exf4 11. gxf4 Qf6 12. Bc3 Qxf4+ 13. Kb1 Nd4 14. Ng3?! c5? 15. Rf1?? Qh4 16. Qf2 Bg4 17. Rde1 Be5?! 18. Bd2 Rae8 19. c3 Nc6 20. Be3 Bg7 21. Qd2 Qe7 22. Bg5?! Qd7 23. Bf6 Bxf6 24. Rxf6 Re6?! 25. Rf4 Re7 26. h3? Be6?! 27. Rh4?? f6 28. Rg1 Rg7 29. Qh6?? g5 30. Rg4 Ne5 31. Nf5 Nxg4?! 32. hxg4?! Bxf5 33. exf5 d5 34. c4?! dxc4 35. dxc4 Qd3+ 36. Ka1 Qxc4 37. Rd1 Qxg4 38. Bd5+ Kh8 39. Rf1 Qd4 40. Qh1 g4 41. Rd1 Qe5 42. Be6 g3 43. Qg2 Qe3 44. Rf1 Rd8 45. a3 Rd2 46. Qh3?! g2 0-1 0-1
+
+[White "Sydoryka, Vladyslav"]
+[Black "Maurizzi, MarcAndria"]
+[Result "1-0"]
+[Name "Sydoryka-Maurizzi (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. Nf3 f5 3. d3 Nf6 4. c4 d6 5. Nc3 e5 6. Bd2 Ne6 7. Bh6 Rg8 8. Bd2 g5 9. Nd5 c6?? 10. Ne7+ Kd7 11. Nxg8 Nxg8 12. Nxg5 Nxg5 13. Bxg5 Bg6 14. Bd2 Nf6 15. Qc2 d5 16. cxd5 cxd5 17. O-O f4 18. Qa4+ Ke6 19. Rac1 h5 20. Rc5 h4 21. Bxd5+ Nxd5 22. Rxd5 Bf7 23. Qd7+ Kf6 24. Rxe5 1-0 1-0
+
+[White "Ivanchuk, Vasyl"]
+[Black "Alexakis, Dimitris"]
+[Result "1-0"]
+[Name "Ivanchuk-Alexakis (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. c4 c5 3. Nbc3 Ndc6 4. b3 e6 5. f4 Qe7 6. e3 d6 7. Nf2 Nd7 8. Qe2 O-O-O 9. Bxc6 bxc6 10. d3 g5 11. O-O-O f5 12. Bb2 Bb7 13. Na4 e5 14. fxe5 Nxe5 15. d4 Nd7 16. Rge1 cxd4 17. exd4 Qxe2 18. Rxe2 Rde8 19. Rde1 Nf6 20. Rxe8+ Rxe8 21. Rxe8+ Nxe8 22. Kd2 Kd7 23. d5 Nf6 24. dxc6+ Bxc6 25. Nc3 h6 26. Nd5 Bxd5 27. cxd5 Ne4+ 28. Nxe4 Bxb2 29. Nf2 Bd4 30. Nd3 Ke7 31. Ke2 Kf6 32. h3 h5 33. Kf3 g4+ 34. Kg2 a5 35. a4 Bc3 36. h4 Bd2 37. Kf2 Ke7 38. Ke2 Bc3 39. Nf4 Kf6? 40. Nxh5+ Ke5 41. Nf4 Ke4?? 42. h5 Bg7 43. b4 axb4 44. a5 b3 45. Kd1 Bd4? 46. h6 Kf3 47. a6 b2?! 48. Kc2 1-0 1-0
+
+[White "Hernandez Munoz, Antonio Ramon"]
+[Black "Andriasian, Zaven"]
+[Result "0-1"]
+[Name "Hernandez-Andriasian (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. d3 Nf6 3. c4 d6 4. Bc3 Bc6 5. Nf3 e5 6. e4?? b5 7. cxb5? Bxb5 8. Ne1 Ne6?! 9. a4? Nc5 10. b4 Nxa4 11. Ne3 O-O 12. Nd5?! Nxd5 13. exd5 Nxc3 14. Qxc3 e4 15. Qd2 Rfe8 16. Rg1 exd3 17. Nxd3 Qb7 18. h4 Qa6 19. Nf4?! Qa3+ 20. Rb2 a5 21. h5?! Bc3 22. Qc2 Ba4 23. Qb1 Rxb4 24. Nd3 Re2 0-1 0-1
+
+[White "Maurizzi, MarcAndria"]
+[Black "Nicholas, Koichi B"]
+[Result "1-0"]
+[Name "Maurizzi-Nicholas (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. d4 g6 2. Be3 e5?! 3. dxe5?! Qxe5 4. Nc3 Nc6 5. O-O-O d6 6. g4 Bd7?! 7. Bxc6?! Bxc6 8. Bd4 Qa5 9. Bxh8 Rxh8 10. Ne3 O-O-O 11. Ned5 Kb8 12. Rg3 Nd7 13. Kb1 Rhe8 14. g5 Re6 15. Rd4 Rde8 16. Qd1 Bxd5 17. Rxd5 Qa6 18. e3 Nb6 19. Rd4 Re5 20. h4 Qa5 21. e4?! Rc5?? 22. b4 Rb5 23. Nxb5 Qxb5 24. Qd3 Qe5 25. Rf3 Na4?! 26. c3?! Qh2?! 27. Kc2 Qh1 28. Kb3 Qa1?! 29. Qc2 c5?! 30. Rd1 c4+ 31. Kxa4 1-0 1-0
+
+[White "Vardanyan, Aras"]
+[Black "Ivanchuk, Vasyl"]
+[Result "0-1"]
+[Name "Vardanyan-Ivanchuk (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. a4 d6 3. a5 a6 4. f4 f5 5. Nc3 Nf6 6. Nf3 Bc6 7. Qa2 b5 8. axb6 cxb6 9. Bf2 b5 10. O-O Qb7 11. Qa5 Ne6 12. b4?? Ne4 13. Qa2 Kd7 14. Be1?! Rfc8 15. Bg2 Nd4 16. Rd1?! Bf6? 17. Kh1 Nxc3 18. dxc3 Nxf3 19. exf3 Rf8 20. Bd2? Bd5 21. Qa3 Rfc8 22. Rde1 Qc7 23. Re3 a5 24. bxa5 Rxa5 25. Qb4 Bc4 26. Rfe1 Ra2 27. g4? e6? 28. Bf1?! Rxc2 29. Bxc4?! Qxc4 30. Rxe6 Qxb4 31. cxb4 Bh4 0-1 0-1
+
+[White "Antunes, Antonio"]
+[Black "Mamedov, Rauf"]
+[Result "0-1"]
+[Name "Antunes-Mamedov (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 c5?! 2. b3 Nbc6 3. e4 b6 4. Ne3 e6 5. d3 Qe7 6. c3 O-O 7. Qe2 g6 8. O-O f5 9. f4 Nf7 10. Nd2 Rce8 11. Rce1 Qd8 12. Qd1 Bg7 13. Bg2 b5 14. Nf3 d6 15. Kh1 a6 16. Qc2 d5 17. exd5 exd5 18. d4 b4 19. Qd3 Re4 20. dxc5?? bxc3 21. Ng5?? Nxg5 22. fxg5 Ne5 23. Qxa6 0-1 0-1
+
+[White "Badelka, Olga"]
+[Black "Kollars, Dmitrij"]
+[Result "0-1"]
+[Name "Badelka-Kollars (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. a4 d6 3. f4 c5 4. d3 Bc6 5. Nf3 b6 6. e4 f5 7. Nc3?! Nf6 8. exf5 gxf5 9. Bd2 a6 10. O-O-O?! b5 11. axb5?! axb5 12. Qxa8 Rxa8 13. Rde1?! b4 14. Nb1 Kd7 15. c3 Nd5 16. Kc2 Nb7 17. c4 Nc7 18. Bc1 Ra2 19. Nbd2 Ba4+ 20. Kb1 Ra8 21. Ne5+ Kc8 22. Nf7?? Ra1+ 0-1 0-1
+
+[White "Vatter, Hans-Joachim"]
+[Black "Saric, Ivan"]
+[Result "0-1"]
+[Name "Vatter-Saric (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g4 e5 2. Ng3 g6 3. b3 Nc6 4. Bb2 d6 5. Nc3?! Bxg4 6. O-O-O O-O-O 7. Nd5 Be6 8. e3 f5 9. f4 Qf7 10. Nc3?! e4 11. d4 d5 12. Na4 Nd7 13. Ba3 Bf6 14. Bg2 Be7 15. Bxe7 Qxe7 16. Kb2 h6 17. Bf1 a6 18. a3 g5 19. Ne2 g4 20. Qc3 Na7 21. Nc1 Nb5?! 22. Bxb5 axb5 23. Nc5 b6 24. Na6?! Qd6 25. Ne2 Kb7 26. Nb4 h5 27. Qe1 Qe7 28. Nc3 c6 29. Ra1?! Ra8 30. Qe2 Rgc8 31. h3?! Nf6?! 32. hxg4?! fxg4 33. Qd2?! h4 0-1 0-1
+
+[White "Mamedov, Rauf"]
+[Black "Gaehwiler, Gabriel"]
+[Result "1-0"]
+[Name "Mamedov-Gaehwiler (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. f4 f5 2. g3 Nf6 3. Nc3 c6 4. Nf3 Nf7 5. Bf2 g6 6. a4 Ne4 7. Bd4 Bxd4 8. Nxd4 Qd6 9. Nxe4 Qxd4 10. e3 Qc4 11. d3 Qe6 12. Nd2 Qxe3 13. Qa2 Nd6 14. O-O-O Bf7 15. Qa3 O-O-O 16. Rde1 Qd4 17. Rxe7 Rfe8 18. Nf3 Qf6 19. Re5 Bd5 20. Qc3 Bxf3 21. Bxf3 Re6 22. Rfe1 Rde8 23. h4 a6 24. Bd5 Rxe5 25. fxe5 Qe7 26. Bb3 f4 27. gxf4 Qxh4 28. Kb1 Nf5 29. Re4 g5?? 30. e6 d5 31. Bxd5 Ne7 32. Bc4 gxf4 33. Qd4 Rd8?! 34. Qa7 Qf6?! 35. Bxa6 bxa6?! 36. Rb4 1-0 1-0
+
+[White "Alekseenko, Kirill"]
+[Black "Ioannidis, Evgenios"]
+[Result "1-0"]
+[Name "Alekseenko-Ioannidis (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. c4 c5 3. Nbc3 Nbc6 4. f4 b6 5. b3 f5 6. e3 e6 7. Nf2 Nf7 8. g4 fxg4 9. Nxg4 Nh6 10. Nxh6 Qxh6 11. Rg3 Qh4 12. O-O-O O-O?! 13. Be4 Nb4 14. Bb1 Qxh2 15. Rg1 e5?? 16. f5 e4 17. a3? Qe5 18. axb4 cxb4?? 19. fxg6 Rxf1 20. gxh7+?? Kf8?? 21. Rdxf1+?? Ke7 22. Nd5+ Qxd5 23. Bxh8 Ke8 1-0 1-0
+
+[White "Sargsyan, Shant"]
+[Black "David, Alexandru-Vasile"]
+[Result "1-0"]
+[Name "Sargsyan-David (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g4 f5 2. gxf5 g6 3. fxg6 Bxg6 4. Ne3 Nc6 5. Bxc6?! bxc6 6. d3 Qb7?! 7. Bc3 Qb6?? 8. Bxh8 Rxf2 9. Kd2 Rxh2 10. Rf8+ Kb7 11. Rxb8+ Kxb8 12. b4 Nh6 13. Qd4?! Qxd4 14. Bxd4 Bh5 15. b5 c5 16. Bxc5 d6 17. Bb4 e5 18. Rf1 Ng4? 19. Nxg4? Bxg4 20. Nf3 Rg2 21. Ke3 h5 22. Rf2 Rg3 23. Rh2 1-0 1-0
+
+[White "Galvan Cipriani, Viviana"]
+[Black "Mamedov, Rauf"]
+[Result "0-1"]
+[Name "Galvan-Mamedov (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 g6 2. Nc3 Nc6 3. b3 f5 4. Bb2 e5 5. d3 d6 6. Ne3 Be6 7. a4 Nd7 8. a5 a6 9. Na4 Nf6 10. c4 Qf7 11. Nc3?! O-O?! 12. Ned5 Nd4 13. Ra3 Nc6 14. Nxf6+ Bxf6 15. Nd5 Bg7 16. Qd2 Rae8 17. Kc1 e4 18. Nf4 Bc8 19. Kb1 Ne5 20. h3 c6 21. d4 Nd7 22. e3 Nf6 23. Bg2 d5?! 24. c5?? g5 25. Ne2 Nh5 26. Bc1 Qg6 27. Bf1 Kh8?! 28. Ra2 Bh6?! 29. Qb4 Qf7 30. Qe1 Ng7?! 31. Nc3?? Ne6?! 32. Be2 Bg7?! 33. Qd1 Nxc5?? 34. Bh5 Qe6 35. Bxe8 Qxe8?! 36. dxc5? Bxc3 37. Bb2 Bxb2 38. Rxb2 Qe5 39. h4 gxh4 40. gxh4 f4 41. exf4? Qxf4?! 42. Qd4+?! Qf6 43. Qxf6+ Rxf6 44. Rd2 h5 45. Rg5 Bg4 46. Kb2 Kh7 47. Re5?! Rf7 48. Rg5 Kh6 49. Ka3?! Bh3 50. Re5 Bf5 51. Kb4 Kg6 52. Re8?! Kf6 53. Kc3 Bd7 54. Rh8 Bg4 55. Kd4 Kf5?! 56. Ke3? Ke5 57. Re8+ Be6 58. Ke2?? Rf3?! 59. Rb2?? d4 60. Re7 Kd5 61. Rxb7?! Bg4 62. Ke1 Rh3 63. b4?! Kc4 64. Kd2? e3+ 65. fxe3 dxe3+ 66. Kc2 Rh1 67. Ra2 e2? 68. Re7 e1=Q 0-1 0-1
+
+[White "Zarubitski, Viachaslau"]
+[Black "Alekseenko, Kirill"]
+[Result "0-1"]
+[Name "Zarubitski-Alekseenko (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. c3 g6 2. f4 e6 3. e4 d6 4. Bh4 Bb5 5. Re1 f5 6. Bxd8?! Rxd8 7. exf5 exf5 8. g3 Nf6 9. Nf3 Bc6 10. Nf2 a5 11. Nd4 Bxh1 12. Rxh1 Re8 13. Qd3 c6 14. Kc2 d5 15. Rhe1 Ne4 16. Nxe4 dxe4 17. Qc4 Bxd4 18. Qxd4?! Qc7 19. Rad1 O-O-O 20. Qa7 Rd5?! 21. Qa8+?! Kd7 22. Qa7 c5 23. d3?? e3?? 24. d4 c4 25. a4?? Qc6?? 26. Kb1?? Kc7 27. Re2 Qxa4 28. Rde1 Rb5 29. d5 Qb3 30. d6+?? Kxd6 31. Qd4+ Kc7?? 32. Rd1 Kb8 33. Qd6+?? Ka8? 34. Qd7 Ka7 35. Rd5?? Rxd5 36. Qxd5 Ka6 37. Qd6+ Qb6 38. Qd5 Qc6 39. Qf7 Rd8 40. Re1 e2 0-1 0-1
+
+[White "Kollars, Dmitrij"]
+[Black "Tsaruk, Maksim"]
+[Result "0-1"]
+[Name "Kollars-Tsaruk (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. b3 b6 2. c4 g5 3. Bxh8 Rxh8 4. Nbc3 Ne6 5. e3 g4 6. d4 Qh6 7. d5 Nc5 8. h3? Nba6 9. hxg4 Nb4 10. Nb2 c6 11. g3 cxd5 12. cxd5? Qg6?! 13. e4?! Bb7 14. f4?! Ba6 15. Qf3 Ncd3+?! 16. Nxd3?! Nxd3+ 17. Kd2 Nxc1 18. Rxc1 h5 19. g5 h4 20. gxh4? Rxh4 21. Bg2? Qd6 22. Bf1?! Rxf4 23. Qh3 Rf2+ 24. Be2 Qf4+?! 25. Kd1?? Bxe2+ 0-1 0-1
+
+[White "Nainys, Zanas"]
+[Black "Lupulescu, Constantin"]
+[Result "0-1"]
+[Name "Nainys-Lupulescu (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. b4 Nf6 2. g3 g6 3. c3 d5 4. f4 Ne6 5. a4 b5 6. axb5 Bxb5 7. Ne3 O-O 8. Qa2 Bc6 9. d4 Ng7 10. g4 e6 11. Bh4 Nge8 12. Nh3 Nd6 13. Bxf6 Bxf6 14. O-O Bb5 15. f5 Qc6 16. fxe6 Qxc3 17. Nxd5 Bxd4+ 18. Kg2 Qc4 19. Qxc4 Bxc4 20. Ne7+ Kg7 21. Rf4 Be5 22. Rxc4 Nxc4 23. Rc1 Rbe8 24. Nc6 Ne3+ 25. Kf3 Rxe6 26. Rc5 Bd6 27. Ra5 Rfe8 28. g5 Nf5 0-1 0-1
+
+[White "Alekseenko, Kirill"]
+[Black "Guimaraes, Rui"]
+[Result "1-0"]
+[Name "Alekseenko-Guimaraes (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. d3 d5?! 2. g3 c6 3. Na3 Ng6?! 4. c4 e6 5. Be3 Nd7 6. f4 Nf6?! 7. g4?! Qe7 8. Qf2 h5 9. h3 b6?! 10. Bf3?! hxg4 11. hxg4 Qc7?! 12. g5 Nd7 13. Bh5 Ndf8 14. Rc1 dxc4?! 15. Rxc4 Ba6 16. Ra4 Bb7 17. Rxa7 c5 18. Rxa8+ Bxa8 19. Nd2 e5?! 20. f5 Nf4 21. Bxf4 exf4 22. Bf3 Bxf3 23. Qxf3 Nd7 24. Nb5 Qe5?! 25. Nc4 Qb8 26. Ncd6 Ke7? 27. Qe4+ Kf8? 28. Qd5 1-0 1-0
+
+[White "Maltsevskaya, Aleksandra"]
+[Black "Kollars, Dmitrij"]
+[Result "0-1"]
+[Name "Maltsevskaya-Kollars (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. f4 f5 2. Ne3 g6 3. g3 Nf6 4. c3 a5 5. Nf3 Nc6 6. d4 a4 7. Qc2 d6 8. Bd2?! Bf7?! 9. Ng5 Bg8 10. d5 Nd8?! 11. O-O?? Qa7 12. Bf3?! h6 13. Nh3 Bxd5?! 14. Nf2 Bc6 15. c4? Ne6 16. Nd5?! Bxd5 17. cxd5 Nd4 18. Qd3 Nxf3+ 19. exf3 Qc5 20. Rfe1 Qxd5 21. Qc2 Qc6 22. Qd3 Qd7?! 23. Rac1 c6 24. Qc4?! d5?? 25. Qb4 Qd6 26. Rxe7 Qxb4 27. Bxb4 Re8 28. Rf7? Nd7 29. Nd3 Kc7? 30. Nc5? Bd4+ 31. Kf1 Bxc5 32. Bxc5 Re6 33. Bb4 Rae8 34. Rc2?! b6 35. Kf2 c5 36. Bc3 Kd6 37. Rd2 R8e7 38. Rxe7 Rxe7 39. b3 axb3 40. axb3 d4 41. Bb2 Kd5 42. Bc1 Nb8 43. Ra2 Nc6 44. Bd2 b5 45. g4 c4 46. h4 h5 0-1 0-1
+
+[White "Brkic, Ante"]
+[Black "Jovanovic, Zoran"]
+[Result "1-0"]
+[Name "Brkic-Jovanovic (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g4 g5 2. c4 Qh6?! 3. Rg3 Be5?! 4. Rh3 Qg7 5. Nbc3 c5 6. b3?! Nbc6 7. Nb2?! Ne6 8. Nd3 Bf6 9. Be4 Rh8 10. e3 Nb4 11. a3 Na2?? 12. Nxa2 Bxa1 13. Qg2 Nd8 14. Nc3 Bxc3 15. Rxc3 a5 16. f4 h6 17. Rh5 d6 18. h4 gxf4 19. Nxf4 Nc6 20. Nd5?! e6?? 21. Nb6 Rd8 22. Nxa8 Rxa8 23. Bxc6+ bxc6 24. Qxc6+ Ke7 25. Qc7+ Kf8 26. Qxd6+ Kg8 27. Qf4 Qg6 28. Rxc5 Kg7 29. g5 Kh7 30. e4 Rhg8 31. Rc7 Rg7 32. Rf3 Kg8 33. gxh6 e5 34. Qg5 Qxg5 35. hxg5 Rxg5 36. Rfxf7 Rd8 37. Rg7+ 1-0 1-0
+
+[White "Hammes, Michael"]
+[Black "Antunes, Antonio"]
+[Result "1-0"]
+[Name "Hammes-Antunes (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. e4 g6 2. f4 c5 3. g3 Nc6 4. d3 d6 5. Nf3 Bd7 6. Nf2 Nf6 7. Bd2 O-O 8. O-O Ng4 9. Rbe1 Nxf2 10. Rxf2 a6 11. c3 Qa7 12. Qd1 b5 13. Be3 Qc7 14. d4 cxd4 15. cxd4 Bg4 16. d5 Na5 17. Bd4 Bxf3 18. Bxf3 Bxd4 19. Qxd4 Qc4 20. Qxc4 Nxc4 21. Bg4 Rb7 22. b3 Nb6 23. Rc2 f5 24. exf5 gxf5 25. Bf3 Rc8 26. Rxc8+ Nxc8 27. Rc1 Nb6 28. Kf2 Kf7 29. Ke3 Nd7 30. Kd4 Nc5 31. b4 Na4 32. Rc8?! Nb6?! 33. Rc6 Ke8 34. Be2 Kf7 35. Bd3 Kf6 36. Rc1 1-0 1-0
+
+[White "Kollars, Dmitrij"]
+[Black "Cordeiro, Joao Carlos"]
+[Result "1-0"]
+[Name "Kollars-Cordeiro (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. e4 g6 2. Ne3 d6 3. Nc3 Nc6 4. b3 f5 5. Bb2?! fxe4? 6. O-O-O Nd7?! 7. g4?! Nde5? 8. Bxe4? Rf8 9. Qf1 Nf3 10. Rg3 Nfd4 11. f4 e6 12. Qh3 Qe7 13. Rf1?! Bd7 14. a3 O-O-O 15. Bd3 Rf7 16. Rg2 Qf8 17. Rgf2 Re8?! 18. Kb1?! Kb8? 19. Ne4 h6 20. Qg2?! Qg8?! 21. b4 a6 22. c3 Nb5 23. g5 h5? 24. Nf6 Rxf6?? 25. gxf6 Bxf6 26. Qxg6 Qh8 27. Rg2 Rf8 28. Rfg1 d5 29. Qg8 Ka7?! 30. Qxh8 Rxh8 31. Rg8 Rxg8 32. Rxg8 d4 33. Rg6 dxe3 34. Rxf6 exd2 35. Kc2 e5 36. f5 e4 37. Bxe4 Ne5 38. Kxd2 Nc4+ 39. Kc1 1-0 1-0
+
+[White "Dardha, Daniel"]
+[Black "Barria, Jose"]
+[Result "1-0"]
+[Name "Dardha-Barria (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. e4 e5 2. f4 exf4 3. Rxf4 Ne6 4. Rf1 g6 5. c3 Ne7 6. Ne3 d6 7. d4?! Bb5 8. Rf2 O-O 9. Nf3?! c5?! 10. d5 Nf4 11. Rd2?? f5 12. e5 dxe5?? 13. d6 Nc8?! 14. a4 Bd7?! 15. g3 Ne6 16. Nc4 e4 17. Nfe5 Rd8 18. Qa2 Bf6? 19. Nxd7 Rxd7 20. Ne5 Rxd6 21. Nd7 Rxd7 22. Rxd7 Qe5 23. Rd5 Qc7?! 24. O-O-O? c4 25. Bg2?! Nc5?! 26. Bf1?! Nb6?? 27. Rd6?? Be5?! 28. a5 Bxd6 29. axb6 Qxb6 30. Qxc4+ Kf8 31. Kc2?! Qc6?! 32. Bd2 Be7?? 33. Bh6+ Ke8 34. Bd2 1-0 1-0
+
+[White "Paichadze, Luka"]
+[Black "Navara, David"]
+[Result "0-1"]
+[Name "Paichadze-Navara (Euro 960 2026 r3)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "bnrnkqrb/pppppppp/8/8/8/8/PPPPPPPP/BNRNKQRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. b3 b6 2. Nbc3 g6 3. e4 f5 4. g3 fxe4 5. Nxe4 Bxa1 6. Rxa1 Qg7 7. Rb1 O-O 8. Ne3 e5 9. Qc4+ Ne6 10. O-O Kh8 11. c3?? Rcd8? 12. Nc5 Nxc5 13. Bxa8 c6 14. b4?! b5 15. Qg4? Na4 16. c4 Nb6 17. Bb7 d5 18. c5 Qxb7?? 19. cxb6 axb6 20. d4?! Nd7 21. Rbc1 Nf6 22. Qh4?! Ne4?! 23. Ng4?? exd4 24. Ne5? Qg7 25. Nxc6 Ra8? 26. Rcd1 Rxa2 27. Nxd4 g5 28. Qh5 Raxf2?? 29. Rxf2 Rxf2 30. Ne6?? Qe7 31. Rxd5?? Qxe6 32. Rd8+ Kg7 33. Re8 Qf6 34. Rxe4 Rb2 35. Re2? Rb1+ 0-1 0-1
+
+[White "Larkin, Vladyslav"]
+[Black "Sande Edreira, Jose Antonio"]
+[Result "1-0"]
+[Name "Larkin-Sande (Euro 960 2026 r4)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "qrknbrnb/pppppppp/8/8/8/8/PPPPPPPP/QRKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. f4 f5 2. g3 g6 3. Nf3 Nf6 4. Nc3?! Nc6?! 5. Bf2 Bf7 6. h3 b5 7. Ne5 b4 8. Nxc6 dxc6 9. Na4 Nd7 10. Nc5 Nxc5 11. Bxc5 Rb5 12. d4 Bd5? 13. Bxd5 cxd5 14. a4?! Rxc5 15. dxc5 Qc6 16. Qa2 Qxc5 17. Qb3 e5 18. O-O-O c6 19. fxe5 Re8?? 20. g4 Rxe5 21. gxf5 gxf5 22. Qd3 Re4? 23. Rf2?? f4?? 24. Rxf4?? Kb7?? 25. Rf5?? Bxb2+?? 1-0 1-0
+
+[White "Brkic, Ante"]
+[Black "Santos Martinez, Guillermo"]
+[Result "1-0"]
+[Name "Brkic-Santos (Euro 960 2026 r1)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rnbkqnrb/pppppppp/8/8/8/8/PPPPPPPP/RNBKQNRB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. c4 e5?! 2. Nc3 Nc6 3. g4 d6 4. b3 Be6 5. Bb2?! g6 6. Ne3 O-O-O 7. O-O-O Nd7 8. Ned5 Nb6 9. e3 f5 10. gxf5 gxf5 11. Rxg8 Qxg8 12. d3 Kb8 13. b4?? Qe8?? 14. b5 Bxd5 15. Nxd5 Nxd5 16. bxc6 Nb6 17. cxb7?! Qa4?! 18. a3 e4 19. Bxh8 Rxh8 20. Qc3 Re8 21. dxe4 fxe4 22. Rd4 Rg8?! 23. Bxe4 Rg1+ 24. Kb2 c5?? 25. Rd1?? Nxc4+?! 26. Ka2 Rg8 27. Bc2 Qb5?? 28. Bb3 Nxe3 29. fxe3 Rg2+ 30. Rd2 Rxd2+ 31. Qxd2 Qc6?! 32. Bd5 Qb6 33. Qb2 Qd8 34. Qg7 1-0 1-0
+
+[White "Talu, Mircea"]
+[Black "Brkic, Ante"]
+[Result "0-1"]
+[Name "Talu-Brkic (Euro 960 2026 r2)"]
+[Event "European Rapid Championship 2026"]
+[Variant "Chess960"]
+[FEN "rqknbrnb/pppppppp/8/8/8/8/PPPPPPPP/RQKNBRNB w KQkq - 0 1"]
+[SetUp "1"]
+
+1. g3 c5 2. f4 Nc6 3. Bf2 d6 4. Nf3 g6 5. Nc3 Qc7?! 6. a3 Bxc3 7. bxc3 Nf6 8. d3 Bd7 9. c4 Ng4 10. Bg1 f5 11. Qb2 O-O-O 12. O-O-O Rde8 13. Nd2 e5 14. e4 Nd4 15. Rde1 Ba4 16. Nb3 Bxb3 17. cxb3 a5 18. Kb1 Kb8?! 19. Ka2?! fxe4 20. Rxe4 Nf6 21. Ree1 Nd7 22. fxe5 dxe5 23. Be4 Nf6 24. Bg2 Nd7 25. Be4 Nb6 26. Qd2 Nc8 27. Be3 Qb6 28. Qc3 Qc7 29. Bd2 Qb6 30. Rb1 Nd6?! 31. Bd5? Rxf1 32. Rxf1 e4 33. Re1 Nf3 34. Re3 Nxd2 35. Qxd2 Nf5 36. Rxe4 Rxe4 37. dxe4 Nd4 38. Qe3 a4?? 39. bxa4?? Qa5 40. e5 Qxa4 41. Qc3 Qd1 42. Qb2 b5 43. cxb5 Ne2 44. Bb3?? Nc1+ 45. Kb1 Nxb3+ 46. Ka2 Nc1+ 47. Ka1 Nd3+ 48. Qb1 Qxb1+ 49. Kxb1 Nxe5 50. Kc2 Kb7 51. a4 Kb6 52. Kc3 Ka5 53. Kb3 g5 54. h3?! h5 55. Kc3 h4 56. gxh4 gxh4 57. Kb3 Kb6?! 58. Kc3?! Ka5 59. Kb3 Nd7 60. Kc4 Kxa4 61. b6 Ka5 62. b7 Kb6 0-1 0-1
+

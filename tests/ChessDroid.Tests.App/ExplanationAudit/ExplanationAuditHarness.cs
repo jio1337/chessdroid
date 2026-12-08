@@ -53,8 +53,26 @@ public class ExplanationAuditHarness
         using var sf = new Uci(engine);
         var corpus = new List<Position>();
 
-        foreach (var (name, sans) in ParsePgn(File.ReadAllText(Path.Combine(Dir, pgnFile))))
+        foreach (var (name, sans, chunk) in ParsePgn(File.ReadAllText(Path.Combine(Dir, pgnFile))))
         {
+            // A game from a set-up position (Chess960): read by the app's own PGN reader, which
+            // knows 960 castling, and analysed with the engine in Chess960 mode, so its lines
+            // castle the way the app's engine does (king takes rook).
+            if (chunk.Contains("[FEN ", StringComparison.Ordinal))
+            {
+                var game = PgnReader.Read(chunk);
+                Assert.True(game.SkippedMoves == 0, $"{name}: unreadable moves {string.Join(", ", game.SkippedSamples)}");
+                sf.SetChess960(game.Chess960);
+                int ply = 0;
+                for (var node = game.Tree.Root.GetMainLine(); node != null; node = node.GetMainLine(), ply++)
+                {
+                    string label = $"{node.MoveNumber}{(node.IsWhiteMove ? "." : "...")}{node.SanMove}";
+                    corpus.Add(new Position(name, label, node.ParentFEN, node.UciMove, sf.Analyse(node.ParentFEN, depth, MultiPv)));
+                }
+                sf.SetChess960(false);
+                continue;
+            }
+
             string fen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
             for (int i = 0; i < sans.Count; i++)
             {
@@ -248,9 +266,9 @@ public class ExplanationAuditHarness
         catch { return trimmed; }
     }
 
-    private static List<(string name, List<string> sans)> ParsePgn(string text)
+    private static List<(string name, List<string> sans, string chunk)> ParsePgn(string text)
     {
-        var games = new List<(string, List<string>)>();
+        var games = new List<(string, List<string>, string)>();
         foreach (var chunk in Regex.Split(text, @"\r?\n(?=\[White )"))
         {
             if (string.IsNullOrWhiteSpace(chunk)) continue;
@@ -263,7 +281,7 @@ public class ExplanationAuditHarness
                 .Select(t => Regex.Replace(t, @"^\d+\.+", ""))
                 .Where(t => t != "" && !Regex.IsMatch(t, @"^(1-0|0-1|1/2-1/2|\*)$"))
                 .ToList();
-            games.Add((name, sans));
+            games.Add((name, sans, chunk));
         }
         return games;
     }
@@ -290,6 +308,13 @@ public class ExplanationAuditHarness
             Send("setoption name Threads value 4");
             Send("setoption name Hash value 128");
             Send($"setoption name MultiPV value {MultiPv}");
+            Send("isready"); WaitFor("readyok");
+        }
+
+        public void SetChess960(bool on)
+        {
+            Send($"setoption name UCI_Chess960 value {(on ? "true" : "false")}");
+            Send("ucinewgame");
             Send("isready"); WaitFor("readyok");
         }
 
