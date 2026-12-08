@@ -716,16 +716,10 @@ namespace ChessDroid.Services
 
             // Estimate WDL from the (sorted) best evaluation
             // This ensures WDL always matches the displayed best move
-            if (!string.IsNullOrEmpty(evaluation) && !evaluation.StartsWith("Mate", StringComparison.Ordinal))
+            if (Models.Score.TryParse(evaluation, out var bestScore) && bestScore.Cp is int centipawns)
             {
-                // Parse centipawns from evaluation string (e.g., "+1.50" or "-0.75")
-                if (double.TryParse(evaluation.Replace("+", ""), System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out double evalPawns))
-                {
-                    double centipawns = evalPawns * 100;
-                    wdlInfo = WDLUtilities.EstimateWDLFromCentipawns(centipawns);
-                    Debug.WriteLine($"WDL estimated from sorted best eval {evaluation}: {wdlInfo}");
-                }
+                wdlInfo = WDLUtilities.EstimateWDLFromCentipawns(centipawns);
+                Debug.WriteLine($"WDL estimated from sorted best eval {evaluation}: {wdlInfo}");
             }
 
             return (bestMove, evaluation, pvs, evaluations, wdlInfo);
@@ -788,56 +782,19 @@ namespace ChessDroid.Services
         /// </summary>
         private static double ParseEvaluationForSorting(string evalStr)
         {
-            if (string.IsNullOrEmpty(evalStr))
+            if (!Models.Score.TryParse(evalStr, out var score))
                 return double.MinValue;
 
-            // Handle mate scores - format is "Mate in +X" or "Mate in -X"
-            // All mate scores are now in WHITE's perspective:
-            // - Mate in +X: White delivers mate (or Black gets mated) = good for White
-            // - Mate in -X: Black delivers mate (or White gets mated) = good for Black
-            if (evalStr.StartsWith("Mate in ", StringComparison.Ordinal))
+            // Mate scores are White's view: "Mate in +X" White mates, "Mate in -X" Black mates.
+            // White sorts descending and Black ascending, so a mate for the side sorting comes
+            // first and the shorter mate before the longer: +X -> 100000 - X, -X -> -100000 + X.
+            if (score.Mate is int mateIn)
             {
-                string mateStr = evalStr.Replace("Mate in ", "").Trim();
-                // Parse with + or - sign
-                if (int.TryParse(mateStr, out int mateIn))
-                {
-                    // Sorting logic (White's perspective):
-                    // - White sorts DESCENDING: highest first = best for White
-                    // - Black sorts ASCENDING: lowest first = best for Black (most negative)
-                    //
-                    // Mate in +X (good for White): return huge positive
-                    // - White descending: comes FIRST ✓
-                    // - Black ascending: comes LAST ✓
-                    //
-                    // Mate in -X (good for Black): return huge negative
-                    // - White descending: comes LAST ✓
-                    // - Black ascending: comes FIRST ✓
-                    if (mateIn > 0)
-                    {
-                        // White delivers mate - huge positive, shorter mate is better
-                        return 100000.0 - mateIn;
-                    }
-                    else if (mateIn < 0)
-                    {
-                        // Black delivers mate - huge negative, shorter mate is better
-                        // Use + so shorter mate (smaller abs value) gives lower result for ascending sort
-                        // Mate in -3: -100000 + 3 = -99997 (comes first in ascending)
-                        // Mate in -9: -100000 + 9 = -99991 (comes later in ascending)
-                        return -100000.0 + Math.Abs(mateIn);
-                    }
-                    else
-                    {
-                        return 100000.0; // Mate in 0 (edge case)
-                    }
-                }
+                if (mateIn > 0) return 100000.0 - mateIn;
+                if (mateIn < 0) return -100000.0 + Math.Abs(mateIn);
+                return 100000.0; // Mate in 0 (edge case)
             }
-
-            // Handle centipawn scores
-            // Use InvariantCulture to parse period as decimal separator
-            if (double.TryParse(evalStr.Replace("+", ""), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double eval))
-                return eval;
-
-            return double.MinValue;
+            return score.Pawns;
         }
 
         /// <summary>

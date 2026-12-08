@@ -25,14 +25,14 @@ namespace ChessDroid.Services
             try
             {
                 // Forced mate detection (only for "Mate in X", not "Mated in X")
-                if (!string.IsNullOrEmpty(evaluation) && evaluation.StartsWith("Mate in ", StringComparison.Ordinal))
+                if (Score.TryParse(evaluation, out var evalScore) && evalScore.Mate is int mateIn)
                 {
                     // The engine's sign is White's point of view; the count alone is what matters
                     // here ("mate in -10" read oddly for Black's own mate).
-                    string count = $"mate in {evaluation["Mate in ".Length..].TrimStart('+', '-')}";
+                    string count = $"mate in {Math.Abs(mateIn)}";
                     string mate = $"forced checkmate ({count})";
                     bool moverWhite = fen.Split(' ') is { Length: > 1 } f && f[1] == "w";
-                    bool moverMates = moverWhite != evaluation.Contains('-'); // eval is White's view
+                    bool moverMates = moverWhite != (mateIn < 0); // eval is White's view
                     // The side to move is the one getting mated (17...Kxh6 against Mason read
                     // "forced checkmate (mate in +5)").
                     if (!moverMates)
@@ -548,21 +548,10 @@ namespace ChessDroid.Services
         {
             if (string.IsNullOrEmpty(evalStr)) return null;
 
-            // Handle mate scores
-            if (evalStr.Contains("Mate"))
-            {
-                // Treat mate as very high advantage (100 for checkmate advantage)
-                return evalStr.Contains('-') ? -100.0 : 100.0;
-            }
-
-            // Parse numeric evaluation - use InvariantCulture to match formatting
-            if (double.TryParse(evalStr.TrimStart('+'), System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double eval))
-            {
-                return eval;
-            }
-
-            return null;
+            if (!Score.TryParse(evalStr, out var score)) return null;
+            // A mate is a very high advantage: 100 pawns.
+            if (score.Mate is int mate) return mate < 0 ? -100.0 : 100.0;
+            return score.Pawns;
         }
 
         // Extract evaluation from PV line (format: "e4 e5 Nf3 (+0.5)")

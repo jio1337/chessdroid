@@ -144,17 +144,10 @@ namespace ChessDroid
         // which both sort directions push to the end of the list.
         internal static double? ParseEvalValue(string eval)
         {
-            if (string.IsNullOrEmpty(eval)) return null;
-
-            if (eval.StartsWith("Mate in ", StringComparison.Ordinal))
-            {
-                return int.TryParse(eval.AsSpan(8).Trim(), out int mateIn)
-                    ? (mateIn > 0 ? 10000 - mateIn : mateIn < 0 ? -10000 - mateIn : 0)
-                    : null;
-            }
-
-            return double.TryParse(eval, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double v) ? v : null;
+            if (!ChessDroid.Models.Score.TryParse(eval, out var score)) return null;
+            if (score.Mate is int mateIn)
+                return mateIn > 0 ? 10000 - mateIn : mateIn < 0 ? -10000 - mateIn : 0;
+            return score.Pawns;
         }
 
         private void Grid_SelectionChanged(object? sender, EventArgs e)

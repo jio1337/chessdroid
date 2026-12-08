@@ -76,6 +76,13 @@ namespace ChessDroid.Controls
         /// Sets the evaluation in centipawns from White's perspective.
         /// Positive = White is better, Negative = Black is better.
         /// </summary>
+        /// <summary>An engine score (White's view): a mate count or centipawns.</summary>
+        public void SetScore(ChessDroid.Models.Score score)
+        {
+            if (score.Mate is int mate) SetMate(mate);
+            else SetEvaluation(score.Cp ?? 0);
+        }
+
         public void SetEvaluation(double centipawns)
         {
             isMate = false;

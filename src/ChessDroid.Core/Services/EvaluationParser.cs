@@ -1,40 +1,23 @@
+using ChessDroid.Models;
 namespace ChessDroid.Services
 {
     public static class EvaluationParser
     {
+        /// <summary>
+        /// Pawns, White's view; a mate counts as 10-15 pawns, more the shorter it is (the move
+        /// classification's thresholds are built on that scale).
+        /// </summary>
         public static double? ParseNullable(string evalStr)
         {
-            if (string.IsNullOrEmpty(evalStr))
+            if (!Score.TryParse(evalStr, out var score))
                 return null;
 
-            if (evalStr.Contains("Mate") || evalStr.StartsWith('M') || evalStr.StartsWith("+M", StringComparison.Ordinal) || evalStr.StartsWith("-M", StringComparison.Ordinal))
+            if (score.Mate is int mateIn)
             {
-                string numPart = evalStr
-                    .Replace("Mate in", "")
-                    .Replace("M", "")
-                    .Replace("+", "")
-                    .Replace("-", "")
-                    .Trim();
-
-                if (int.TryParse(numPart, out int mateIn))
-                {
-                    double mateScore = Math.Max(10, 15 - mateIn * 0.5);
-                    bool isNegative = evalStr.Contains('-');
-                    return isNegative ? -mateScore : mateScore;
-                }
-                return evalStr.Contains('-') ? -12 : 12;
+                double mateScore = Math.Max(10, 15 - Math.Abs(mateIn) * 0.5);
+                return mateIn < 0 ? -mateScore : mateScore;
             }
-
-            evalStr = evalStr.Replace("+", "").Trim();
-
-            if (double.TryParse(evalStr, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double eval))
-                return eval;
-
-            if (double.TryParse(evalStr, out eval))
-                return eval;
-
-            return null;
+            return score.Pawns;
         }
 
         public static double Parse(string evalStr) => ParseNullable(evalStr) ?? 0;

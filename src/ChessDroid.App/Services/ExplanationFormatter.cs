@@ -1,3 +1,4 @@
+using ChessDroid.Models;
 namespace ChessDroid.Services
 {
     /// <summary>
@@ -109,7 +110,7 @@ namespace ChessDroid.Services
             MoveQualityColor qualityFromEval;
 
             // Handle mate scores specially
-            if (evaluation.Contains("Mate"))
+            if (Score.TryParse(evaluation, out var qualityScore) && qualityScore.IsMate)
             {
                 return MoveQualityColor.Excellent; // Forced mate is always excellent
             }
@@ -189,7 +190,7 @@ namespace ChessDroid.Services
             double winRate = AdvancedAnalysis.EvalToWinningPercentage(Math.Abs(eval.Value), materialCount);
 
             // Format based on evaluation type
-            if (evaluation.Contains("Mate"))
+            if (Score.TryParse(evaluation, out var shownScore) && shownScore.IsMate)
             {
                 return evaluation; // Keep mate scores as-is
             }

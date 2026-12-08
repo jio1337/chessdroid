@@ -28,4 +28,46 @@ public class ScoreTests
     [InlineData(0, "Mate in 0")]
     public void FromMate_FormatsLikeTheOriginalThreeCopies(int mateIn, string expected)
         => Assert.Equal(expected, Score.FromMate(mateIn).ToString());
+
+    [Theory]
+    [InlineData("+0.35", 35, null)]
+    [InlineData("-1.20", -120, null)]
+    [InlineData("0.00", 0, null)]
+    [InlineData(" +9.33 ", 933, null)]
+    [InlineData("Mate in +3", null, 3)]
+    [InlineData("Mate in -3", null, -3)]
+    [InlineData("Mate in 0", null, 0)]
+    [InlineData("#5", null, 5)]
+    [InlineData("#-2", null, -2)]
+    [InlineData("M4", null, 4)]
+    [InlineData("+M4", null, 4)]
+    [InlineData("-M4", null, -4)]
+    public void TryParse_ReadsEveryFormTheAppWrites(string text, int? cp, int? mate)
+    {
+        Assert.True(Score.TryParse(text, out var score));
+        Assert.Equal(cp, score.Cp);
+        Assert.Equal(mate, score.Mate);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("  ")]
+    [InlineData("Mate in x")]
+    [InlineData("book")]
+    public void TryParse_RejectsWhatIsNoScore(string? text)
+        => Assert.False(Score.TryParse(text, out _));
+
+    [Theory]
+    [InlineData(35)]
+    [InlineData(-120)]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(31999)]
+    public void TryParse_RoundTripsToString(int cp)
+    {
+        Assert.True(Score.TryParse(Score.FromCentipawns(cp).ToString(), out var back));
+        Assert.Equal(cp, back.Cp);
+        Assert.Equal(cp / 100.0, back.Pawns);
+    }
 }

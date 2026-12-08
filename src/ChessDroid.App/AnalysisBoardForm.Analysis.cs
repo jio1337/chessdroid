@@ -32,26 +32,8 @@ namespace ChessDroid
 
         private void UpdateEvalBar(string evaluation)
         {
-            if (evalBar == null || string.IsNullOrEmpty(evaluation))
-                return;
-
-            if (evaluation.StartsWith("Mate in ", StringComparison.Ordinal))
-            {
-                string mateStr = evaluation.Replace("Mate in ", "").Trim();
-                if (int.TryParse(mateStr, out int mateIn))
-                {
-                    evalBar.SetMate(mateIn);
-                }
-            }
-            else
-            {
-                string cleaned = evaluation.Replace("+", "");
-                if (double.TryParse(cleaned, System.Globalization.NumberStyles.Float,
-                    System.Globalization.CultureInfo.InvariantCulture, out double pawns))
-                {
-                    evalBar.SetEvaluation(pawns * 100.0); // Convert pawns to centipawns
-                }
-            }
+            if (evalBar != null && ChessDroid.Models.Score.TryParse(evaluation, out var score))
+                evalBar.SetScore(score);
         }
 
         #endregion

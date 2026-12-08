@@ -562,7 +562,7 @@ namespace ChessDroid.Services
             return (net, lost, gained, worst, promoPly);
         }
 
-        private static bool IsMate(string? eval) => eval != null && eval.StartsWith("Mate", StringComparison.Ordinal);
+        private static bool IsMate(string? eval) => Score.TryParse(eval, out var score) && score.IsMate;
 
         private static string Name(char piece) => ChessUtilities.GetPieceName(PieceHelper.GetPieceType(piece));
 

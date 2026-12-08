@@ -372,8 +372,7 @@ namespace ChessDroid.Services
             string defensesText = "";
             // A forced mate either way: threats/defenses are noise next to it ("stops checkmate
             // threat" on a move that gets mated anyway).
-            bool forcedMateLine = !string.IsNullOrEmpty(evaluation) &&
-                                  evaluation.StartsWith("Mate in ", StringComparison.Ordinal);
+            bool forcedMateLine = Score.TryParse(evaluation, out var lineScore) && lineScore.IsMate;
 
             if (includeThreats && !forcedMateLine)
             {
@@ -621,9 +620,9 @@ namespace ChessDroid.Services
         /// <summary>"Mate in N" in the side to move's favour (the eval string is White's view).</summary>
         private static bool MoverMates(string evaluation, string fen)
         {
-            if (string.IsNullOrEmpty(evaluation) || !evaluation.StartsWith("Mate in ", StringComparison.Ordinal)) return false;
+            if (!Score.TryParse(evaluation, out var score) || score.Mate is not int mate) return false;
             bool moverWhite = fen.Split(' ') is { Length: > 1 } f && f[1] == "w";
-            return moverWhite != evaluation.Contains('-');
+            return moverWhite != (mate < 0);
         }
 
         /// <summary>Removes ", "-separated parts matching <paramref name="drop"/>.</summary>
@@ -855,17 +854,9 @@ namespace ChessDroid.Services
         public static string FormatEvaluation(string evaluation)
         {
             // Format mate scores to be more readable
-            if (!string.IsNullOrEmpty(evaluation) && evaluation.StartsWith("Mate in ", StringComparison.Ordinal))
-            {
-                string mateStr = evaluation.Replace("Mate in ", "").Trim();
-                if (int.TryParse(mateStr, out int mateIn))
-                {
-                    if (mateIn > 0)
-                        return $"Mate in {mateIn}"; // White mates
-                    else if (mateIn < 0)
-                        return $"Mate in {mateIn}"; // Black mates (keep negative)
-                }
-            }
+            // "Mate in +3" -> "Mate in 3" (White mates); "Mate in -3" keeps its sign (Black mates).
+            if (Score.TryParse(evaluation, out var score) && score.Mate is int mateIn && mateIn != 0)
+                return $"Mate in {mateIn}";
             return evaluation;
         }
 

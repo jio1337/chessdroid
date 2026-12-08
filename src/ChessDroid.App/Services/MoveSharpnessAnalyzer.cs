@@ -192,7 +192,7 @@ namespace ChessDroid.Services
             }
 
             // Factor 8: Mate threats are maximally sharp
-            if (evaluation.Contains("Mate"))
+            if (Score.TryParse(evaluation, out var evalScore) && evalScore.IsMate)
             {
                 sharpness += 20;
             }
@@ -458,27 +458,12 @@ namespace ChessDroid.Services
         /// </summary>
         private static double? ParseEvaluation(string eval)
         {
-            if (string.IsNullOrEmpty(eval))
+            if (!Score.TryParse(eval, out var score))
                 return null;
-
-            // Handle mate scores
-            if (eval.StartsWith("Mate in", StringComparison.Ordinal))
-            {
-                if (int.TryParse(eval.Replace("Mate in ", "").Trim(), out int mateIn))
-                {
-                    // Positive mate = winning, negative = losing
-                    return mateIn > 0 ? 100.0 : -100.0;
-                }
-                return null;
-            }
-
-            // Parse centipawn evaluation - use InvariantCulture to match formatting
-            string cleanEval = eval.Replace("+", "").Trim();
-            if (double.TryParse(cleanEval, System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double value))
-                return value;
-
-            return null;
+            // Positive mate = winning, otherwise losing
+            if (score.Mate is int mateIn)
+                return mateIn > 0 ? 100.0 : -100.0;
+            return score.Pawns;
         }
     }
 }
