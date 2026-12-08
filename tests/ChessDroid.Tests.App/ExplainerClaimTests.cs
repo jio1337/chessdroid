@@ -389,4 +389,20 @@ public class ExplainerClaimTests
     [Fact]
     public void ACentralPawnLateInTheGameIsNoOpeningPrinciple()
         => Assert.DoesNotContain("opening principle", Explain("4k3/8/8/8/8/8/4P3/4K3 w - - 0 30", "e2e4"));
+
+    // ------------------------------------------------------------ connected pawns
+
+    [Theory]
+    [InlineData("6k1/6pp/8/8/8/8/8/6K1 b - - 0 1", "h7h6")]          // g7-h7 side by side, then a chain
+    [InlineData("4k3/8/8/8/8/8/PP6/4K3 w - - 0 1", "a2a3")]          // a2-b2: already connected
+    [InlineData("4k3/8/8/8/8/1P6/P7/4K3 w - - 0 1", "a2a4")]         // a2 defended b3; on a4, b3 defends it
+    public void PawnsThatWereAlreadyConnectedAreNotCreatedConnected(string fen, string uci)
+        => Assert.DoesNotContain("connected pawns", Explain(fen, uci));
+
+    [Fact]
+    public void APawnThatJoinsALonePawnCreatesConnectedPawns()
+    {
+        // a2-a3: the b4 pawn had no neighbour within a rank; now a3 defends it.
+        Assert.Contains("creates connected pawns", Explain("4k3/8/8/8/1P6/8/P7/4K3 w - - 0 1", "a2a3"));
+    }
 }

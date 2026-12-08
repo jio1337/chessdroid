@@ -163,6 +163,25 @@ namespace ChessDroid.Services
         /// Strength: Mutually supporting, strong pawn chain
         /// </summary>
         public static string? DetectConnectedPawns(ChessBoard board, int pawnRow, int pawnCol, bool isWhite)
+            => IsInChain(board, pawnRow, pawnCol, isWhite) ? "creates connected pawns" : null;
+
+        /// <summary>
+        /// The pawn has a pawn of its own on an adjacent file beside it or one rank away: side
+        /// by side, or in a chain. A move only creates connected pawns when the pawn had none.
+        /// </summary>
+        public static bool HasConnectedNeighbour(ChessBoard board, int pawnRow, int pawnCol, bool isWhite)
+        {
+            char pawnChar = isWhite ? 'P' : 'p';
+            for (int dr = -1; dr <= 1; dr++)
+                foreach (int dc in new[] { -1, 1 })
+                {
+                    int r = pawnRow + dr, c = pawnCol + dc;
+                    if (r >= 0 && r < 8 && c >= 0 && c < 8 && board.GetPiece(r, c) == pawnChar) return true;
+                }
+            return false;
+        }
+
+        private static bool IsInChain(ChessBoard board, int pawnRow, int pawnCol, bool isWhite)
         {
             try
             {
@@ -185,7 +204,7 @@ namespace ChessDroid.Services
                         if (board.GetPiece(supportRow, supportCol) == pawnChar)
                         {
                             // Found a pawn that DEFENDS this pawn - truly connected
-                            return "creates connected pawns";
+                            return true;
                         }
                     }
                 }
@@ -202,18 +221,18 @@ namespace ChessDroid.Services
                         if (board.GetPiece(defendRow, defendCol) == pawnChar)
                         {
                             // This pawn defends another pawn - truly connected
-                            return "creates connected pawns";
+                            return true;
                         }
                     }
                 }
 
                 // Pawns on same rank but adjacent files are NOT connected unless they can defend each other
                 // (which they can't since pawns only capture diagonally forward)
-                return null;
+                return false;
             }
             catch
             {
-                return null;
+                return false;
             }
         }
 

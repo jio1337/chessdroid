@@ -388,7 +388,7 @@ public class ExplanationAuditRegressionTests
     // (Evans Gambit), …b6 for …c5 next to the fianchetto.
     [Theory]
     [InlineData("Djurhuus-Carlsen (ch-NOR 2006)", "41...Kc4", "h7h6", "prepares g5")]
-    [InlineData("Chigorin-Mackenzie", "1...e5", "c7c6", "prepares d5, creates connected pawns")]
+    [InlineData("Chigorin-Mackenzie", "1...e5", "c7c6", "prepares d5")]   // c7 was beside b7 and d7: already connected
     [InlineData("Mackenzie-Paulsen", "5.c3", "c2c3", "creates threat on bishop, prepares d4")]
     [InlineData("Elder-Mackenzie (USA-02.Congress 1871 r3)", "3...Nf6", "b7b6", "prepares c5 and fianchetto Bb7")]
     public void PawnStepPreparesANeighboursPush(string game, string label, string move, string expected)

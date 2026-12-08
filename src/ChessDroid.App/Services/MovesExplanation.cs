@@ -355,7 +355,11 @@ namespace ChessDroid.Services
                                 reasons.Add(passedPawnInfo);
                         }
 
-                        string? connectedInfo = PositionalEvaluation.DetectConnectedPawns(tempBoard, destRank, destFile, isWhite);
+                        // Only a pawn that had no neighbour (side by side or in a chain) is newly
+                        // connected: …h7-h6 next to g7 was connected before and after.
+                        string? connectedInfo = PositionalEvaluation.HasConnectedNeighbour(board, srcRank, srcFile, isWhite)
+                            ? null
+                            : PositionalEvaluation.DetectConnectedPawns(tempBoard, destRank, destFile, isWhite);
                         if (!string.IsNullOrEmpty(connectedInfo) && reasons.Count < 2)
                             reasons.Add(connectedInfo);
 
