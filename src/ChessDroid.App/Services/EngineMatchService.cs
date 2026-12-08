@@ -15,7 +15,12 @@ namespace ChessDroid.Services
         private string blackEngineName = "";
 
         private StreamWriter? _matchLog;
-        private void LogM(string msg) { _matchLog?.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] [MatchSvc] {msg}"); _matchLog?.Flush(); }
+        // The log is closed by Dispose, possibly while the match loop is still running.
+        private void LogM(string msg)
+        {
+            try { _matchLog?.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] [MatchSvc] {msg}"); _matchLog?.Flush(); }
+            catch (ObjectDisposedException) { }
+        }
 
         // Time tracking
         private readonly Stopwatch moveStopwatch = new Stopwatch();
@@ -283,6 +288,14 @@ namespace ChessDroid.Services
                 catch (OperationCanceledException)
                 {
                     // Match was stopped
+                    EndMatch(MatchTermination.UserStopped, MatchOutcome.Interrupted);
+                    return;
+                }
+
+                // Stopped while the engine answered: closing the window disposes the engines,
+                // which then read as dead. A move (or none) after the stop is no result.
+                if (ct.IsCancellationRequested)
+                {
                     EndMatch(MatchTermination.UserStopped, MatchOutcome.Interrupted);
                     return;
                 }
@@ -636,6 +649,8 @@ namespace ChessDroid.Services
             matchCts?.Dispose();
             _annotCts?.Cancel();
             _annotCts?.Dispose();
+            if (whiteEngine != null) whiteEngine.MatchLog = null;
+            if (blackEngine != null) blackEngine.MatchLog = null;
             try { _matchLog?.Close(); } catch { }
             _matchLog = null;
 

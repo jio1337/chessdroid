@@ -129,4 +129,31 @@ public class EngineMatchServiceTests
 
         foreach (var s in services) s.Dispose();
     }
+
+    // Closing the window mid-match disposes the service while its loop is still running on
+    // another thread. Dispose closed the match log first, so the loop's next log line threw
+    // ObjectDisposedException and the game ended as an engine error (seen in the log once
+    // handled exceptions were written to it).
+    [Fact]
+    public async Task DisposingMidMatchIsAStopNotAnEngineError()
+    {
+        for (int round = 0; round < 8; round++)
+        {
+            var service = new EngineMatchService(new AppConfig());
+            var moved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var ended = new TaskCompletionSource<EngineMatchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+            service.OnMovePlayed += (_, _, _, _) => moved.TrySetResult();
+            service.OnMatchEnded += r => ended.TrySetResult(r);
+
+            var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.NormalPath, "White", "Black",
+                new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
+            Assert.Same(moved.Task, await Task.WhenAny(moved.Task, Task.Delay(TimeSpan.FromSeconds(20))));
+
+            await Task.Delay(round * 7); // the window closes at different points of the next move
+            service.Dispose();
+            await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
+            if (ended.Task.IsCompleted)
+                Assert.NotEqual(MatchTermination.EngineError, (await ended.Task).Termination);
+        }
+    }
 }

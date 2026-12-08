@@ -121,7 +121,13 @@ namespace ChessDroid.Services
 
         // When set, all match UCI communication is written to this writer in addition to Debug output.
         public TextWriter? MatchLog { get; set; }
-        private void LogM(string msg) { MatchLog?.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] [{EngineName}] {msg}"); MatchLog?.Flush(); }
+        // The match closes this log when it ends, possibly while a search is still answering.
+        private void LogM(string msg)
+        {
+            var log = MatchLog;
+            try { log?.WriteLine($"[{DateTime.Now:HH:mm:ss.fff}] [{EngineName}] {msg}"); log?.Flush(); }
+            catch (ObjectDisposedException) { }
+        }
 
 
         // UCI Protocol Commands
