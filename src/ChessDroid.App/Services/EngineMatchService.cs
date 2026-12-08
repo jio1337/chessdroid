@@ -625,8 +625,13 @@ namespace ChessDroid.Services
         /// </summary>
         private bool HasAnyLegalMove() => session.GetAllLegalMovesUci().Count > 0;
 
+        private bool _disposed;
+
+        /// <summary>Ends the match and its engines. Safe to call more than once.</summary>
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             matchCts?.Cancel();
             matchCts?.Dispose();
             _annotCts?.Cancel();

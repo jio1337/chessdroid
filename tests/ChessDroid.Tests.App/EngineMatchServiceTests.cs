@@ -44,6 +44,19 @@ public class EngineMatchServiceTests
         service.Dispose();
     }
 
+    // The match controller disposes its service when a game ends and when the window closes;
+    // a game ended by closing got both, and the second Dispose threw (Cancel on a disposed
+    // CancellationTokenSource) out of the window's closing.
+    [Fact]
+    public async Task DisposingTwiceIsHarmless()
+    {
+        var service = new EngineMatchService(new AppConfig());
+        await service.StartMatchAsync(FakeEngineFixture.CrashPath, FakeEngineFixture.CrashPath, "White", "Black",
+            new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
+        service.Dispose();
+        service.Dispose();
+    }
+
     [Fact]
     public async Task CrashedOpponentEngine_EndsMatchAsEngineError()
     {
