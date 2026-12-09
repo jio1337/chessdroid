@@ -246,13 +246,6 @@ namespace ChessDroid.Services
                         reasons.Add(exchangeSacInfo);
                     }
 
-                    // General Sacrifice (material for compensation)
-                    string? sacrificeInfo = DetectSacrifice(tempBoard, destRank, destFile, piece, targetPiece, isWhite, evaluation);
-                    if (!string.IsNullOrEmpty(sacrificeInfo))
-                    {
-                        reasons.Add(sacrificeInfo);
-                    }
-
                     // Clearance: opens a line for a friendly slider that couldn't reach a target before
                     if (reasons.Count < 2 && !pieceWillBeRecaptured)
                     {
@@ -2677,110 +2670,6 @@ namespace ChessDroid.Services
                     if ((isWhite && eval.Value > -0.5) || (!isWhite && eval.Value < 0.5))
                     {
                         return "exchange sacrifice (rook for minor piece)";
-                    }
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // GENERAL SACRIFICE - Intentional material loss with compensation
-        // A sacrifice is when we LOSE material overall, not just when we capture with a more valuable piece
-        private static string? DetectSacrifice(ChessBoard board, int destRow, int destCol, char piece, char targetPiece, bool isWhite, string evaluation)
-        {
-            try
-            {
-                // Only detect if we're capturing something
-                if (targetPiece == '.' || char.IsWhiteSpace(targetPiece)) return null;
-
-                PieceType pieceType = PieceHelper.GetPieceType(piece);
-                PieceType targetType = PieceHelper.GetPieceType(targetPiece);
-
-                int pieceValue = ChessUtilities.GetPieceValue(pieceType);
-                int targetValue = ChessUtilities.GetPieceValue(targetType);
-
-                // If we're capturing something of equal or greater value, never a sacrifice
-                if (pieceValue <= targetValue) return null;
-
-                // CRITICAL: For it to be a sacrifice, the target should be defended by enemy
-                // If undefended, we're just winning material (not a sacrifice)
-                bool targetIsDefended = ChessUtilities.IsSquareDefended(board, destRow, destCol, !isWhite);
-
-                if (!targetIsDefended)
-                {
-                    // Not a sacrifice - just winning a free piece
-                    return null;
-                }
-
-                // CRITICAL: If OUR piece is defended after we move there, it's NOT a sacrifice!
-                // e.g., Rxa7 where our pawn on b6 defends the rook - enemy recapture just trades
-                bool ourPieceIsDefended = ChessUtilities.IsSquareDefended(board, destRow, destCol, isWhite);
-                if (ourPieceIsDefended)
-                {
-                    // Our piece is defended - enemy recapturing would be an even trade, not a sacrifice
-                    return null;
-                }
-
-                // USE SEE on ORIGINAL board to determine if we actually LOSE material
-                // SEE needs to see the target piece on the square to calculate its value
-                int seeValue = MoveEvaluation.StaticExchangeEvaluation(board, destRow, destCol, piece, isWhite);
-
-                // If SEE is >= 0, we don't lose material, so it's NOT a sacrifice
-                // A sacrifice means we intentionally lose material for positional compensation
-                if (seeValue >= 0)
-                {
-                    // We break even or win material - not a sacrifice
-                    return null;
-                }
-
-                // We DO lose material (SEE < 0). Check if the loss is significant
-                int materialLoss = -seeValue; // Convert to positive number
-
-                // Only consider it a sacrifice if we lose at least 2 points of material
-                if (materialLoss < 2)
-                {
-                    return null;
-                }
-
-                // ADDITIONAL CHECK: If we're giving check, it's often not a real sacrifice
-                bool givingCheck = IsGivingCheck(board, destRow, destCol, piece, isWhite);
-                if (givingCheck)
-                {
-                    // With check, opponent might not be able to recapture safely
-                    // Be more conservative - require larger material loss
-                    if (materialLoss < 3)
-                    {
-                        return null;
-                    }
-                }
-
-                // Parse evaluation to see if we have compensation
-                double? eval = ParseEvaluation(evaluation);
-
-                if (eval.HasValue)
-                {
-                    // If we're sacrificing material but evaluation is still good, it's a sound sacrifice
-                    bool hasCompensation = (isWhite && eval.Value > 0.5) || (!isWhite && eval.Value < -0.5);
-
-                    if (hasCompensation)
-                    {
-                        // Classify by material lost
-                        if (materialLoss >= 8)
-                        {
-                            return "queen sacrifice";
-                        }
-                        else if (materialLoss >= 4)
-                        {
-                            return "rook sacrifice";
-                        }
-                        else if (materialLoss >= 2)
-                        {
-                            return "piece sacrifice";
-                        }
                     }
                 }
 
