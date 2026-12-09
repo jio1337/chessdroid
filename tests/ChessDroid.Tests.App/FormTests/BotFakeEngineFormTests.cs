@@ -33,12 +33,34 @@ public sealed class BotFakeEngineFormTests
         Assert.Equal(("⏹", "Stop Bot"), (d.PlayBotButton, d.ToolTipOf("Play Bot")));
         Assert.Equal(StartFen, d.StartFen);                    // a new game, not the imported one
         Assert.Empty(d.MoveListRows);
-        Assert.StartsWith("Bot Mode: You play White\nDifficulty: full strength  |  Friendly", d.AnalysisText, StringComparison.Ordinal);
+        Assert.StartsWith(Header, d.AnalysisText, StringComparison.Ordinal);
         Assert.True(d.BoardInteractive);
 
         d.Click("Play Bot");                                   // Stop
         Assert.False(d.BotActive);
         Assert.Equal(("♞", "Play vs Bot"), (d.PlayBotButton, d.ToolTipOf("Play Bot")));
+    });
+
+    private const string Header = "Bot Mode: You play White vs fakeuciengine\nDifficulty: full strength  |  Friendly";
+
+    // The two lines saying who you play were wiped by the first analysis update, at the
+    // moment the status line changed too: nothing on screen said what the game was.
+    [Fact]
+    public void TheBotGameHeaderStaysAboveTheAnalysisUntilTheGameStops() => FormTestHost.Run(async d =>
+    {
+        UseFakeEngine(d, "fakeuciengine");
+        await d.ClickPlayBotAsync();
+        Assert.True(d.BotActive);
+
+        await FormDriver.WaitUntil(() => d.AnalysisText.Contains("Nf3", StringComparison.Ordinal), "the analysis of the start", 30);
+        Assert.StartsWith(Header, d.AnalysisText, StringComparison.Ordinal);
+
+        d.Click("Play Bot");                                   // Stop
+        d.LoadFen(StartFen);                                   // analysed again (the fake engine plays Nf3)
+        Assert.DoesNotContain("Nf3", d.AnalysisText, StringComparison.Ordinal);
+        await FormDriver.WaitUntil(() => d.AnalysisText.Contains("Nf3", StringComparison.Ordinal),
+                                   "the analysis after the game", 30);     // the fake engine's line
+        Assert.DoesNotContain("Bot Mode", d.AnalysisText, StringComparison.Ordinal);
     });
 
     [Fact]

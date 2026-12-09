@@ -27,7 +27,10 @@ namespace ChessDroid.Modes
         /// <summary>The Play Bot button as Stop (a game on) or Play vs Bot.</summary>
         void ShowBotButton(bool playing);
         void AppendConsole(string text);
+        /// <summary>Clears the console; its pinned header stays.</summary>
         void ClearConsole();
+        /// <summary>Lines kept at the top of the console through every analysis update; null for none.</summary>
+        void SetConsoleHeader(string? header);
         void ResetEvalBar();
         void ArrangeBoard();
         void ApplyTheme();
@@ -146,8 +149,11 @@ namespace ChessDroid.Modes
             string diffLabel  = bot.DifficultyLabel();
             string colorLabel = userPlaysBlack ? "Black" : "White";
             string typeLabel  = settings.ChallengeMode ? "Challenge" : "Friendly";
-            host.AppendConsole($"Bot Mode: You play {colorLabel}\n");
-            host.AppendConsole($"Difficulty: {diffLabel}  |  {typeLabel}\n\n");
+            // Stays at the top of the console for the whole game (analysis updates used to
+            // wipe it with the first line they wrote).
+            host.SetConsoleHeader($"Bot Mode: You play {colorLabel} vs {bot.EngineLabel()}\n" +
+                                  $"Difficulty: {diffLabel}  |  {typeLabel}\n");
+            host.ClearConsole();
             host.SetStatus($"Bot mode — {diffLabel}");
 
             if (settings.BotPlaysWhite)
@@ -181,6 +187,7 @@ namespace ChessDroid.Modes
             var board = host.Board;
             bool drill = DrillActive;
             Session = null;
+            host.SetConsoleHeader(null);
 
             host.AppendConsole($"\n{result}\n");
             if (checkmate) board.TriggerParticles();
@@ -202,6 +209,7 @@ namespace ChessDroid.Modes
             bool drill = DrillActive;
             Session?.Stop();
             Session = null;
+            host.SetConsoleHeader(null);
 
             host.ShowBotButton(playing: false);
             host.ApplyModeGating();

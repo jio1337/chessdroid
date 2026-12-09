@@ -76,7 +76,14 @@ namespace ChessDroid
             toolTip.SetToolTip(btnPlayBot, playing ? "Stop Bot" : "Play vs Bot");
         }
         void IBotControllerHost.AppendConsole(string text) => analysisOutput.AppendText(text);
-        void IBotControllerHost.ClearConsole() => analysisOutput.Clear();
+        void IBotControllerHost.ClearConsole()
+        {
+            if (consoleFormatter != null) consoleFormatter.Clear(); else analysisOutput.Clear();
+        }
+        void IBotControllerHost.SetConsoleHeader(string? header)
+        {
+            if (consoleFormatter != null) consoleFormatter.PinnedHeader = header;
+        }
         void IBotControllerHost.ResetEvalBar() => evalBar?.Reset();
         void IBotControllerHost.ArrangeBoard() => _layout.ArrangeBoard();
         void IBotControllerHost.ApplyTheme() => _appearance.ApplyTheme();

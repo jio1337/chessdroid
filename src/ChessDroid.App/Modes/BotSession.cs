@@ -96,6 +96,11 @@ namespace ChessDroid.Modes
         internal void UseEngine(IBotEngine engine) => _engine = engine;
 
         /// <summary>"1500 Elo", or the engine's own rating when it plays at full strength.</summary>
+        /// <summary>The bot's engine as the Engines folder names it ("stockfish19").</summary>
+        public string EngineLabel()
+            => Path.GetFileNameWithoutExtension(
+                !string.IsNullOrEmpty(Settings.EngineFileName) ? Settings.EngineFileName : _config.SelectedEngine);
+
         public string DifficultyLabel()
         {
             if (_engine?.SupportsEloTargeting == true)

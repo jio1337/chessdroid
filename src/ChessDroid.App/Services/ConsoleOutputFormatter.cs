@@ -2532,11 +2532,21 @@ namespace ChessDroid.Services
         };
 
         /// <summary>
-        /// Clears the console
+        /// Lines kept at the top of the console through every update, such as a bot game's
+        /// opponent and strength; null for none.
+        /// </summary>
+        public string? PinnedHeader { get; set; }
+
+        /// <summary>
+        /// Clears the console (the pinned header stays).
         /// </summary>
         public void Clear()
         {
             richTextBox.Clear();
+            if (string.IsNullOrEmpty(PinnedHeader)) return;
+            bool isDark = ThemeService.IsDarkTheme(config?.Theme);
+            Color color = isDark ? Color.FromArgb(220, 180, 100) : Color.FromArgb(140, 80, 20);
+            AppendTextWithFormat(PinnedHeader + "\n", richTextBox.BackColor, color, FontStyle.Bold);
         }
 
         public void ShowGameOver(string message)
