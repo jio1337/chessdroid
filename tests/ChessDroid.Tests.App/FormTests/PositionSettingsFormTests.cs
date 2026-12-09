@@ -68,20 +68,27 @@ public sealed class PositionSettingsFormTests
         Assert.False(d.Is960);
     });
 
-    // The clipboard can be busy for a moment (another program reading it): read it again then.
-    private static string ReadClipboard()
+    // The clipboard can be busy for a moment: right after a copy, clipboard history or another
+    // program reads it. GetText then returns "" (no exception) and setting it throws, so each
+    // touch is retried for up to two seconds. (Without this the test failed now and then.)
+    private static T WithClipboard<T>(Func<T> read, Func<T, bool> done)
     {
-        for (int i = 0; ; i++)
+        T value = default!;
+        for (int i = 0; i < 40; i++)
         {
-            try { return Clipboard.GetText(); }
-            catch (System.Runtime.InteropServices.ExternalException) when (i < 20) { Thread.Sleep(50); }
+            try { value = read(); if (done(value)) return value; }
+            catch (System.Runtime.InteropServices.ExternalException) { }
+            Thread.Sleep(50);
         }
+        return value;
     }
+
+    private static string ReadClipboard() => WithClipboard(Clipboard.GetText, text => text.Length > 0);
 
     [Fact]
     public void CopyFenPutsThePositionOnTheClipboard() => FormTestHost.Run(d =>
     {
-        string? before = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        string before = WithClipboard(() => Clipboard.ContainsText() ? Clipboard.GetText() : "", _ => true);
         try
         {
             d.LoadFen(KingPawn);
@@ -91,7 +98,12 @@ public sealed class PositionSettingsFormTests
         }
         finally
         {
-            if (before != null) Clipboard.SetText(before); else Clipboard.Clear();
+            // Give back what was there; best effort, not what this test checks.
+            WithClipboard(() =>
+            {
+                if (before.Length > 0) Clipboard.SetText(before); else Clipboard.Clear();
+                return true;
+            }, ok => ok);
         }
     });
 
@@ -107,17 +119,21 @@ public sealed class PositionSettingsFormTests
         // remote-desktop session can. Copy FEN used to throw out of the click.
         using var opened = new ManualResetEventSlim();
         using var release = new ManualResetEventSlim();
+        bool held = false;
         var holder = new Thread(() =>
         {
-            bool ok = OpenClipboard(IntPtr.Zero);
+            // Another program may have it this instant (clipboard history reads it after
+            // every copy): keep trying until it's ours.
+            for (int i = 0; i < 3000 && !(held = OpenClipboard(IntPtr.Zero)); i++) Thread.Sleep(1);
             opened.Set();
             release.Wait();
-            if (ok) CloseClipboard();
+            if (held) CloseClipboard();
         });
         holder.Start();
         try
         {
             opened.Wait();
+            Assert.True(held, "the test couldn't take the clipboard to hold it");
             d.LoadFen(KingPawn);
             d.Click("Copy FEN");
             Assert.Equal("Couldn't copy the FEN: another program is using the clipboard", d.Status);
