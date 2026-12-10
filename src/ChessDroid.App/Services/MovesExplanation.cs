@@ -240,7 +240,12 @@ namespace ChessDroid.Services
                         reasons.Insert(0, perpetual);
 
                     // Sacrifice detection
+                    // With a line, only when it takes the rook for good: Rxd5 Qg7 leaves the rook
+                    // alone, Rxd3 exd3 Rxe6 wins a rook back at once.
                     string? exchangeSacInfo = DetectExchangeSacrifice(board, srcRank, srcFile, destRank, destFile, piece, targetPiece, evaluation);
+                    if (exchangeSacInfo != null && movePlies is { Length: >= 2 } &&
+                        !LineMaterialOutcome.GivenForGood(bestMove, fen, pvs))
+                        exchangeSacInfo = null;
                     if (!string.IsNullOrEmpty(exchangeSacInfo))
                     {
                         reasons.Add(exchangeSacInfo);

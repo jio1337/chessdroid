@@ -1,0 +1,71 @@
+using ChessDroid.Models;
+using ChessDroid.Services;
+
+namespace ChessDroid.Tests.App;
+
+/// <summary>
+/// Claims checked against Lichess puzzles (the app's own Puzzles files): each puzzle's
+/// position after its setup move, its forced solution as the engine line.
+/// </summary>
+public class PuzzleClaimTests
+{
+    private static string Explain(string puzzleFen, string setup, string solution, string eval)
+    {
+        var s = new GameSession();
+        s.LoadFen(puzzleFen);
+        s.ExecuteMove(setup);
+        string fen = s.GetFen();
+        string first = solution.Split(' ')[0];
+        return ConsoleOutputFormatter.ComposeMoveLine(first, fen, new List<string> { solution }, eval, eval,
+            includeThreats: true, previous: PreviousMove.Of(puzzleFen, setup)).explanation;
+    }
+
+    // …Qxa1 Rxa1 Rxb5: the queen goes for a rook, and White's queen comes straight back.
+    // That wins a rook; it read "sacrifices queen, captures rook". (Lichess 00gsT)
+    [Fact]
+    public void MaterialWonBackAtOnceIsNoSacrifice()
+    {
+        string exp = Explain("1r3rk1/p4pp1/4p2p/1Q2Pn2/1b1P4/4BN2/q4PPP/2R2RK1 w - - 1 19", "c1a1", "a2a1 f1a1 b8b5", "-4.00");
+        Assert.DoesNotContain("sacrific", exp);
+    }
+
+    // Bxh7+ Kxh7 Qxd5: the bishop goes, the discovered attack takes the queen. (Lichess 00E29)
+    [Fact]
+    public void ADiscoveredAttackThatWinsTheQueenIsNoBishopSacrifice()
+    {
+        string exp = Explain("r1bq1rk1/4bppp/p1n5/3P4/Pp6/3B1N2/1B3PPP/R2Q1RK1 b - - 0 17", "d8d5", "d3h7 g8h7 d1d5", "+4.00");
+        Assert.DoesNotContain("sacrific", exp);
+        Assert.Contains("discovered attack on queen", exp);
+    }
+
+    // The exchange sacrifice was read off the board alone: Rxd5 with …exd5 possible. The line
+    // never takes the rook (…Qg7), or wins a rook back at once (Rxd3 exd3 Rxe6). (Lichess
+    // 00BPh, 00LH7, 00Erm)
+    [Theory]
+    [InlineData("r4rk1/1b1p1p1p/p2NpQpq/1p6/3R4/P7/1P3PPP/3R2K1 b - - 9 23", "b7d5", "d4d5 h6g7 f6g7", "+2.00")]
+    [InlineData("6k1/6Bp/6pP/3q1p2/p2PnQ2/2r5/P5PK/4R3 b - - 1 39", "d5d6", "e1e4 d6f4 e4f4", "+4.00")]
+    [InlineData("3r4/6k1/1p1pr1p1/p1p2p2/PnP1p1P1/1P6/3R1PBP/4R1K1 b - - 0 29", "b4d3", "d2d3 e4d3 e1e6 d3d2 g2f3", "+4.00")]
+    public void NoExchangeSacrificeWhenTheLineDoesntTakeAndKeepTheRook(string fen, string setup, string solution, string eval)
+        => Assert.DoesNotContain("exchange sacrifice", Explain(fen, setup, solution, eval));
+
+    // …Rxf3 gxf3 Qxh2+: the rook is taken and stays taken. (Lichess 000h0)
+    [Fact]
+    public void ARealExchangeSacrificeIsStillNamed()
+    {
+        string exp = Explain("5rk1/p5p1/3bpr1p/1Pp4q/3pR3/1P1Q1N2/P4PPP/4R1K1 w - - 4 22", "e4e6",
+            "f6f3 g2f3 h5h2 g1f1 h2h3 f1e2 h3e6", "-2.00");
+        Assert.Contains("exchange sacrifice", exp);
+    }
+
+    // 18...Ne2+ Rxe2 Bxh6 gives the knight and takes the bishop back at once: neither
+    // "sacrifices knight" nor "gives up knight (Rxe2)" (Annemasse 2026, explanation audit corpus).
+    [Fact]
+    public void NothingGivenUpWhenItIsWonBackAtOnce()
+    {
+        const string fen = "1rb2rk1/4ppbp/pp1q2pB/8/P2nB3/R6P/1P3PP1/1NQ1R1K1 b - - 0 18";
+        string exp = ConsoleOutputFormatter.ComposeMoveLine("d4e2", fen,
+            new List<string> { "d4e2 e1e2 g7h6 c1e1 c8e6 a3d3 d6c7 d3c3" }, "-2.45", "-2.45", includeThreats: true).explanation;
+        Assert.DoesNotContain("sacrific", exp);
+        Assert.DoesNotContain("gives up", exp);
+    }
+}

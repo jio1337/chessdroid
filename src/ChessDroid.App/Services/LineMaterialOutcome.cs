@@ -344,6 +344,42 @@ namespace ChessDroid.Services
             return Balance(b, moverWhite) < start;
         }
 
+        // The mover's next move in the line leaves them level or ahead of where they started.
+        /// <summary>
+        /// The line's reply takes the piece <paramref name="move"/> moved and the mover doesn't win
+        /// it back at once: Rxe4 fxe4 is given, Rxd3 exd3 Rxe6 is not (the e-file opens).
+        /// </summary>
+        public static bool GivenForGood(string move, string fen, List<string>? pvs)
+        {
+            try
+            {
+                var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 2 || plies[1].Length < 4 || plies[1].Substring(2, 2) != move.Substring(2, 2))
+                    return false;
+                return !MadeUpAtOnce(move, fen, pvs);
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.GivenForGood"); return false; }
+        }
+
+        // Not when that capture was there anyway and the engine prefers another move: 18...Be2+
+        // Nxe2 hxg6 is level, but 18...hxg6 at once keeps the bishop (Smith–Mackenzie 1871) —
+        // it's thrown in. The engine's own choice is played for a reason (…Ne2+ Rxe2 Bxh6,
+        // Annemasse 2026); and a capture the move makes possible (…Ne5+ Qxe5 dxe5) is won back.
+        private static bool MadeUpAtOnce(string move, string fen, List<string>? pvs)
+        {
+            var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (plies == null || plies.Length < 3) return false;
+            string[] parts = fen.Split(' ');
+            bool moverWhite = parts.Length > 1 && parts[1] == "w";
+            if (pvs![0].Split(' ')[0] != move)
+            {
+                var session = new GameSession();
+                session.LoadFen(fen);
+                if (session.GetAllLegalMovesUci().Contains(plies[2])) return false;
+            }
+            return NetAfterPlies(string.Join(' ', plies), fen, moverWhite, SettledPlies(plies)) >= 0;
+        }
+
         /// <summary>"sacrifices knight" for the piece <paramref name="move"/> moves, when the engine
         /// still rates the line ~equal or better for the mover; otherwise null. With the engine
         /// lines (<paramref name="pvs"/>), not when the captures on that square leave the mover level
@@ -365,6 +401,9 @@ namespace ChessDroid.Services
                 char captured = board.GetPiece('8' - move[3], move[2] - 'a');
                 if (captured != '.' && Value(captured) >= Value(piece) - 1) return null;
                 if (ExchangeOnSquare(move, fen, pvs) is >= 0) return null;
+                // Won back at once is a combination, not a sacrifice: …Qxa1 Rxa1 Rxb5 takes the
+                // queen back and a rook with it.
+                if (MadeUpAtOnce(move, fen, pvs)) return null;
                 return $"sacrifices {Name(piece)}";
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.DescribeSacrifice"); return null; }
@@ -398,6 +437,8 @@ namespace ChessDroid.Services
             {
                 char piece = ChessBoard.FromFEN(fen).GetPiece('8' - move[1], move[0] - 'a');
                 if (piece == '.') return null;
+                // Nothing given up when it's won back at once (…Ne2+ Rxe2 Bxh6).
+                if (MadeUpAtOnce(move, fen, pvs)) return null;
                 string? pv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move);
                 string san = pv != null ? SanAt(pv, fen, 1) : "";
                 return san != "" ? $"gives up {Name(piece)} ({san})" : $"gives up {Name(piece)}";
@@ -432,6 +473,34 @@ namespace ChessDroid.Services
                 return NetAfterPlies(pv, fen, parts.Length > 1 && parts[1] == "w", 3);
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.NetAfterMoversNextMove"); return null; }
+        }
+
+        /// <summary>
+        /// The mover's material change once they've answered the reply and any recaptures on the
+        /// square of that answer are done: …Qxa1 Rxa1 Bxc2 Kxc2 is +2 (rook and queen for queen
+        /// and bishop). Null without a line of three moves.
+        /// </summary>
+        public static int? NetOnceSettled(string move, string fen, List<string>? pvs)
+        {
+            try
+            {
+                string? pv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move);
+                var plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 3) return null;
+                string[] parts = fen.Split(' ');
+                return NetAfterPlies(pv!, fen, parts.Length > 1 && parts[1] == "w", SettledPlies(plies));
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.NetOnceSettled"); return null; }
+        }
+
+        // Three plies, then on while each next move takes on the square the previous one landed.
+        private static int SettledPlies(string[] plies)
+        {
+            int count = 3;
+            while (count < plies.Length && plies[count].Length >= 4 && plies[count - 1].Length >= 4 &&
+                   plies[count].Substring(2, 2) == plies[count - 1].Substring(2, 2))
+                count++;
+            return count;
         }
 
         /// <summary>The mover's material change after the first <paramref name="count"/> plies of the line.</summary>
