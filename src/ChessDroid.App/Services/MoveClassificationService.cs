@@ -130,8 +130,9 @@ namespace ChessDroid.Services
                         ? beforeCached.Evaluations : new List<string>();
                     double? prevEval = i > 0 ? classification.MoveResults.LastOrDefault()?.EvalAfter : null;
 
+                    string? afterPv = analysisCache.TryGetValue(afterCacheKey, out var afterLines) ? afterLines.PVs.FirstOrDefault() : null;
                     var (finalQuality, finalSymbol, cpLoss) = ClassifyMove(beforeFen, node.UciMove, node.SanMove,
-                        node.IsWhiteMove, bestMove, rawBeforeEval, beforeEvaluations, rawAfterEval, prevEval);
+                        node.IsWhiteMove, bestMove, rawBeforeEval, beforeEvaluations, rawAfterEval, prevEval, afterPv);
 
                     Debug.WriteLine($"Move {i + 1}: {node.SanMove} | evalBefore={evalBefore:F2} evalAfter={evalAfter:F2} cpLoss={cpLoss:F2} | {finalQuality}");
 
@@ -199,7 +200,8 @@ namespace ChessDroid.Services
         /// </summary>
         public static (MoveQualityAnalyzer.MoveQuality quality, string symbol, double cpLoss) ClassifyMove(
             string beforeFen, string uciMove, string san, bool isWhiteMove, string bestMove,
-            string beforeEval, IReadOnlyList<string> beforeEvaluations, string afterEval, double? prevEvalAfter)
+            string beforeEval, IReadOnlyList<string> beforeEvaluations, string afterEval, double? prevEvalAfter,
+            string? afterPv = null)
         {
             // The move delivered checkmate: the engine reports the mated position as an unsigned
             // "Mate in 0", which parses as a White mate — a Black mating move would read as a blunder.
@@ -228,8 +230,10 @@ namespace ChessDroid.Services
             }
             else if (isBestMove || cpLoss <= 0.10)
             {
+                // The engine's line after the move tells whether the material comes straight back.
+                var line = string.IsNullOrWhiteSpace(afterPv) ? null : new List<string> { $"{uciMove} {afterPv}" };
                 var (brilliant, _) = ConsoleOutputFormatter.IsBrilliantMove(
-                    beforeFen, uciMove, evalAfter, prevEvalAfter);
+                    beforeFen, uciMove, evalAfter, prevEvalAfter, line);
                 isBrilliant = brilliant;
             }
 

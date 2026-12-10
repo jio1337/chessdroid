@@ -40,7 +40,8 @@ public class ReviewAuditHarness
             string san = pos.Label[(pos.Label.LastIndexOf('.') + 1)..];
             string before = pos.Lines[0].Eval, after = next.Lines[0].Eval;
             var (q, sym, loss) = MoveClassificationService.ClassifyMove(pos.Fen, pos.Played, san, white,
-                pos.Lines[0].Pv.Split(' ')[0], before, pos.Lines.Select(l => l.Eval).ToList(), after, prevAfter);
+                pos.Lines[0].Pv.Split(' ')[0], before, pos.Lines.Select(l => l.Eval).ToList(), after, prevAfter,
+                next.Lines[0].Pv); // the line after the move, as the review analyses it
             moves.Add(new Move(pos.Game, pos.Label, pos.Played, white, before, after, q, sym, loss));
             prevAfter = EvaluationParser.ParseNullable(after);
         }

@@ -1080,14 +1080,19 @@ namespace ChessDroid.Services
         /// <param name="uciMove">The move in UCI notation (e.g., "e2e4")</param>
         /// <param name="evalAfter">Evaluation after the move (in pawns)</param>
         /// <param name="evalBefore">Evaluation before the move (in pawns), can be null</param>
+        /// <param name="pvs">Lines starting with the move, when known: material won back by the
+        /// mover's next move was never given (…Qxa1 Rxa1 Rxb5 takes the queen back and a rook).</param>
         /// <returns>Tuple of (isBrilliant, explanation) - explanation describes the sacrifice</returns>
-        internal static (bool isBrilliant, string? explanation) IsBrilliantMove(string fen, string uciMove, double evalAfter, double? evalBefore)
+        internal static (bool isBrilliant, string? explanation) IsBrilliantMove(string fen, string uciMove, double evalAfter, double? evalBefore,
+            List<string>? pvs = null)
         {
             try
             {
                 // Parse FEN to get board and whose turn
                 string[] fenParts = fen.Split(' ');
                 bool whiteToMove = fenParts.Length > 1 && fenParts[1] == "w";
+
+                if (LineMaterialOutcome.NetOnceSettled(uciMove, fen, pvs) is >= 0) return (false, null);
 
                 // Condition: Wasn't already completely winning (decisive advantage = > 1.50)
                 // If we were already +2.0 or better, it's not brilliant - we were winning anyway
@@ -2741,7 +2746,7 @@ namespace ChessDroid.Services
                 double? evalForBrilliant = MovesExplanation.ParseEvaluation(evaluation);
                 if (evalForBrilliant.HasValue)
                 {
-                    var (isBrilliant, explanation) = IsBrilliantMove(fen, firstMove, evalForBrilliant.Value, null);
+                    var (isBrilliant, explanation) = IsBrilliantMove(fen, firstMove, evalForBrilliant.Value, null, pvs);
                     if (isBrilliant)
                     {
                         bestMoveClassification = ("Brilliant", "!!", GetThemeColor(Color.FromArgb(70, 178, 178), Color.FromArgb(0, 120, 120)));
