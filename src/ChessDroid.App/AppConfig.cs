@@ -49,7 +49,9 @@ namespace ChessDroid
         public bool ShowSecondLine { get; set; } // Show 2nd best line
         public bool ShowThirdLine { get; set; } // Show 3rd best line
         public bool ShowEngineArrows { get; set; } = true; // Kept for JSON backward compatibility
-        public int EngineArrowCount { get; set; } = 1;    // 0=none, 1=best only, 2=best+2nd, 3=all 3
+        public int EngineArrowCount { get; set; } = 1;    // 0=none, 1=best only, 2=best+2nd, 3=all 3, 4=only moves
+        /// <summary>EngineArrowCount: the best move's arrow only when it's the only good move.</summary>
+        public const int OnlyMoveArrows = 4;
         public bool ShowEvalBar { get; set; } = true; // Show evaluation bar
 
         // Board square colors (hex strings e.g. "#F0D9B5")

@@ -2674,6 +2674,33 @@ namespace ChessDroid.Services
         /// and keep the UI thread free during the ~4 MovesExplanation/ThreatDetection/
         /// DefenseDetection calls this does per analysis update.
         /// </summary>
+        /// <summary>
+        /// The best move is the only good one ("⚡ only good move" / "only winning move"): the
+        /// second-best line throws away what the best keeps. Evals are White's view, as the
+        /// engine gives them. Also decides the "Only moves" engine arrow.
+        /// </summary>
+        public static bool IsOnlyMove(string bestEvaluation, string secondEvaluation, string fen)
+        {
+            double? bestEval = MovesExplanation.ParseEvaluation(bestEvaluation);
+            double? secondEval = MovesExplanation.ParseEvaluation(secondEvaluation);
+            if (!bestEval.HasValue || !secondEval.HasValue) return false;
+
+            string[] fenParts = fen.Split(' ');
+            bool whiteToMove = fenParts.Length > 1 && fenParts[1] == "w";
+            // From the mover's side: the same thresholds for both colours.
+            double best = whiteToMove ? bestEval.Value : -bestEval.Value;
+            double second = whiteToMove ? secondEval.Value : -secondEval.Value;
+            double evalSwing = Math.Abs(best - second);
+
+            // Standard evaluation thresholds (chessify.me/Stockfish):
+            // Decisive: > 1.50, Clear: 0.70-1.50, Slight: 0.27-0.70, Equal: < 0.27
+            bool basicTrigger = evalSwing >= 0.50 && best >= 0.40 && second <= 0.20;
+            bool swingTrigger = evalSwing >= 2.0 && best >= 0.27 && second <= 0.70;
+            bool disasterTrigger = best >= 0.0 && second <= -1.50;
+            bool nearDrawTrigger = Math.Abs(best) <= 0.50 && second <= -2.0;
+            return basicTrigger || swingTrigger || disasterTrigger || nearDrawTrigger;
+        }
+
         private AnalysisReportData BuildAnalysisReport(
             string bestMove, string evaluation, List<string> pvs, List<string> evaluations, string fen,
             bool showBestLine, bool showSecondLine, bool showThirdLine,
@@ -2682,38 +2709,8 @@ namespace ChessDroid.Services
             // Detect "only winning move" scenario:
             // Best move is winning but second-best loses the advantage
             // Must account for whose turn it is (evals are from White's perspective)
-            bool isOnlyWinningMove = false;
-            if (config?.ShowMoveQuality == true && showSecondLine && evaluations.Count >= 2)
-            {
-                double? bestEval = MovesExplanation.ParseEvaluation(evaluation);
-                double? secondEval = MovesExplanation.ParseEvaluation(evaluations[1]);
-
-                if (bestEval.HasValue && secondEval.HasValue)
-                {
-                    string[] fenParts = fen.Split(' ');
-                    bool whiteToMove = fenParts.Length > 1 && fenParts[1] == "w";
-                    double evalSwing = Math.Abs(bestEval.Value - secondEval.Value);
-
-                    // Standard evaluation thresholds (chessify.me/Stockfish):
-                    // Decisive: > 1.50, Clear: 0.70-1.50, Slight: 0.27-0.70, Equal: < 0.27
-                    if (whiteToMove)
-                    {
-                        bool basicTrigger = evalSwing >= 0.50 && bestEval.Value >= 0.40 && secondEval.Value <= 0.20;
-                        bool swingTrigger = evalSwing >= 2.0 && bestEval.Value >= 0.27 && secondEval.Value <= 0.70;
-                        bool disasterTrigger = bestEval.Value >= 0.0 && secondEval.Value <= -1.50;
-                        bool nearDrawTrigger = Math.Abs(bestEval.Value) <= 0.50 && secondEval.Value <= -2.0;
-                        isOnlyWinningMove = basicTrigger || swingTrigger || disasterTrigger || nearDrawTrigger;
-                    }
-                    else
-                    {
-                        bool basicTrigger = evalSwing >= 0.50 && bestEval.Value <= -0.40 && secondEval.Value >= -0.20;
-                        bool swingTrigger = evalSwing >= 2.0 && bestEval.Value <= -0.27 && secondEval.Value >= -0.70;
-                        bool disasterTrigger = bestEval.Value <= 0.0 && secondEval.Value >= 1.50;
-                        bool nearDrawTrigger = Math.Abs(bestEval.Value) <= 0.50 && secondEval.Value >= 2.0;
-                        isOnlyWinningMove = basicTrigger || swingTrigger || disasterTrigger || nearDrawTrigger;
-                    }
-                }
-            }
+            bool isOnlyWinningMove = config?.ShowMoveQuality == true && showSecondLine && evaluations.Count >= 2 &&
+                                     IsOnlyMove(evaluation, evaluations[1], fen);
 
             // Determine if isOnlyWinningMove is actually a saving move (player was losing/equal)
             bool isPreciseSaving = false;

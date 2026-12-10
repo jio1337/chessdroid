@@ -255,10 +255,7 @@ namespace ChessDroid.Modes
                                 _host.SetStatus($"depth {currentDepth}");
                                 _host.Console?.DisplayLiveLines(fen, eval, pvs, evals, wdl, currentDepth);
                                 if (!_host.Navigating && !_bookArrowsActive)
-                                {
-                                    int arrowCount = _host.Config?.EngineArrowCount ?? 1;
-                                    if (arrowCount > 0) UpdateEngineArrows(pvs, arrowCount);
-                                }
+                                    ShowEngineArrows(pvs, evals, fen);
                                 _host.ShowEval(eval);
                             }
                             _host.PostToUi(Update);
@@ -485,13 +482,7 @@ namespace ChessDroid.Modes
 
             // Update engine arrows (book arrows already set upfront in UpdateBookArrowsForPosition)
             if (!_host.Navigating && !_bookArrowsActive)
-            {
-                int arrowCount = config?.EngineArrowCount ?? 1;
-                if (arrowCount > 0)
-                    UpdateEngineArrows(pvs, arrowCount);
-                else
-                    _host.Board.ClearEngineArrows();
-            }
+                ShowEngineArrows(pvs, evals, fen);
 
             // Store evaluation on the move node so the eval graph can read it
             _host.Tree.CurrentNode.Evaluation = MovesExplanation.ParseEvaluation(evaluation);
@@ -674,6 +665,23 @@ namespace ChessDroid.Modes
             if (!inBook)
                 _host.Board.ClearBookArrows();
             _bookArrowsActive = inBook;
+        }
+
+        /// <summary>
+        /// The engine arrows the settings ask for: none, the best 1-3 lines, or "Only moves":
+        /// the best move's arrow only when it's the only good one (the console's "only good
+        /// move"), so the board stays clear the rest of the time.
+        /// </summary>
+        private void ShowEngineArrows(List<string> pvs, List<string> evals, string fen)
+        {
+            int setting = _host.Config?.EngineArrowCount ?? 1;
+            int count = setting == AppConfig.OnlyMoveArrows
+                ? (evals.Count >= 2 && ConsoleOutputFormatter.IsOnlyMove(evals[0], evals[1], fen) ? 1 : 0)
+                : setting;
+            if (count > 0)
+                UpdateEngineArrows(pvs, count);
+            else
+                _host.Board.ClearEngineArrows();
         }
 
         private void UpdateEngineArrows(List<string> pvs, int arrowCount)

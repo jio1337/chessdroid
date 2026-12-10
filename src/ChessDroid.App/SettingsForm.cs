@@ -87,7 +87,7 @@ namespace ChessDroid
             chkShowBest.Checked = config.ShowBestLine;
             chkShowSecond.Checked = config.ShowSecondLine;
             chkShowThird.Checked = config.ShowThirdLine;
-            cmbArrowCount.SelectedIndex = Math.Clamp(config.EngineArrowCount, 0, 3);
+            cmbArrowCount.SelectedIndex = Math.Clamp(config.EngineArrowCount, 0, AppConfig.OnlyMoveArrows);
             chkEvalBar.Checked = config.ShowEvalBar;
 
             _selectedFontFamily = config.ConsoleFontFamily;

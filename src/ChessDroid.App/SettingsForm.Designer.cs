@@ -364,12 +364,12 @@ namespace ChessDroid
             lblEngineArrows.Text = "Engine Arrows:";
 
             cmbArrowCount.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbArrowCount.Items.AddRange(new object[] { "None", "Best only", "Best + 2nd", "All 3" });
+            cmbArrowCount.Items.AddRange(new object[] { "None", "Best only", "Best + 2nd", "All 3", "Only moves" });
             cmbArrowCount.Location = new Point(170, 85);
             cmbArrowCount.Name = "cmbArrowCount";
             cmbArrowCount.Size = new Size(130, 22);
             cmbArrowCount.TabIndex = 7;
-            toolTip1.SetToolTip(cmbArrowCount, "Number of engine move arrows shown on the board");
+            toolTip1.SetToolTip(cmbArrowCount, "Engine move arrows shown on the board (Only moves: the best move's arrow, only when it's the only good move)");
 
             lblEvalBar.Location = new Point(10, 113);
             lblEvalBar.Name = "lblEvalBar";

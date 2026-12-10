@@ -123,7 +123,7 @@ ANALYSIS
 ═══════════════════════════════════════════════════════════════
 
 Show Best / 2nd Best / 3rd Best Line - Engine lines to display
-Engine Arrows - None / Best only / Best + 2nd / All 3
+Engine Arrows - None / Best only / Best + 2nd / All 3 / Only moves (the best move, only when it is the only good one)
 Show Eval Bar, Console Font
 
 Feature toggles (independently controllable):
