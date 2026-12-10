@@ -598,6 +598,13 @@ namespace ChessDroid.Services
 
         private void EndMatch(MatchTermination termination, MatchOutcome outcome)
         {
+            // Stopped (the window closed) while the loop was between its checks: Dispose takes
+            // the engines away, so the loop finds none and reads it as an engine error.
+            if (termination == MatchTermination.EngineError && (_disposed || matchCts?.IsCancellationRequested == true))
+            {
+                termination = MatchTermination.UserStopped;
+                outcome = MatchOutcome.Interrupted;
+            }
             isRunning = false;
             LogM($"=== END MATCH: termination={termination} outcome={outcome} moves={moveCount} ===");
             _annotCts?.Cancel();

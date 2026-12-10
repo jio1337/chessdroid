@@ -157,6 +157,32 @@ public class EngineMatchServiceTests
         }
     }
 
+    // The loop checks for the stop at the top of each move; closing the window just after that
+    // check took the engines away, the loop found none, and the game ended as an engine error
+    // (seen on CI as an occasional failure of the test above). Pinned without the timing: an
+    // engine error reported once the match is stopped is a stop.
+    [Fact]
+    public async Task AnEngineErrorReportedAfterTheStopIsAStop()
+    {
+        var service = new EngineMatchService(new AppConfig());
+        var results = new List<EngineMatchResult>();
+        service.OnMatchEnded += r => { lock (results) results.Add(r); };
+        var match = service.StartMatchAsync(FakeEngineFixture.HangPath, FakeEngineFixture.HangPath, "White", "Black",
+            new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
+        await Task.Delay(500);
+        service.Dispose();
+        await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
+
+        typeof(EngineMatchService).GetMethod("EndMatch", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .Invoke(service, [MatchTermination.EngineError, MatchOutcome.BlackWins]);
+
+        lock (results)
+        {
+            Assert.NotEmpty(results);
+            Assert.All(results, r => Assert.Equal(MatchTermination.UserStopped, r.Termination));
+        }
+    }
+
     // Adjudication reads the evals in centipawns. "+0.29" came out as 28: the
     // pawns were multiplied by 100 and truncated, and 0.29 * 100 is 28.999999999999996.
     [Theory]
