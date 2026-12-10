@@ -183,6 +183,28 @@ public class EngineMatchServiceTests
         }
     }
 
+    // Whatever the loop throws once the window has closed (Dispose takes the engines and the
+    // cancellation source it is using) went to the catch-all and ended the game as an engine
+    // error, bypassing EndMatch. Forced here: the move handler closes the match, then throws.
+    [Fact]
+    public async Task AnErrorThrownAfterTheStopIsAStop()
+    {
+        var service = new EngineMatchService(new AppConfig());
+        var ended = new TaskCompletionSource<EngineMatchResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnMatchEnded += r => ended.TrySetResult(r);
+        service.OnMovePlayed += (_, _, _, _) =>
+        {
+            service.Dispose();
+            throw new ObjectDisposedException("engine");
+        };
+        var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.NormalPath, "White", "Black",
+            new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
+
+        Assert.Same(ended.Task, await Task.WhenAny(ended.Task, Task.Delay(TimeSpan.FromSeconds(20))));
+        Assert.Equal(MatchTermination.UserStopped, (await ended.Task).Termination);
+        await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
+    }
+
     // Adjudication reads the evals in centipawns. "+0.29" came out as 28: the
     // pawns were multiplied by 100 and truncated, and 0.29 * 100 is 28.999999999999996.
     [Theory]

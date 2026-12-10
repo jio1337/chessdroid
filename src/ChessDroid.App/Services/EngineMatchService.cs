@@ -136,7 +136,7 @@ namespace ChessDroid.Services
                     OnMatchEnded?.Invoke(new EngineMatchResult
                     {
                         Outcome = MatchOutcome.Interrupted,
-                        Termination = MatchTermination.EngineError,
+                        Termination = Stopped ? MatchTermination.UserStopped : MatchTermination.EngineError,
                         TotalMoves = 0
                     });
                     return;
@@ -154,7 +154,7 @@ namespace ChessDroid.Services
                     OnMatchEnded?.Invoke(new EngineMatchResult
                     {
                         Outcome = MatchOutcome.Interrupted,
-                        Termination = MatchTermination.EngineError,
+                        Termination = Stopped ? MatchTermination.UserStopped : MatchTermination.EngineError,
                         TotalMoves = 0
                     });
                     return;
@@ -204,6 +204,20 @@ namespace ChessDroid.Services
             catch (OperationCanceledException)
             {
                 // Cancellation propagated from delay/animation wait between moves (e.g. fixed-depth stop)
+                OnStatusChanged?.Invoke("Match stopped");
+                OnMatchEnded?.Invoke(new EngineMatchResult
+                {
+                    Outcome = MatchOutcome.Interrupted,
+                    Termination = MatchTermination.UserStopped,
+                    TotalMoves = moveCount,
+                    TimeControl = timeControl.Type
+                });
+            }
+            catch (Exception ex) when (Stopped)
+            {
+                // Closing the window disposes what the loop is still using: whatever that throws
+                // is the stop, not an engine error.
+                CrashLogger.LogHandled(ex, "EngineMatchService.StartMatch (stopped)");
                 OnStatusChanged?.Invoke("Match stopped");
                 OnMatchEnded?.Invoke(new EngineMatchResult
                 {
@@ -596,11 +610,14 @@ namespace ChessDroid.Services
             return score.Cp;
         }
 
+        // The match was stopped or the service disposed (the window closed).
+        private bool Stopped => _disposed || matchCts?.IsCancellationRequested == true;
+
         private void EndMatch(MatchTermination termination, MatchOutcome outcome)
         {
             // Stopped (the window closed) while the loop was between its checks: Dispose takes
             // the engines away, so the loop finds none and reads it as an engine error.
-            if (termination == MatchTermination.EngineError && (_disposed || matchCts?.IsCancellationRequested == true))
+            if (termination == MatchTermination.EngineError && Stopped)
             {
                 termination = MatchTermination.UserStopped;
                 outcome = MatchOutcome.Interrupted;
