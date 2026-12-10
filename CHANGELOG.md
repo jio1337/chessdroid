@@ -7,6 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.23.4] - 2026-12-09
+
+A bug-fix release. Live testing of tournaments turned up a run of problems in how engine games are
+judged and shown, and a cleanup of the engine and logging code turned up three more. A new audit
+checks the move explanations against 20,000 Lichess puzzles, using their forced solutions and
+Lichess's own theme tags, and found sacrifices that weren't. Each fix has its own test; the suite
+grew from 969 to 1,029 tests.
+
+### Changed
+- **The bot game's header stays in the console** — "Bot Mode: You play White vs stockfish19" and the difficulty now stay above the analysis for the whole game; the first analysis update used to wipe them.
+- **Tournament games nobody watches get evals and adjudication** — the moving engine's own eval goes into the PGN and decides adjudication when no annotator runs. Every game you watch is still judged by the annotator alone, so the eval bar doesn't swing between the two engines' views.
+
+### Fixed
+
+**Tournaments and engine matches**
+- The eval bar of an expanded tournament board hardly moved: it got pawns where it takes centipawns.
+- From the second game of a series, the expanded board's eval bar stopped following the game and kept the last game's final eval.
+- Two tournament boards could be expanded at once after the watched board's series ended.
+- "after 130 moves" at the end of a game counted each side's moves separately; it now says 65.
+- Move times followed the Windows number format ("0,1s") next to evals written "+0.32", in the saved PGN too.
+- Adjudication read about one eval in ten a centipawn low (+0.29 as 28).
+- Closing the window during an engine match could end the game as an engine error.
+- Commands sent to an engine at the same moment could be lost.
+
+**Explanations and Brilliant moves**
+- "sacrifices queen", "sacrifices bishop" or "gives up knight" when the material comes straight back: ...Qxa1 Rxa1 Rxb5 wins a rook, Bxh7+ Kxh7 Qxd5 wins the queen.
+- "exchange sacrifice" when the engine's line never takes the rook, or wins a rook back at once.
+- "!! Brilliant" for the same moves. Game Review now judges with the engine's line after the move: on the master-game collection, 15 Brilliants became 5, the 10 dropped all pieces never taken, even trades or desperados.
+
+### Development
+- **Handled errors reach the log file** — once per kind per session, instead of disappearing.
+- **One reader for eval strings** (Score.TryParse) instead of about fifteen copies.
+- **Puzzle audit** — an opt-in test that runs the explanations over 20,000 Lichess puzzles in about ten seconds.
+- The clipboard tests no longer fail now and then when Windows clipboard history is reading the clipboard; an explanation detector that never fired was removed.
+
+---
+
 ## [3.23.3] - 2026-12-08
 
 A small bug-fix release. The audit of the move explanations moved on to the two lists under each
