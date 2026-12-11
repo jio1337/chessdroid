@@ -42,8 +42,8 @@ namespace ChessDroid.Services
                         string[]? plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                         // The mate the line ends in is a smothered one: name it. The knight
                         // check below only sees the move itself, and mating lines return here.
-                        if (EndsInSmotheredMate(fen, plies, Math.Abs(mateIn), moverWhite))
-                            mate = $"forced checkmate (smothered mate in {Math.Abs(mateIn)})";
+                        if (EndsInMatePattern(fen, plies, Math.Abs(mateIn), moverWhite) is string pattern)
+                            mate = $"forced checkmate ({pattern} in {Math.Abs(mateIn)})";
                         if (DetectDecoy(fen, plies, '8' - bestMove[3], bestMove[2] - 'a', moverWhite, forcedMate: true) != null)
                         {
                             string name = PieceHelper.GetPieceType(ChessBoard.FromFEN(fen).GetPiece('8' - bestMove[1], bestMove[0] - 'a')) switch
@@ -2593,27 +2593,53 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// The line's mating move (the mover's <paramref name="mateIn"/>-th) is a knight mating a
-        /// king boxed in by its own pieces: …Nf2#, or Qg8+ Rxg8 Nf7# (Philidor's mate).
+        /// The named mate the line ends in, played through to the mover's <paramref name="mateIn"/>-th
+        /// move: "smothered mate", a knight mating a king boxed in by its own pieces (…Nf2#, Qg8+ Rxg8
+        /// Nf7#), or "back-rank mate", a rook or queen mating along the king's home rank while its own
+        /// pieces block the way out (Qxd8+ Rxd8 Rxd8#).
         /// </summary>
-        private static bool EndsInSmotheredMate(string fen, string[]? plies, int mateIn, bool moverWhite)
+        private static string? EndsInMatePattern(string fen, string[]? plies, int mateIn, bool moverWhite)
         {
             try
             {
                 int last = 2 * mateIn - 2; // the mover's last move
-                if (plies == null || mateIn < 1 || plies.Length <= last) return false;
+                if (plies == null || mateIn < 1 || plies.Length <= last) return null;
                 string[] parts = fen.Split(' ');
                 var board = ChessBoard.FromFEN(fen);
                 string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
                 for (int i = 0; i <= last; i++)
                 {
-                    if (plies[i].Length < 4) return false;
+                    if (plies[i].Length < 4) return null;
                     ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
                 }
                 int row = '8' - plies[last][3], col = plies[last][2] - 'a';
-                return DetectSmotheredMate(board, row, col, board.GetPiece(row, col), moverWhite) != null;
+                char mater = board.GetPiece(row, col);
+                if (DetectSmotheredMate(board, row, col, mater, moverWhite) != null) return "smothered mate";
+                return IsBackRankMate(board, row, col, mater, moverWhite) ? "back-rank mate" : null;
             }
-            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EndsInSmotheredMate"); return false; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EndsInMatePattern"); return null; }
+        }
+
+        // The mate comes from a piece on the king's home rank, and every square in front of the king
+        // holds one of its own pieces, none of them attacked: the king is walled in by its own army,
+        // not by our pieces (Lichess's definition). Qh7+ Kf8 Qh8#, with g7 covered, is no back-rank mate.
+        private static bool IsBackRankMate(ChessBoard board, int row, int col, char mater, bool moverWhite)
+        {
+            PieceType type = PieceHelper.GetPieceType(mater);
+            if (type != PieceType.Rook && type != PieceType.Queen) return false;
+            var (kingR, kingC) = board.GetKingPosition(!moverWhite);
+            int homeRow = moverWhite ? 0 : 7; // the mated side's first rank
+            if (kingR != homeRow || row != homeRow) return false;
+            if (!ChessUtilities.CanAttackSquare(board, row, col, mater, kingR, kingC)) return false;
+            int frontRow = moverWhite ? 1 : 6;
+            for (int c = kingC - 1; c <= kingC + 1; c++)
+            {
+                if (c < 0 || c > 7) continue;
+                char p = board.GetPiece(frontRow, c);
+                if (p == '.' || char.IsUpper(p) == moverWhite) return false;
+                if (ChessUtilities.IsSquareAttackedBy(board, frontRow, c, moverWhite)) return false;
+            }
+            return true;
         }
 
         // SMOTHERED MATE - King surrounded by own pieces, knight delivers mate

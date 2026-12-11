@@ -28,6 +28,7 @@ public class PuzzleAuditHarness
         ("attraction", new(@"decoy", RegexOptions.IgnoreCase)),
         ("deflection", new(@"deflect", RegexOptions.IgnoreCase)),
         ("smotheredMate", new(@"smothered", RegexOptions.IgnoreCase)),
+        ("backRankMate", new(@"back-rank mate", RegexOptions.IgnoreCase)),
         ("sacrifice", new(@"sacrific|gives up", RegexOptions.IgnoreCase)),
         ("enPassant", new(@"en passant", RegexOptions.IgnoreCase)),
         ("xRayAttack", new(@"x-ray", RegexOptions.IgnoreCase)),
@@ -56,6 +57,7 @@ public class PuzzleAuditHarness
         ("removes defender", new(@"removes defender", RegexOptions.IgnoreCase), new[] { "capturingDefender", "deflection" }),
         ("zwischenzug", new(@"zwischenzug", RegexOptions.IgnoreCase), new[] { "intermezzo" }),
         ("smothered", new(@"smothered", RegexOptions.IgnoreCase), new[] { "smotheredMate" }),
+        ("back-rank mate", new(@"back-rank mate", RegexOptions.IgnoreCase), new[] { "backRankMate" }),
         ("forced checkmate", new(@"forced checkmate", RegexOptions.IgnoreCase), new[] { "mate" }),
     };
 

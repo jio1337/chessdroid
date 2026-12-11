@@ -154,4 +154,20 @@ public class PuzzleClaimTests
     [Fact]
     public void AnXRayTheLineCashesInIsStillNamed()
         => Assert.Contains("x-ray attack on queen", Explain("3r1rk1/4Rp1p/p3R1pQ/1p1p4/2q5/P1P2P2/1P4KP/8 b - - 9 31", "d5d4", "e6e4 d4d3 e4c4", "+2.00"));
+
+    // A rook or queen mating along the home rank, the king walled in by its own unattacked
+    // pieces, is named (Lichess 00Bg4). Qh7+ Kf8 Qh8# on the same rank is not one: g7 is
+    // covered by the queen, not blocked (Lichess 002p5).
+    [Fact]
+    public void ABackRankMateIsNamed()
+        => Assert.Contains("forced checkmate (back-rank mate in 2)",
+            Explain("3r2k1/1q3ppp/p2rp3/Qp1B4/7P/P4P2/1PP3P1/1K1R3R b - - 0 21", "d6d5", "a5d8 d5d8 d1d8", "Mate in +2"));
+
+    [Fact]
+    public void AMateOnTheBackRankThroughOurOwnCoverIsNotBackRank()
+    {
+        string exp = Explain("r1bqr1k1/pp1nbpp1/2p2n2/6P1/2BP4/P7/1PQNNPP1/R3K2R b KQ - 0 13", "f6d5", "c2h7 g8f8 h7h8", "Mate in +2");
+        Assert.Contains("forced checkmate (mate in 2)", exp);
+        Assert.DoesNotContain("back-rank", exp);
+    }
 }
