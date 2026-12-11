@@ -917,7 +917,7 @@ namespace ChessDroid.Services
                     }
                 }
 
-                var removalInfo = DetectRemovalOfDefender(originalBoard, board, pieceRow, pieceCol, isWhite, movePlies);
+                var removalInfo = DetectRemovalOfDefender(originalBoard, board, pieceRow, pieceCol, isWhite, movePlies, fen);
                 if (!string.IsNullOrEmpty(removalInfo))
                     return removalInfo;
 
@@ -1604,7 +1604,7 @@ namespace ChessDroid.Services
 
         // Detect removal of defender: capturing a piece that was defending something important
         private static string? DetectRemovalOfDefender(ChessBoard originalBoard, ChessBoard board, int pieceRow, int pieceCol, bool isWhite,
-            string[]? plies)
+            string[]? plies, string? fen = null)
         {
             try
             {
@@ -1663,6 +1663,19 @@ namespace ChessDroid.Services
                                 }
                             }
 
+                            // Still defended: a removal of the defender only if the line takes it at once
+                            // and comes out ahead, the recaptures done — the other defender is the one
+                            // that takes back on the first square and leaves its post (...Bxf3 Bxf3
+                            // Bxd4; Qxc8 Rxc8 Rxd7+). A defender that simply takes back is a trade.
+                            if (defenderCount > 0 && fen != null && plies is { Length: >= 3 } &&
+                                plies[2].Length >= 4 && plies[2].Substring(2, 2) == ChessUtilities.GetSquareName(r, c) &&
+                                StandsThereBeforePly(originalBoard, plies, 2, r, c, defendedPiece) && // and is taken there
+                                ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(defendedPiece)) >= 3 &&
+                                FollowUpWins(plies, fen))
+                            {
+                                return $"removes defender of {ChessUtilities.GetPieceName(PieceHelper.GetPieceType(defendedPiece))}";
+                            }
+
                             if (defenderCount == 0) // Would be undefended
                             {
                                 PieceType defendedType = PieceHelper.GetPieceType(defendedPiece);
@@ -1684,6 +1697,33 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        // The capture after the reply wins material of its own, its recaptures done: ...Bxf3
+        // Bxf3 Bxd4 (+3). Bxc4 b3 Bxb5 Nxb5 is a pawn up from the first capture, nothing more.
+        private static bool FollowUpWins(string[] plies, string fen)
+        {
+            var line = new List<string> { string.Join(' ', plies) };
+            return LineMaterialOutcome.NetOnceSettled(plies[0], fen, line) is int settled &&
+                   LineMaterialOutcome.NetAfter(plies[0], fen, line, 2) is int afterReply &&
+                   settled - afterReply > 0;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="piece"/> still stands on (row, col) when ply
+        /// <paramref name="ply"/> of the line is played (it hasn't moved away and back).
+        /// </summary>
+        private static bool StandsThereBeforePly(ChessBoard before, string[] plies, int ply, int row, int col, char piece)
+        {
+            var board = new ChessBoard(before.GetArray());
+            string castling = "-", ep = "-";
+            for (int i = 0; i < ply; i++)
+            {
+                if (plies[i].Length < 4) return false;
+                ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+                if (board.GetPiece(row, col) != piece) return false;
+            }
+            return true;
         }
 
         /// <summary>

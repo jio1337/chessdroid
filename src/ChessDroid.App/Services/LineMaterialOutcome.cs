@@ -493,6 +493,20 @@ namespace ChessDroid.Services
             catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.NetOnceSettled"); return null; }
         }
 
+        /// <summary>The mover's material change after the first <paramref name="plyCount"/> plies of
+        /// <paramref name="move"/>'s line; null without a line that long.</summary>
+        public static int? NetAfter(string move, string fen, List<string>? pvs, int plyCount)
+        {
+            try
+            {
+                string? pv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move);
+                if (pv == null || pv.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length < plyCount) return null;
+                string[] parts = fen.Split(' ');
+                return NetAfterPlies(pv, fen, parts.Length > 1 && parts[1] == "w", plyCount);
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "LineMaterialOutcome.NetAfter"); return null; }
+        }
+
         // Three plies, then on while each next move takes on the square the previous one landed.
         private static int SettledPlies(string[] plies)
         {

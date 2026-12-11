@@ -73,6 +73,32 @@ public class PuzzleClaimTests
         Assert.Contains("forced checkmate (smothered mate in 2)", exp);
     }
 
+    // A defender that still had a colleague was never "removed": Qxc8 Rxc8 Rxd7+ read only
+    // "trades queen", though the rook that takes back leaves d7 (Lichess 03f5q, tagged
+    // capturingDefender; such puzzles went from 41 to 61 of 115 named).
+    [Fact]
+    public void TheRecapturingDefenderLeavesItsPost()
+        => Assert.Contains("removes defender of knight",
+            Explain("3r1r2/pQ1n2k1/1p4p1/4p2p/1P6/5NP1/P1qR2K1/5R2 b - - 2 31", "c2c8", "b7c8 d8c8 d2d7", "+2.00"));
+
+    // ...but the piece has to be taken where it stood: Rxf1 Qe8 Rf8+ (Lichess 04U0h) — the queen
+    // left f8 and Rf8+ takes nothing.
+    [Fact]
+    public void NoRemovalWhenThePieceHasMovedAway()
+        => Assert.DoesNotContain("removes defender",
+            Explain("r4qk1/pp3rp1/2npN2p/3p4/3P2n1/2P3P1/PPQNP3/R4RK1 b - - 0 20", "f7f1", "a1f1 f8e8 f1f8 e8f8 e6f8", "+2.00"));
+
+    // ...and the capture that follows has to win something itself: 18...Bxc4 b3 Bxb5 Nxb5 is a
+    // pawn from the first capture, the knights just trade (Moroni-Casadio, ITA-ch 2026).
+    [Fact]
+    public void NoRemovalWhenTheFollowUpOnlyTrades()
+    {
+        const string fen = "r2qrbk1/1pp2p2/3pb1pp/pN2P2n/2P2P2/2N2Q1P/PP3PB1/3RR1K1 b - - 0 18";
+        string exp = ConsoleOutputFormatter.ComposeMoveLine("e6c4", fen,
+            new List<string> { "e6c4 b2b3 c4b5 c3b5 d8c8 f3b7 c8b7 g2b7" }, "+0.07", "+0.07", includeThreats: true).explanation;
+        Assert.DoesNotContain("removes defender", exp);
+    }
+
     // A knight mate in the open is just a mate (Lichess 003IX ...Ng3#).
     [Fact]
     public void AKnightMateInTheOpenIsNotSmothered()
