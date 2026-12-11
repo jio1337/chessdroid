@@ -951,7 +951,7 @@ namespace ChessDroid.Services
                     if (!string.IsNullOrEmpty(doubleAttackInfo))
                         return doubleAttackInfo;
 
-                    var xrayInfo = DetectXRayAttack(board, pieceRow, pieceCol, piece, isWhite, originalBoard, srcRow, srcCol);
+                    var xrayInfo = DetectXRayAttack(board, pieceRow, pieceCol, piece, isWhite, originalBoard, srcRow, srcCol, movePlies);
                     if (!string.IsNullOrEmpty(xrayInfo))
                         return xrayInfo;
                 }
@@ -1750,6 +1750,19 @@ namespace ChessDroid.Services
             return false;
         }
 
+        /// <summary>
+        /// The reply moves the piece behind away (row, col) and our next move takes the blocker,
+        /// still on its square: …Ba6 Qe1 Nxc4.
+        /// </summary>
+        private static bool DrivesOffAndTakesBlocker(ChessBoard before, string[]? plies, int behindRow, int behindCol,
+            int blockerRow, int blockerCol, char blocker)
+        {
+            if (plies is not { Length: >= 3 } || plies[1].Length < 4 || plies[2].Length < 4) return false;
+            return plies[1].Substring(0, 2) == ChessUtilities.GetSquareName(behindRow, behindCol) &&
+                   plies[2].Substring(2, 2) == ChessUtilities.GetSquareName(blockerRow, blockerCol) &&
+                   StandsThereBeforePly(before, plies, 2, blockerRow, blockerCol, blocker);
+        }
+
         // Detect trapped piece: an enemy piece with no safe squares
         // NOTE: This check is only meaningful if our move is what CAUSED the trap
         // We should only look at pieces that are:
@@ -2356,9 +2369,8 @@ namespace ChessDroid.Services
                 string ep = parts.Length > 3 ? parts[3] : "-";
 
                 ChessRulesService.ApplyUciMove(board, plies[0], ref castling, ref ep);
-                bool forced = ChessUtilities.IsKingInCheck(board, !isWhite) ||
-                              plies[1].Substring(2, 2) == plies[0].Substring(2, 2);
-                if (!forced) return null;
+                bool check = ChessUtilities.IsKingInCheck(board, !isWhite);
+                if (!check && plies[1].Substring(2, 2) != plies[0].Substring(2, 2)) return null;
 
                 int fromRow = '8' - plies[1][1], fromCol = plies[1][0] - 'a';
                 int toRow = '8' - plies[1][3], toCol = plies[1][2] - 'a';
@@ -2367,6 +2379,9 @@ namespace ChessDroid.Services
                 if (deflected == '.' || char.IsUpper(deflected) == isWhite) return null;
                 char target = board.GetPiece(tRow, tCol);
                 if (target == '.' || char.IsUpper(target) == isWhite) return null;
+                // A pawn won through a recapture is an ordinary trade or pawn break (c5 dxc5 fxe5);
+                // for a pawn the guard must be driven off by a check (Ne5+ Ke7 Nxg6+).
+                if (PieceHelper.GetPieceType(target) == PieceType.Pawn && !check) return null;
                 if (!ChessUtilities.CanAttackSquare(board, fromRow, fromCol, deflected, tRow, tCol)) return null;
 
                 ChessRulesService.ApplyUciMove(board, plies[1], ref castling, ref ep);
@@ -2375,6 +2390,9 @@ namespace ChessDroid.Services
                 if (ChessUtilities.CanAttackSquare(board, toRow, toCol, moved, tRow, tCol)) return null;
 
                 if (!FollowUpWins(plies, fen)) return null;
+                // …and pays for itself: Qxe5 dxe5 Bxc5 deflects the pawn, for a queen.
+                if (LineMaterialOutcome.NetOnceSettled(plies[0], fen, new List<string> { string.Join(' ', plies) }) is not >= 0)
+                    return null;
                 return $"deflects {ChessUtilities.GetPieceName(PieceHelper.GetPieceType(deflected))} from defending " +
                        ChessUtilities.GetPieceName(PieceHelper.GetPieceType(target));
             }
@@ -2412,7 +2430,7 @@ namespace ChessDroid.Services
         }
 
         private static string? DetectXRayAttack(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite,
-            ChessBoard? originalBoard = null, int srcRow = -1, int srcCol = -1)
+            ChessBoard? originalBoard = null, int srcRow = -1, int srcCol = -1, string[]? plies = null)
         {
             try
             {
@@ -2534,6 +2552,14 @@ namespace ChessDroid.Services
 
                                     // Check if the second piece would be defended after blocking piece moves
                                     bool secondPieceDefended = ChessUtilities.IsSquareDefended(tempBoard, secondPieceRow, secondPieceCol, !isWhite);
+
+                                    // …and the line must cash it in: take the piece behind, still standing
+                                    // there, or drive it off and take the blocker (…Ba6 Qe1 Nxc4). The board
+                                    // alone over-promises: Qxh6 Qd3+ Ka2 never takes anything.
+                                    if (originalBoard == null ||
+                                        (!LineTakesOn(originalBoard, plies, secondPieceRow, secondPieceCol, secondPiece) &&
+                                         !DrivesOffAndTakesBlocker(originalBoard, plies, secondPieceRow, secondPieceCol, firstPieceRow, firstPieceCol, firstPiece)))
+                                        continue;
 
                                     // Only report x-ray if we'd actually win the piece
                                     // Either: piece is undefended, OR we trade up (our value < their value)

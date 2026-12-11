@@ -126,9 +126,32 @@ public class PuzzleClaimTests
     public void ADeflectionThatWinsMaterialIsNamed(string fen, string setup, string solution, string eval, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, eval));
 
+    // Master-game lines: a pawn won through a recapture is a pawn break (Mackenzie–Englisch,
+    // …c5 dxc5 fxe5), and a deflection that costs more than it wins isn't one (Bird–Mackenzie,
+    // Qxe5 dxe5 Bxc5: the queen for a pawn and a bishop).
+    [Theory]
+    [InlineData("2k1r3/1pp1b1pp/p1p2p2/3rP3/3P1P2/4B2R/PP4PP/2R3K1 b - - 0 20", "c6c5 d4c5 f6e5 f4f5 h7h6 c5c6 d5a5 a2a3", "-0.21", "-0.21")]
+    [InlineData("1r1q1rk1/1bp1n1pp/3p4/2bPpp2/1p2Q3/1B1PBN2/1PP2PPP/R3K2R w KQ f6 0 16", "e4e5 d6e5 e3c5 e7g6 c5f8 b7d5 b3d5 d8d5", "-4.06", "-0.11")]
+    public void NoDeflectionForAPawnBreakOrALosingTrade(string fen, string line, string eval, string bestEval)
+        => Assert.DoesNotContain("deflect", ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
+            new List<string> { line }, eval, bestEval, includeThreats: true).explanation);
+
     // Ra6+ Ke5 Rxf6: the king steps aside but still guards f6, so nothing was deflected.
     // (Lichess 00Bot)
     [Fact]
     public void AGuardThatStillGuardsIsNotDeflected()
         => Assert.DoesNotContain("deflect", Explain("8/5p2/p3kP2/8/5r2/R1P5/4P3/4K3 b - - 2 52", "f4f6", "a3a6 e6e5 a6f6", "+4.00"));
+
+    // An x-ray was read off the board alone; the line never takes the piece behind: Qxh6 Qd3+
+    // Ka2, or Qxe4 Nxf3 Qxf3 (the knight, not the queen). (Lichess 0ARY8, 04UcL)
+    [Theory]
+    [InlineData("1rr3k1/6n1/2pQ3p/1p1pPPp1/p5R1/P1N1q3/1P6/1K3R2 b - - 1 33", "c8d8", "d6h6 e3d3 b1a2", "+2.00")]
+    [InlineData("1k1rr3/ppp2p1p/8/3pn1p1/1qP1n3/1P2PN1P/P1Q1BPP1/R4K1R b - - 1 18", "d5c4", "c2e4 e5f3 e4f3", "+2.00")]
+    public void NoXRayWhenTheLineDoesntTakeThePieceBehind(string fen, string setup, string solution, string eval)
+        => Assert.DoesNotContain("x-ray", Explain(fen, setup, solution, eval));
+
+    // Re4 through the d-pawn at the queen; …d3 clears the rank and Rxc4 takes her. (Lichess 07jRF)
+    [Fact]
+    public void AnXRayTheLineCashesInIsStillNamed()
+        => Assert.Contains("x-ray attack on queen", Explain("3r1rk1/4Rp1p/p3R1pQ/1p1p4/2q5/P1P2P2/1P4KP/8 b - - 9 31", "d5d4", "e6e4 d4d3 e4c4", "+2.00"));
 }
