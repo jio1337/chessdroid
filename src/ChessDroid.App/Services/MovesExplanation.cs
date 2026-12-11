@@ -962,6 +962,10 @@ namespace ChessDroid.Services
                 if (!string.IsNullOrEmpty(decoyInfo))
                     return decoyInfo;
 
+                var deflectionInfo = DetectDeflection(fen, movePlies, isWhite);
+                if (!string.IsNullOrEmpty(deflectionInfo))
+                    return deflectionInfo;
+
                 // Check detection - only return specific tactical patterns, not generic "gives check"
                 // ThreatDetection already handles "gives check" and "attacks X" in the threats section
                 if (IsGivingCheck(board, pieceRow, pieceCol, piece, isWhite))
@@ -2330,6 +2334,49 @@ namespace ChessDroid.Services
                     if (ChessUtilities.IsKingInCheck(pooled.Board, !isWhite)) return "decoy sacrifice";
                 }
                 return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        // DEFLECTION: the move forces an enemy piece off its post (a check it must answer, or
+        // bait it takes) and the next move takes what that piece was guarding, winning material
+        // by it: Rd7+ Kxd7 Qxc5, Rg5+ Ke4 Qxf6. Judged from the line: the piece guarded the
+        // square before its reply and no longer does after it.
+        internal static string? DetectDeflection(string fen, string[]? plies, bool isWhite)
+        {
+            try
+            {
+                if (plies == null || plies.Length < 3 || plies.Take(3).Any(m => m.Length < 4)) return null;
+                string[] parts = fen.Split(' ');
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-";
+                string ep = parts.Length > 3 ? parts[3] : "-";
+
+                ChessRulesService.ApplyUciMove(board, plies[0], ref castling, ref ep);
+                bool forced = ChessUtilities.IsKingInCheck(board, !isWhite) ||
+                              plies[1].Substring(2, 2) == plies[0].Substring(2, 2);
+                if (!forced) return null;
+
+                int fromRow = '8' - plies[1][1], fromCol = plies[1][0] - 'a';
+                int toRow = '8' - plies[1][3], toCol = plies[1][2] - 'a';
+                int tRow = '8' - plies[2][3], tCol = plies[2][2] - 'a';
+                char deflected = board.GetPiece(fromRow, fromCol);
+                if (deflected == '.' || char.IsUpper(deflected) == isWhite) return null;
+                char target = board.GetPiece(tRow, tCol);
+                if (target == '.' || char.IsUpper(target) == isWhite) return null;
+                if (!ChessUtilities.CanAttackSquare(board, fromRow, fromCol, deflected, tRow, tCol)) return null;
+
+                ChessRulesService.ApplyUciMove(board, plies[1], ref castling, ref ep);
+                if (board.GetPiece(tRow, tCol) != target) return null;
+                char moved = board.GetPiece(toRow, toCol);
+                if (ChessUtilities.CanAttackSquare(board, toRow, toCol, moved, tRow, tCol)) return null;
+
+                if (!FollowUpWins(plies, fen)) return null;
+                return $"deflects {ChessUtilities.GetPieceName(PieceHelper.GetPieceType(deflected))} from defending " +
+                       ChessUtilities.GetPieceName(PieceHelper.GetPieceType(target));
             }
             catch
             {

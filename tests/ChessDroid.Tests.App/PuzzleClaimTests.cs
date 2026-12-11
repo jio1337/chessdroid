@@ -116,4 +116,19 @@ public class PuzzleClaimTests
         Assert.DoesNotContain("sacrific", exp);
         Assert.DoesNotContain("gives up", exp);
     }
+
+    // A check or bait drags the guard away and the next move takes what it guarded: Rd7+
+    // Kxd7 Qxc5, Rxd7 Qxd7 Qxa8+. Deflection was only ever named when it allowed mate.
+    // (Lichess 00AoZ, 0068B)
+    [Theory]
+    [InlineData("8/1R6/p1pk4/6bp/1QP5/P7/KP6/3r2q1 b - - 2 44", "g1c5", "b7d7 d6d7 b4c5", "+2.00", "deflects king from defending queen")]
+    [InlineData("r1q3k1/4bppp/pp2pn2/4B3/8/2N2Q2/PPPR1PPP/6K1 b - - 0 18", "f6d7", "d2d7 c8d7 f3a8", "+4.00", "deflects queen from defending rook")]
+    public void ADeflectionThatWinsMaterialIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // Ra6+ Ke5 Rxf6: the king steps aside but still guards f6, so nothing was deflected.
+    // (Lichess 00Bot)
+    [Fact]
+    public void AGuardThatStillGuardsIsNotDeflected()
+        => Assert.DoesNotContain("deflect", Explain("8/5p2/p3kP2/8/5r2/R1P5/4P3/4K3 b - - 2 52", "f4f6", "a3a6 e6e5 a6f6", "+4.00"));
 }
