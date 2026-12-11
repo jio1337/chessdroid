@@ -254,13 +254,21 @@ public class EngineMatchServiceTests
         var annotatorFirst = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var moveEval = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         service.OnAnnotatorEvalUpdated += eval => annotatorFirst.TrySetResult(eval);
-        service.OnMovePlayed += (_, _, _, eval) => moveEval.TrySetResult(eval);
+        // A move can carry no eval: the service waits only 300 ms for the annotator's first
+        // result (a slow CI runner missed it). What must never happen is the engine's own.
+        var engineEvalSeen = false;
+        service.OnMovePlayed += (_, _, _, eval) =>
+        {
+            if (eval == "+0.15") engineEvalSeen = true;
+            if (eval != null) moveEval.TrySetResult(eval);
+        };
 
         var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.HangPath, "White", "Black",
             new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
         Assert.Same(moveEval.Task, await Task.WhenAny(moveEval.Task, Task.Delay(TimeSpan.FromSeconds(20))));
 
-        Assert.NotEqual("+0.15", await moveEval.Task); // not the moving engine's own view
+        Assert.False(engineEvalSeen);                  // never the moving engine's own view
+        Assert.NotEqual("+0.15", await moveEval.Task);
         Assert.Equal(await annotatorFirst.Task, await moveEval.Task);
         service.Dispose();
         await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
