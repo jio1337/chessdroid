@@ -145,11 +145,14 @@ public class EngineMatchServiceTests
             service.OnMovePlayed += (_, _, _, _) => moved.TrySetResult();
             service.OnMatchEnded += r => ended.TrySetResult(r);
 
-            var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.NormalPath, "White", "Black",
+            // Black thinks until stopped. (It used to be the normal fake engine, which answers
+            // e2e4 for Black too: an illegal move, so when the close came late the match had
+            // rightly ended as an engine error already — the test's own flakiness on CI.)
+            var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.HangPath, "White", "Black",
                 new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
             Assert.Same(moved.Task, await Task.WhenAny(moved.Task, Task.Delay(TimeSpan.FromSeconds(20))));
 
-            await Task.Delay(round * 7); // the window closes at different points of the next move
+            await Task.Delay(round * 7); // the window closes at different points of Black's move
             service.Dispose();
             await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
             if (ended.Task.IsCompleted)
