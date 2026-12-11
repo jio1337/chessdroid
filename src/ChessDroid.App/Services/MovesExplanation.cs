@@ -40,6 +40,10 @@ namespace ChessDroid.Services
                     if (bestMove != null && bestMove.Length >= 4 && bestMove[2] is >= 'a' and <= 'h' && bestMove[3] is >= '1' and <= '8')
                     {
                         string[]? plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        // The mate the line ends in is a smothered one: name it. The knight
+                        // check below only sees the move itself, and mating lines return here.
+                        if (EndsInSmotheredMate(fen, plies, Math.Abs(mateIn), moverWhite))
+                            mate = $"forced checkmate (smothered mate in {Math.Abs(mateIn)})";
                         if (DetectDecoy(fen, plies, '8' - bestMove[3], bestMove[2] - 'a', moverWhite, forcedMate: true) != null)
                         {
                             string name = PieceHelper.GetPieceType(ChessBoard.FromFEN(fen).GetPiece('8' - bestMove[1], bestMove[0] - 'a')) switch
@@ -2473,6 +2477,30 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The line's mating move (the mover's <paramref name="mateIn"/>-th) is a knight mating a
+        /// king boxed in by its own pieces: …Nf2#, or Qg8+ Rxg8 Nf7# (Philidor's mate).
+        /// </summary>
+        private static bool EndsInSmotheredMate(string fen, string[]? plies, int mateIn, bool moverWhite)
+        {
+            try
+            {
+                int last = 2 * mateIn - 2; // the mover's last move
+                if (plies == null || mateIn < 1 || plies.Length <= last) return false;
+                string[] parts = fen.Split(' ');
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                for (int i = 0; i <= last; i++)
+                {
+                    if (plies[i].Length < 4) return false;
+                    ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+                }
+                int row = '8' - plies[last][3], col = plies[last][2] - 'a';
+                return DetectSmotheredMate(board, row, col, board.GetPiece(row, col), moverWhite) != null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EndsInSmotheredMate"); return false; }
         }
 
         // SMOTHERED MATE - King surrounded by own pieces, knight delivers mate

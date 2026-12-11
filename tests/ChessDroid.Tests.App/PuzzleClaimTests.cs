@@ -57,6 +57,28 @@ public class PuzzleClaimTests
         Assert.Contains("exchange sacrifice", exp);
     }
 
+    // A mating line returned "forced checkmate (mate in N)" before the knight check ran, so
+    // smothered mates were never named (0 of 91 puzzles). Lichess 001pC ...Nf2#; 00pER
+    // Qg8+ Rxg8 Nf7# (the queen thrown in to block the king's last square).
+    [Fact]
+    public void ASmotheredMateIsNamed()
+        => Assert.Contains("forced checkmate (smothered mate in 1)",
+            Explain("r4rk1/pp3ppp/3b4/2p1pPB1/7N/2PP3n/PP4PP/R2Q1RqK w - - 5 18", "f1g1", "h3f2", "Mate in -1"));
+
+    [Fact]
+    public void ASmotheredMateAtTheEndOfTheLineIsNamed()
+    {
+        string exp = Explain("r2q1rk1/4N1bp/p2p2p1/2p3N1/Pp4P1/1Q5P/1P1n1P2/5RK1 b - - 0 21", "g8h8", "b3g8 f8g8 g5f7", "Mate in +2");
+        Assert.Contains("sacrifices queen", exp);
+        Assert.Contains("forced checkmate (smothered mate in 2)", exp);
+    }
+
+    // A knight mate in the open is just a mate (Lichess 003IX ...Ng3#).
+    [Fact]
+    public void AKnightMateInTheOpenIsNotSmothered()
+        => Assert.Equal("forced checkmate (mate in 1)",
+            Explain("8/3pk3/R7/1R2Pp1p/2PPnKr1/8/8/8 w - - 4 43", "f4f5", "e4g3", "Mate in -1"));
+
     // 18...Ne2+ Rxe2 Bxh6 gives the knight and takes the bishop back at once: neither
     // "sacrifices knight" nor "gives up knight (Rxe2)" (Annemasse 2026, explanation audit corpus).
     [Fact]
