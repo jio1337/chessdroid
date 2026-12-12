@@ -202,4 +202,26 @@ public class PuzzleClaimTests
     public void NoPinClaimForARecaptureOrATrade(string fen, string line, string eval, string bestEval, string word)
         => Assert.DoesNotContain(word, ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
             new List<string> { line }, eval, bestEval, includeThreats: true).explanation);
+
+    // A queen hit by Bg5 has nowhere to go: the squares behind it on the bishop's diagonal looked
+    // free while it still stood in the way, and taking the bishop dropped the claim (…Qxg5
+    // Qxg5). (Lichess 009FP)
+    [Fact]
+    public void ATrappedQueenThatTakesAtALossIsNamed()
+        => Assert.Contains("traps queen",
+            Explain("r1b1k1nr/ppp2pbp/3ppqp1/8/2BnP3/N2P2QP/PPP2PP1/R1B1K2R b KQkq - 4 9", "e6e5", "c1g5 f6g5 g3g5", "+2.00"));
+
+    // A king with no squares is in check, not trapped: Qh5+ read "traps king". (Lichess 00qJM)
+    [Fact]
+    public void AKingIsNeverTrapped()
+        => Assert.DoesNotContain("traps king", Explain("2R5/p4ppk/1p6/6Q1/8/7P/q4PPK/4r3 b - - 0 35", "a2e6", "g5h5 e6h6 h5f7", "+4.00"));
+
+    // Master-game lines: a rook "trapped" on g6 and a queen "won" on h3 that the line never
+    // takes (…Qd1+ Kh4 Qe1+; Rh2 Ne8 Qd7 Qg3+).
+    [Theory]
+    [InlineData("6k1/p5p1/4b1r1/4B1P1/3P1QK1/2P4p/PR6/7q w - - 0 48", "g4h5 h1d1 h5h4 d1e1 b2f2 e6a2 h4h5 e1d1", "+0.00", "+0.00", "traps")]
+    [InlineData("r5k1/1p3pp1/1PnQ1n2/pB4p1/3pP1P1/3P1P1q/2rN1R2/R5K1 w - - 0 27", "f2h2 f6e8 d6d7 h3g3 h2g2 g3d6 b5c6 d6c6", "-0.49", "+0.00", "undefended")]
+    public void NoTrapOrUndefendedPieceTheLineDoesntWin(string fen, string line, string eval, string bestEval, string word)
+        => Assert.DoesNotContain(word, ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
+            new List<string> { line }, eval, bestEval, includeThreats: true).explanation);
 }

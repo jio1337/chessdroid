@@ -391,12 +391,13 @@ namespace ChessDroid.Services
             {
                 // A piece that is simply taken threatens nothing: …b5 "creates threat on bishop"
                 // (Bxb5), Nc7+ "traps rook" (Qxc7). Drop its attack/threat claims.
-                // A pin holds when taking the pinner loses: Bb5 against a queen pinned to its king,
-                // …Qxb5 Qxb5+. Other claims about a piece that's taken go.
-                string? pinnedTaker = LineMaterialOutcome.NetOnceSettled(firstMove, completeFen, pvs) is > 0
+                // A pin or trap holds when the pinned or trapped piece takes our piece and loses:
+                // Bb5 against a queen pinned to its king, …Qxb5 Qxb5+; Bg5 Qxg5 Qxg5 against a
+                // trapped queen. Other claims about a piece that's taken go.
+                string? takerAtALoss = LineMaterialOutcome.NetOnceSettled(firstMove, completeFen, pvs) is > 0
                     ? LineMaterialOutcome.ReplyCapture(firstMove, completeFen, pvs)?.capturer : null;
-                bool Dropped(string p) => IsAttackClaim(p) &&
-                    !(pinnedTaker != null && p.StartsWith($"pins {pinnedTaker} to ", StringComparison.Ordinal));
+                bool Dropped(string p) => IsAttackClaim(p) && !(takerAtALoss != null &&
+                    (p.StartsWith($"pins {takerAtALoss} to ", StringComparison.Ordinal) || p == $"traps {takerAtALoss}"));
                 if (LineMaterialOutcome.MovedPieceIsTaken(firstMove, completeFen, pvs))
                 {
                     string beforeDrop = cleanedExplanation;
@@ -464,6 +465,7 @@ namespace ChessDroid.Services
                 {
                     bool Refuted(string part)
                     {
+                        if (takerAtALoss != null && part == $"traps {takerAtALoss}") return false; // took our piece and lost
                         var d = System.Text.RegularExpressions.Regex.Match(part, @"^discovered attack on (\w+)");
                         if (d.Success) return d.Groups[1].Value == reply.capturer;
                         var c = System.Text.RegularExpressions.Regex.Match(part, @"^clears .+ for (\w+)$");

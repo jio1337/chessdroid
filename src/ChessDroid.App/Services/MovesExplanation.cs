@@ -932,14 +932,16 @@ namespace ChessDroid.Services
                 if (!string.IsNullOrEmpty(removalInfo))
                     return removalInfo;
 
+                // A trap counts when the line wins the piece, even if the trapped piece takes our
+                // attacker first, at a loss: Bg5 Qxg5 Qxg5.
+                if (DetectTrappedPiece(board, pieceRow, pieceCol, isWhite, originalBoard, movePlies) is { } trapped &&
+                    (!pieceWillBeRecaptured || pinnedTakesAtALoss(trapped.Row, trapped.Col)))
+                    return trapped.Text;
+
                 // Skip phantom threats if piece will be recaptured
                 if (!pieceWillBeRecaptured)
                 {
-                    var trappedInfo = DetectTrappedPiece(board, pieceRow, pieceCol, isWhite);
-                    if (!string.IsNullOrEmpty(trappedInfo))
-                        return trappedInfo;
-
-                    var hangingInfo = DetectHangingPiece(attackedPieces, board, isWhite, pieceType, pieceRow, pieceCol);
+                    var hangingInfo = DetectHangingPiece(attackedPieces, board, isWhite, pieceType, pieceRow, pieceCol, originalBoard, movePlies);
                     if (!string.IsNullOrEmpty(hangingInfo))
                         return hangingInfo;
 
@@ -1843,7 +1845,8 @@ namespace ChessDroid.Services
         // We should only look at pieces that are:
         // 1. Directly attacked by our moved piece, OR
         // 2. Very close to our moved piece (within 2 squares)
-        private static string? DetectTrappedPiece(ChessBoard board, int pieceRow, int pieceCol, bool isWhite)
+        private static (string Text, int Row, int Col)? DetectTrappedPiece(ChessBoard board, int pieceRow, int pieceCol, bool isWhite,
+            ChessBoard originalBoard, string[]? plies)
         {
             try
             {
@@ -1859,8 +1862,9 @@ namespace ChessDroid.Services
 
                         PieceType targetType = PieceHelper.GetPieceType(targetPiece);
 
-                        // Check high-value pieces (not pawns)
-                        if (ChessUtilities.GetPieceValue(targetType) < 3) continue;
+                        // Check high-value pieces (not pawns). A king with no squares is in check, not
+                        // "trapped" (Qh5+ read "traps king").
+                        if (targetType == PieceType.King || ChessUtilities.GetPieceValue(targetType) < 3) continue;
 
                         // CRITICAL FIX: Only check pieces that are close to our moved piece
                         // Calculate Manhattan distance (sum of row and column differences)
@@ -1895,8 +1899,16 @@ namespace ChessDroid.Services
                                     if (destPiece != '.' && char.IsUpper(destPiece) == char.IsUpper(targetPiece))
                                         continue;
 
-                                    // Check if square would be safe (not attacked by our pieces)
-                                    bool isSquareSafe = !ChessUtilities.IsSquareDefended(board, newR, newC, isWhite);
+                                    // Check if square would be safe (not attacked by our pieces) with the
+                                    // piece moved there: squares behind it on the attacker's line are hit
+                                    // once it steps off (Qf6-e7 against Bg5).
+                                    bool isSquareSafe;
+                                    using (var moved = BoardPool.Rent(board))
+                                    {
+                                        moved.Board.SetPiece(r, c, '.');
+                                        moved.Board.SetPiece(newR, newC, targetPiece);
+                                        isSquareSafe = !ChessUtilities.IsSquareAttackedBy(moved.Board, newR, newC, isWhite);
+                                    }
 
                                     if (isSquareSafe)
                                     {
@@ -1947,9 +1959,13 @@ namespace ChessDroid.Services
                                 // Only report as trapped if:
                                 // - Under attack AND
                                 // - Either undefended OR attackers outnumber defenders
-                                if (defenders == 0 || attackers > defenders)
+                                // A cheaper attacker wins it however well it's defended: a queen hit by
+                                // a bishop. And the line must win it, wherever it goes (Bg5 Qxg5 Qxg5).
+                                bool cheaperAttacker = ChessUtilities.FindAttackers(board, r, c, isWhite).Any(a =>
+                                    ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(board.GetPiece(a.row, a.col))) < targetPieceValue);
+                                if ((defenders == 0 || attackers > defenders || cheaperAttacker) && LineWinsPiece(originalBoard, plies, r, c, targetPiece))
                                 {
-                                    return $"traps {ChessUtilities.GetPieceName(targetType)}";
+                                    return ($"traps {ChessUtilities.GetPieceName(targetType)}", r, c);
                                 }
                             }
                         }
@@ -1964,10 +1980,35 @@ namespace ChessDroid.Services
             }
         }
 
+        /// <summary>
+        /// One of our next two moves in the line (plies 2 and 4) captures <paramref name="piece"/>,
+        /// followed from (row, col) through the opponent's moves: …Qxg5 Bxg5 takes the queen where
+        /// it went.
+        /// </summary>
+        private static bool LineWinsPiece(ChessBoard before, string[]? plies, int row, int col, char piece)
+        {
+            if (plies == null || plies.Length < 3) return false;
+            var board = new ChessBoard(before.GetArray());
+            string castling = "-", ep = "-";
+            string square = ChessUtilities.GetSquareName(row, col);
+            for (int i = 0; i < plies.Length && i <= 4; i++)
+            {
+                if (plies[i].Length < 4) return false;
+                if (i % 2 == 0 && i > 0 && plies[i].Substring(2, 2) == square &&
+                    board.GetPiece('8' - square[1], square[0] - 'a') == piece)
+                    return true;
+                ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+                if (i == 0 && board.GetPiece(row, col) != piece) return false; // our move took it: no trap
+                if (i % 2 == 1 && plies[i].Substring(0, 2) == square) square = plies[i].Substring(2, 2);
+            }
+            return false;
+        }
+
         // Detect hanging piece: winning an undefended valuable piece
         // NOTE: This method is called AFTER the move is made on tempBoard, so we check the destination square
         private static string? DetectHangingPiece(List<(int row, int col, PieceType type)> attackedPieces,
-            ChessBoard board, bool isWhite, PieceType attackerType, int attackerRow, int attackerCol)
+            ChessBoard board, bool isWhite, PieceType attackerType, int attackerRow, int attackerCol,
+            ChessBoard originalBoard, string[]? plies)
         {
             try
             {
@@ -2001,7 +2042,8 @@ namespace ChessDroid.Services
                             // 1. Target has NO safe escape squares (trapped), AND
                             // 2. Attack cannot be blocked, AND
                             // 3. Either we can't be recaptured OR we're winning the trade
-                            if (safeEscapeSquares == 0 && !canBlock)
+                            // …and the line takes it: Nb6 Bxb6 axb6 never wins the "undefended rook".
+                            if (safeEscapeSquares == 0 && !canBlock && LineWinsPiece(originalBoard, plies, target.row, target.col, targetPiece))
                             {
                                 if (weCanBeRecaptured)
                                 {
