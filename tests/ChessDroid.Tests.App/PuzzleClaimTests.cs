@@ -178,4 +178,28 @@ public class PuzzleClaimTests
     [InlineData("3rrR1k/8/p4P1p/1p2BB1b/1P3P2/2PP4/p1NK4/8 b - - 1 36", "e8f8", "f6f7", "discovered check, forced checkmate (mate in 1)")]
     public void AMatingDoubleOrDiscoveredCheckIsNamed(string fen, string setup, string solution, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, "Mate in +1"));
+
+    // A pin whose pinning piece the pinned one takes at a loss was dropped as "the piece is
+    // taken": Bb5 against the queen pinned to its king, …Qxb5 Qxb5+ (Lichess 00ZeT).
+    [Fact]
+    public void APinThePinnedPieceBreaksAtALossIsNamed()
+        => Assert.Contains("pins queen to king (absolute)",
+            Explain("1Q1k4/4r3/2q4p/2p1pp1P/2Bb4/1P6/P6K/4R3 b - - 4 43", "d8d7", "c4b5 c6b5 b8b5", "+4.00"));
+
+    // Attacking a piece already pinned to its king, which can't step away: …Bh6 Kb1 Bxf4
+    // (Lichess 00dWq).
+    [Fact]
+    public void AttackingAPinnedPieceTheLineWinsIsNamed()
+        => Assert.Contains("wins pinned queen",
+            Explain("2r1kb2/5p1p/p3p3/1p2P1Q1/1Pq5/P1p3P1/2P4P/2KR1R2 w - - 0 28", "g5f4", "f8h6 c1b1 h6f4", "-2.00"));
+
+    // Master-game lines: a recapture that happens to line up on a pawn pins nothing worth
+    // saying (MacDonnell–Mackenzie, …Qxd5), and a pinned piece traded off isn't won
+    // (…Bb4 O-O-O Bxd2+ Nxd2).
+    [Theory]
+    [InlineData("r4rk1/p2q3p/1bp1p1p1/1p1BP3/1P3P2/P2Q4/1B4PP/3R1R1K b - - 0 26", "d7d5 d3c2 d5a2 c2c1 a8d8 d1d6 b6c7 c1c3", "+0.42", "-0.20", "pins")]
+    [InlineData("r3kbnr/pp1n1pp1/2p1p2p/q6P/3P4/3Q1NN1/PPPB1PP1/R3K2R b KQkq - 0 12", "f8b4 e1c1 b4d2 f3d2 a5a2 g3e4 g8f6 e4d6", "+0.17", "+0.17", "pinned")]
+    public void NoPinClaimForARecaptureOrATrade(string fen, string line, string eval, string bestEval, string word)
+        => Assert.DoesNotContain(word, ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
+            new List<string> { line }, eval, bestEval, includeThreats: true).explanation);
 }

@@ -48,6 +48,7 @@ public class PuzzleAuditHarness
     {
         ("fork", new(@"fork", RegexOptions.IgnoreCase), new[] { "fork" }),
         ("pin", new(@"\bpins\b", RegexOptions.IgnoreCase), new[] { "pin" }),
+        ("pinned", new(@"wins pinned", RegexOptions.IgnoreCase), new[] { "pin" }),
         ("skewer", new(@"skewers", RegexOptions.IgnoreCase), new[] { "skewer" }),
         ("discovered", new(@"discovered", RegexOptions.IgnoreCase), new[] { "discoveredAttack", "discoveredCheck", "doubleCheck" }),
         ("double check", new(@"double check", RegexOptions.IgnoreCase), new[] { "doubleCheck" }),

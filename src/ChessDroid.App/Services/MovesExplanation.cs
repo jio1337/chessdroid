@@ -821,12 +821,15 @@ namespace ChessDroid.Services
                     return discoveredAttackInfo;
                 }
 
-                if (!pieceWillBeRecaptured)
-                {
-                    foreach (var pin in FindPins(board, pieceRow, pieceCol, piece, isWhite))
-                        if (!AlreadyPinned(originalBoard, pin.Row, pin.Col, isWhite))
-                            return pin.Text;
-                }
+                // A pinning piece that gets taken still pins when the pinned piece itself takes it
+                // and loses: Bb5 against a queen pinned to its king, …Qxb5 Qxb5+.
+                bool pinnedTakesAtALoss(int r, int c) => movePlies is { Length: >= 3 } &&
+                    movePlies[1].Length >= 4 && movePlies[1].Substring(0, 2) == ChessUtilities.GetSquareName(r, c) &&
+                    movePlies[1].Substring(2, 2) == ChessUtilities.GetSquareName(pieceRow, pieceCol) &&
+                    LineMaterialOutcome.NetOnceSettled(movePlies[0], fen, new List<string> { string.Join(' ', movePlies) }) is > 0;
+                foreach (var pin in FindPins(board, pieceRow, pieceCol, piece, isWhite))
+                    if ((!pieceWillBeRecaptured || pinnedTakesAtALoss(pin.Row, pin.Col)) && !AlreadyPinned(originalBoard, pin.Row, pin.Col, isWhite))
+                        return pin.Text;
 
                 // Zwischenzug detection - intermediate forcing move instead of "obvious" recapture
                 var zwischenzugInfo = DetectZwischenzug(originalBoard, board, srcRow, srcCol, pieceRow, pieceCol, piece, isWhite);
@@ -920,6 +923,10 @@ namespace ChessDroid.Services
                         }
                     }
                 }
+
+                var pinnedInfo = DetectAttackOnPinnedPiece(originalBoard, board, pieceRow, pieceCol, piece, isWhite, movePlies, fen);
+                if (!string.IsNullOrEmpty(pinnedInfo))
+                    return pinnedInfo;
 
                 var removalInfo = DetectRemovalOfDefender(originalBoard, board, pieceRow, pieceCol, isWhite, movePlies, fen);
                 if (!string.IsNullOrEmpty(removalInfo))
@@ -1120,6 +1127,70 @@ namespace ChessDroid.Services
             {
                 return pins;
             }
+        }
+
+        /// <summary>
+        /// The move attacks an enemy piece pinned to its king, which can't step away, and the line
+        /// takes it there for profit: "wins pinned knight". A pin the move itself makes is named
+        /// as a pin above.
+        /// </summary>
+        private static string? DetectAttackOnPinnedPiece(ChessBoard before, ChessBoard board, int pieceRow, int pieceCol,
+            char piece, bool isWhite, string[]? plies, string fen)
+        {
+            try
+            {
+                if (plies is not { Length: >= 3 }) return null;
+                var (kingR, kingC) = board.GetKingPosition(!isWhite);
+                if (kingR < 0 || ChessUtilities.IsSquareAttackedBy(board, kingR, kingC, isWhite)) return null; // a check comes first
+                var line = new List<string> { string.Join(' ', plies) };
+                for (int r = 0; r < 8; r++)
+                    for (int c = 0; c < 8; c++)
+                    {
+                        char t = board.GetPiece(r, c);
+                        if (t == '.' || char.IsUpper(t) == isWhite) continue;
+                        PieceType type = PieceHelper.GetPieceType(t);
+                        if (type == PieceType.King || ChessUtilities.GetPieceValue(type) < 3) continue;
+                        if (!ChessUtilities.CanAttackSquare(board, pieceRow, pieceCol, piece, r, c)) continue;
+                        using var pooled = BoardPool.Rent(board);
+                        pooled.Board.SetPiece(r, c, '.');
+                        if (!ChessUtilities.IsSquareAttackedBy(pooled.Board, kingR, kingC, isWhite)) continue; // not pinned
+                        if (!LineTakesOn(before, plies, r, c, t)) continue;
+                        // …and comes out ahead: Rxa8 dxe2 Rxd8+ Kxd8 takes the pinned queen, for ours.
+                        if (LineMaterialOutcome.LineNet(plies[0], fen, line) is not > 0) continue;
+                        // Taking it must win something itself: Bb4 O-O-O Bxd2+ Nxd2 is a bishop trade.
+                        if (!PinnedCaptureWins(before, plies, r, c, t)) continue;
+                        return $"wins pinned {ChessUtilities.GetPieceName(type)}";
+                    }
+                return null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Our capture of <paramref name="piece"/> on (row, col) in the line (ply 2 or 4) isn't
+        /// answered by a recapture there, or the piece is worth more than the one that took it.
+        /// </summary>
+        private static bool PinnedCaptureWins(ChessBoard before, string[] plies, int row, int col, char piece)
+        {
+            string square = ChessUtilities.GetSquareName(row, col);
+            var board = new ChessBoard(before.GetArray());
+            string castling = "-", ep = "-";
+            for (int i = 0; i < plies.Length && i <= 4; i++)
+            {
+                if (plies[i].Length < 4) return false;
+                if (i % 2 == 0 && i > 0 && plies[i].Substring(2, 2) == square && board.GetPiece(row, col) == piece)
+                {
+                    char taker = board.GetPiece('8' - plies[i][1], plies[i][0] - 'a');
+                    bool retaken = i + 1 < plies.Length && plies[i + 1].Length >= 4 && plies[i + 1].Substring(2, 2) == square;
+                    return !retaken || ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(piece)) >
+                                       ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(taker));
+                }
+                ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+            }
+            return false;
         }
 
         /// <summary>

@@ -391,11 +391,17 @@ namespace ChessDroid.Services
             {
                 // A piece that is simply taken threatens nothing: …b5 "creates threat on bishop"
                 // (Bxb5), Nc7+ "traps rook" (Qxc7). Drop its attack/threat claims.
+                // A pin holds when taking the pinner loses: Bb5 against a queen pinned to its king,
+                // …Qxb5 Qxb5+. Other claims about a piece that's taken go.
+                string? pinnedTaker = LineMaterialOutcome.NetOnceSettled(firstMove, completeFen, pvs) is > 0
+                    ? LineMaterialOutcome.ReplyCapture(firstMove, completeFen, pvs)?.capturer : null;
+                bool Dropped(string p) => IsAttackClaim(p) &&
+                    !(pinnedTaker != null && p.StartsWith($"pins {pinnedTaker} to ", StringComparison.Ordinal));
                 if (LineMaterialOutcome.MovedPieceIsTaken(firstMove, completeFen, pvs))
                 {
                     string beforeDrop = cleanedExplanation;
-                    cleanedExplanation = DropParts(cleanedExplanation, IsAttackClaim);
-                    threatsText = DropParts(threatsText, IsAttackClaim);
+                    cleanedExplanation = DropParts(cleanedExplanation, Dropped);
+                    threatsText = DropParts(threatsText, Dropped);
                     // A sound sacrifice of a piece leads the line; otherwise, if nothing is left,
                     // say what's given up (pawn pushes keep their "e-pawn break" etc.). A pawn push
                     // whose point was an attack that just got dropped is a pawn sacrifice too
@@ -445,8 +451,8 @@ namespace ChessDroid.Services
                     // 1871); …Nc3 "attacks knight on e4" — …Nxc3.
                     // Threats naming a square the moved piece doesn't hit come from another piece
                     // and still stand (…Neg5 Bxg5 Nxg5 keeps "wins pawn on f4").
-                    cleanedExplanation = DropParts(cleanedExplanation, IsAttackClaim);
-                    threatsText = DropParts(threatsText, p => IsAttackClaim(p) && MovedPieceMakesThreat(p, firstMove, completeFen));
+                    cleanedExplanation = DropParts(cleanedExplanation, Dropped);
+                    threatsText = DropParts(threatsText, p => Dropped(p) && MovedPieceMakesThreat(p, firstMove, completeFen));
                 }
 
                 // A discovered attack whose target just takes the uncovered piece, or a file cleared
