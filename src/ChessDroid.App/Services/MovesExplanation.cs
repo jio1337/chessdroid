@@ -533,6 +533,14 @@ namespace ChessDroid.Services
                     promotionAdded = true;
                 }
 
+                // Interference: the reply puts a piece between one of theirs and the square it
+                // guarded, and the next move takes there. It leads, being the point of the move.
+                if (!promotionAdded && InterferenceInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string interference)
+                {
+                    reasons.Insert(0, interference);
+                    promotionAdded = true;
+                }
+
                 // Ultimate fallback
                 if (reasons.Count == 0)
                 {
@@ -2723,6 +2731,54 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Interference, as Lichess has it: the reply moves a piece onto the line between a long-range
+        /// defender and the square it guarded, and our next move takes on that square, winning
+        /// material by it: "forces interference (king blocks rook's defence)": Rh5+ Ke6 Rxh6+.
+        /// </summary>
+        private static string? InterferenceInLine(string fen, string? pv)
+        {
+            try
+            {
+                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 3 || plies.Take(3).Any(m => m.Length < 4)) return null;
+                string[] parts = fen.Split(' ');
+                bool moverWhite = parts.Length > 1 && parts[1] == "w";
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                ChessRulesService.ApplyUciMove(board, plies[0], ref castling, ref ep);
+                // The reply must be forced into the way: a check it answers, or our piece it takes.
+                // A free developing move that happens to block (…Be7, dxe5) interferes with nothing.
+                if (!ChessUtilities.IsKingInCheck(board, !moverWhite) && plies[1].Substring(2, 2) != plies[0].Substring(2, 2)) return null;
+
+                int sr = '8' - plies[2][3], sc = plies[2][2] - 'a';       // where we take
+                int br = '8' - plies[1][3], bc = plies[1][2] - 'a';       // where their piece went
+                if (plies[2].Substring(2, 2) == plies[1].Substring(2, 2)) return null; // taking the piece itself
+                char target = board.GetPiece(sr, sc);
+                if (target == '.' || char.IsUpper(target) == moverWhite) return null;
+
+                // A long-range defender of that square, before the reply, whose line the reply blocks.
+                (int r, int c, char p)? cut = null;
+                foreach (var d in ChessUtilities.FindAttackers(board, sr, sc, !moverWhite))
+                {
+                    char dp = board.GetPiece(d.row, d.col);
+                    if (PieceHelper.GetPieceType(dp) is PieceType.Queen or PieceType.Rook or PieceType.Bishop &&
+                        IsSquareOnLineBetween(d.row, d.col, sr, sc, br, bc))
+                    { cut = (d.row, d.col, dp); break; }
+                }
+                if (cut is not { } defender) return null;
+
+                ChessRulesService.ApplyUciMove(board, plies[1], ref castling, ref ep);
+                char blocker = board.GetPiece(br, bc);
+                if (blocker == '.' || char.IsUpper(blocker) == moverWhite) return null;
+                if (board.GetPiece(defender.r, defender.c) != defender.p) return null; // the defender itself moved
+                if (!FollowUpWins(plies, fen)) return null;
+                return $"forces interference ({ChessUtilities.GetPieceName(PieceHelper.GetPieceType(blocker))} blocks " +
+                       $"{ChessUtilities.GetPieceName(PieceHelper.GetPieceType(defender.p))}'s defence)";
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.InterferenceInLine"); return null; }
         }
 
         /// <summary>

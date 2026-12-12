@@ -242,4 +242,19 @@ public class PuzzleClaimTests
     public void NoPromotionClaimForALostPieceOrAMoveThatDoesntCauseIt(string fen, string line, string eval)
         => Assert.DoesNotContain("promot", ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
             new List<string> { line }, eval, eval, includeThreats: true).explanation);
+
+    // Interference was never named: a check drives a piece onto the line between its own
+    // defender and what it guards, and the next move takes there. Rh5+ Ke6 Rxh6+ (Lichess
+    // 01RXs); …Bb4+ Bd2 Nxd3+ (09jLi).
+    [Theory]
+    [InlineData("8/8/3r3p/p1P1k3/4pp2/PPKp4/6PR/8 b - - 0 40", "d3d2", "h2h5 e5e6 h5h6", "+4.00", "forces interference (king blocks rook's defence)")]
+    [InlineData("N1b4r/pp1k1ppp/4p3/2b1n3/2Pp2Pq/3B4/PP3P1P/R1BQK2R w KQ - 0 14", "c1f4", "c5b4 f4d2 e5d3 e1e2 d3b2", "-4.00", "forces interference (bishop blocks queen's defence)")]
+    public void InterferenceIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // A free developing move that happens to block a defence interferes with nothing: dxe5 Be7
+    // exf6 (Lichess 01i25).
+    [Fact]
+    public void AnUnforcedBlockIsNoInterference()
+        => Assert.DoesNotContain("interference", Explain("r2q1rk1/pbp2ppp/1pnbpn2/3pN3/3P4/2P1P1B1/PP1NBPPP/R2QK2R b KQ - 3 9", "c6e5", "d4e5 d6e7 e5f6", "+2.00"));
 }
