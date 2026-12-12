@@ -170,4 +170,12 @@ public class PuzzleClaimTests
         Assert.Contains("forced checkmate (mate in 2)", exp);
         Assert.DoesNotContain("back-rank", exp);
     }
+
+    // A mating line returned "forced checkmate" before the double/discovered check ran, so
+    // Nf6# never said "double check" (Lichess 01z4c), nor f7# "discovered check" (02THe).
+    [Theory]
+    [InlineData("3QN1k1/1p3pb1/2r1p1p1/3pP3/3P3p/1B5P/PP3KP1/2r2n2 b - - 5 31", "c6c8", "e8f6", "double check, forced checkmate (mate in 1)")]
+    [InlineData("3rrR1k/8/p4P1p/1p2BB1b/1P3P2/2PP4/p1NK4/8 b - - 1 36", "e8f8", "f6f7", "discovered check, forced checkmate (mate in 1)")]
+    public void AMatingDoubleOrDiscoveredCheckIsNamed(string fen, string setup, string solution, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, "Mate in +1"));
 }

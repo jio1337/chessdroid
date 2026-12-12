@@ -44,6 +44,10 @@ namespace ChessDroid.Services
                         // check below only sees the move itself, and mating lines return here.
                         if (EndsInMatePattern(fen, plies, Math.Abs(mateIn), moverWhite) is string pattern)
                             mate = $"forced checkmate ({pattern} in {Math.Abs(mateIn)})";
+                        // A mating line returned here before the double/discovered check below ran:
+                        // Nf6# read only "forced checkmate (mate in 1)".
+                        if (RevealedCheck(fen, bestMove, moverWhite) is string checkKind)
+                            mate = $"{checkKind}, {mate}";
                         if (DetectDecoy(fen, plies, '8' - bestMove[3], bestMove[2] - 'a', moverWhite, forcedMate: true) != null)
                         {
                             string name = PieceHelper.GetPieceType(ChessBoard.FromFEN(fen).GetPiece('8' - bestMove[1], bestMove[0] - 'a')) switch
@@ -2590,6 +2594,28 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// "double check" when the move checks with two pieces, "discovered check" when the check
+        /// comes only from a piece behind the one that moved; otherwise null.
+        /// </summary>
+        private static string? RevealedCheck(string fen, string move, bool moverWhite)
+        {
+            try
+            {
+                string[] parts = fen.Split(' ');
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                ChessRulesService.ApplyUciMove(board, move, ref castling, ref ep);
+                var (kingR, kingC) = board.GetKingPosition(!moverWhite);
+                if (kingR < 0) return null;
+                var checkers = ChessUtilities.FindAttackers(board, kingR, kingC, moverWhite).ToList();
+                if (checkers.Count >= 2) return "double check";
+                int toRow = '8' - move[3], toCol = move[2] - 'a';
+                return checkers.Count == 1 && (checkers[0].row != toRow || checkers[0].col != toCol) ? "discovered check" : null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.RevealedCheck"); return null; }
         }
 
         /// <summary>
