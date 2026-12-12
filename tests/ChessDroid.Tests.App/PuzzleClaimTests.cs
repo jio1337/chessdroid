@@ -224,4 +224,22 @@ public class PuzzleClaimTests
     public void NoTrapOrUndefendedPieceTheLineDoesntWin(string fen, string line, string eval, string bestEval, string word)
         => Assert.DoesNotContain(word, ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
             new List<string> { line }, eval, bestEval, includeThreats: true).explanation);
+
+    // A promotion down the line was never named: the forcing move that makes way for it
+    // (Rxg7 Kxg7 e1=Q, Lichess 01CxB), the pawn that runs through (h6 Kc6 h7 Kxd7 h8=Q, 018Iz).
+    [Theory]
+    [InlineData("4k3/R5R1/5pKp/1Pp3r1/8/6P1/4p2P/8 w - - 3 53", "g6f6", "g5g7 f6g7 e2e1q", "-4.00", "lets e-pawn promote")]
+    [InlineData("8/3P4/8/1kP2pbP/8/5K2/8/8 b - - 0 51", "b5c5", "h5h6 c5c6 h6h7 c6d7 h7h8q", "+4.00", "h-pawn promotes in 3")]
+    public void APromotionDownTheLineIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // Master-game lines: a promoted piece taken at once is no promotion (Carlsen–Aronian, e6 …
+    // e8=R Qxe8), and a king move while the pawn promotes later anyway lets nothing
+    // (Belkadi–Petrosian, …Kh3 … g1=Q+).
+    [Theory]
+    [InlineData("3r1bk1/q4p1n/6p1/3NP2p/1p1P4/1P4PP/P1rB2Q1/3R1R1K w - - 0 33", "e5e6 a7a8 e6e7 d8d5 e7e8r a8e8 g2d5 f8e7", "+2.51")]
+    [InlineData("8/7p/p6P/4B3/P5kn/6p1/8/5K2 b - - 0 67", "g4h3 e5c3 g3g2 f1f2 h3h2 f2e3 g2g1q e3e4", "-12.09")]
+    public void NoPromotionClaimForALostPieceOrAMoveThatDoesntCauseIt(string fen, string line, string eval)
+        => Assert.DoesNotContain("promot", ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
+            new List<string> { line }, eval, eval, includeThreats: true).explanation);
 }

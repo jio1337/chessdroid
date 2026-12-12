@@ -517,6 +517,22 @@ namespace ChessDroid.Services
                 if (reasons.Count == 0 && DescribeEvaluation(tempBoard, evaluation, isWhite) is string evalDesc)
                     reasons.Add(evalDesc);
 
+                // A promotion a few moves down the line: the pawn runs through (h6 … h7 … h8=Q), or
+                // the move clears its way (Rxg7 Kxg7 e1=Q). It leads, being the point of the move.
+                // It takes no slot from the claims already there (Bxg1+ Rxg1 e1=Q keeps "wins rook"),
+                // and replaces the same pawn's plain advance ("h-pawn break", "advances passed pawn").
+                bool promotionAdded = false;
+                if (!reasons.Any(r => r.Contains("promot", StringComparison.Ordinal)) &&
+                    PromotionInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string promotion)
+                {
+                    char f = promotion.StartsWith("lets ", StringComparison.Ordinal) ? promotion[5] : promotion[0];
+                    if (!promotion.StartsWith("lets ", StringComparison.Ordinal))
+                        reasons.RemoveAll(r => r == $"{f}-pawn break" || r == $"advances {f}-pawn" ||
+                                               r == $"advances passed {f}-pawn" || r == "advances passed pawn");
+                    reasons.Insert(0, promotion);
+                    promotionAdded = true;
+                }
+
                 // Ultimate fallback
                 if (reasons.Count == 0)
                 {
@@ -541,7 +557,7 @@ namespace ChessDroid.Services
                     reasons.RemoveAt(fian);
                 }
 
-                return string.Join(", ", reasons.Take(2)); // Limit to 2 reasons for brevity
+                return string.Join(", ", reasons.Take(promotionAdded ? 3 : 2)); // Limit to 2 reasons for brevity
             }
             catch
             {
@@ -2707,6 +2723,50 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The mover promotes on one of its next moves in the line and the new piece isn't taken at
+        /// once (f8=Q Bxf8 is no promotion): "h-pawn promotes in 3" for the pawn this move pushed
+        /// (plies 2-6), "lets e-pawn promote" when this forcing move — a check or a capture — makes
+        /// way for it on the very next move (Rxg7 Kxg7 e1=Q). A king stepping aside while a pawn
+        /// promotes later anyway causes nothing.
+        /// </summary>
+        private static string? PromotionInLine(string fen, string? pv)
+        {
+            try
+            {
+                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 3 || plies[0].Length < 4) return null;
+                var board = ChessBoard.FromFEN(fen);
+                string[] parts = fen.Split(' ');
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                bool pushedPawn = PieceHelper.GetPieceType(board.GetPiece('8' - plies[0][1], plies[0][0] - 'a')) == PieceType.Pawn;
+                string pawnSquare = plies[0].Substring(2, 2); // where the pushed pawn stands
+                bool moverWhite = parts.Length > 1 && parts[1] == "w";
+                bool forcing = board.GetPiece('8' - plies[0][3], plies[0][2] - 'a') != '.';
+                for (int i = 0; i < plies.Length && i <= 6; i++)
+                {
+                    if (plies[i].Length < 4) return null;
+                    if (i % 2 == 0 && i > 0)
+                    {
+                        bool ours = pushedPawn && plies[i].Substring(0, 2) == pawnSquare;
+                        if (plies[i].Length == 5 &&
+                            PieceHelper.GetPieceType(board.GetPiece('8' - plies[i][1], plies[i][0] - 'a')) == PieceType.Pawn)
+                        {
+                            bool taken = i + 1 < plies.Length && plies[i + 1].Length >= 4 && plies[i + 1].Substring(2, 2) == plies[i].Substring(2, 2);
+                            if (taken) return null;
+                            if (ours) return $"{plies[i][0]}-pawn promotes in {i / 2 + 1}";
+                            return i == 2 && forcing ? $"lets {plies[i][0]}-pawn promote" : null;
+                        }
+                        if (ours) pawnSquare = plies[i].Substring(2, 2);
+                    }
+                    ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+                    if (i == 0 && ChessUtilities.IsKingInCheck(board, !moverWhite)) forcing = true;
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.PromotionInLine"); return null; }
         }
 
         /// <summary>
