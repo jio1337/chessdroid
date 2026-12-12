@@ -257,4 +257,32 @@ public class PuzzleClaimTests
     [Fact]
     public void AnUnforcedBlockIsNoInterference()
         => Assert.DoesNotContain("interference", Explain("r2q1rk1/pbp2ppp/1pnbpn2/3pN3/3P4/2P1P1B1/PP1NBPPP/R2QK2R b KQ - 3 9", "c6e5", "d4e5 d6e7 e5f6", "+2.00"));
+
+    private static (string explanation, string threats) Line(string fen, string line, string eval, string bestEval)
+    {
+        var (exp, thr, _) = ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen, new List<string> { line }, eval, bestEval, includeThreats: true);
+        return (exp, thr);
+    }
+
+    // The threats column judged gains from the board alone: 2.Nf3 "wins pawn on e5", and a rook
+    // "trapped" on g6 the line never takes. Not taken in the line, a piece is attacked, not won.
+    [Fact]
+    public void AThreatTheLineDoesntCashInIsAnAttackNotAWin()
+    {
+        var (_, nf3) = Line("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq e6 0 2", "g1f3 b8c6 f1b5 g8f6 e1g1 f6e4 f1e1 e4d6", "+0.38", "+0.38");
+        Assert.DoesNotContain("wins pawn on e5", nf3);
+        var (_, kh5) = Line("6k1/p5p1/4b1r1/4B1P1/3P1QK1/2P4p/PR6/7q w - - 0 48", "g4h5 h1d1 h5h4 d1e1 b2f2 e6a2 h4h5 e1d1", "+0.00", "+0.00");
+        Assert.DoesNotContain("trapped", kh5);
+        Assert.Contains("attacks rook on g6", kh5);
+    }
+
+    // …but a piece the explanation finds won, wherever it went, keeps its threat: Rh2 Na6 Qd6
+    // Qxh2+ Qxh2 traps the queen on h3.
+    [Fact]
+    public void AThreatTheExplanationBacksStands()
+    {
+        var (exp, thr) = Line("5rk1/1pQ2pp1/1P3n2/p5p1/1nBpP1P1/3P1P1q/2rN1R2/R5K1 w - - 0 29", "f2h2 b4a6 c7d6 h3h2 d6h2 a6c5 h2e5 f6d7", "+3.54", "+3.54");
+        Assert.Contains("traps queen", exp);
+        Assert.Contains("queen on h3 is trapped", thr);
+    }
 }

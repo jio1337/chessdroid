@@ -543,6 +543,37 @@ namespace ChessDroid.Services
                     cleanedExplanation = DropParts(cleanedExplanation, p => p.StartsWith("zwischenzug", StringComparison.Ordinal));
                 }
 
+                // The threats column judged gains from the board alone: "wins knight on c2, knight
+                // on c2 is trapped" where the line never takes it. Unless the line does take on that
+                // square, the piece is attacked, not won, and not trapped.
+                if (!string.IsNullOrEmpty(threatsText) && pvs.Any(p => p.Split(' ')[0] == firstMove))
+                {
+                    var kept = new List<string>();
+                    foreach (string raw in threatsText.Split(ThreatListSeparator, StringSplitOptions.None))
+                    {
+                        string part = raw.Trim();
+                        var won = System.Text.RegularExpressions.Regex.Match(part, @"^wins (\w+) on ([a-h][1-8])$");
+                        var trapped = System.Text.RegularExpressions.Regex.Match(part, @"^(\w+) on ([a-h][1-8]) is trapped$");
+                        // The explanation already found the line winning that piece, wherever it went
+                        // (Rh2 … Qxh2+ Qxh2 "traps queen"): the threat stands as it is.
+                        string piece = won.Success ? won.Groups[1].Value : trapped.Success ? trapped.Groups[1].Value : "";
+                        if (piece != "" && System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, $@"\b(traps|wins pinned|wins undefended) {piece}\b"))
+                        {
+                            if (!kept.Contains(part)) kept.Add(part);
+                            continue;
+                        }
+                        if (won.Success && !LineTakesOnNamedSquare(part, firstMove, pvs))
+                        {
+                            part = $"attacks {won.Groups[1].Value} on {won.Groups[2].Value}";
+                            if (cleanedExplanation.Contains(part, StringComparison.Ordinal)) continue; // already said
+                        }
+                        else if (trapped.Success && !LineTakesOnNamedSquare($"wins {trapped.Groups[1].Value} on {trapped.Groups[2].Value}", firstMove, pvs))
+                            continue;
+                        if (!kept.Contains(part)) kept.Add(part);
+                    }
+                    threatsText = string.Join(", ", kept);
+                }
+
                 // Every claim refuted: fall back to the usual evaluation wording rather than nothing.
                 if (string.IsNullOrWhiteSpace(cleanedExplanation) && !string.IsNullOrWhiteSpace(unfiltered))
                     cleanedExplanation = LineMaterialOutcome.DescribeEvaluationAfter(firstMove, completeFen, evaluation) ?? "";

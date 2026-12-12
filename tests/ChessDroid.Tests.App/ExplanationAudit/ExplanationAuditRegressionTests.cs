@@ -328,7 +328,8 @@ public class ExplanationAuditRegressionTests
     public void ThreatsOfAPieceThatIsTakenAreDropped()
         => Assert.Equal("e-pawn break", Explain("Mackenzie-Haughton (USA-02.Congress 1871 r1)", "7.e5", "e4e5"));
 
-    // …but threats from other pieces stand: 22.Neg5 Bxg5 Nxg5 keeps "wins pawn on f4".
+    // …but threats from other pieces stand: 22.Neg5 Bxg5 Nxg5 keeps the threat to f4 — as an
+    // attack, since the line (…Qxg5) never takes the pawn.
     [Fact]
     public void ThreatsOfOtherPiecesSurviveTheCapture()
     {
@@ -337,7 +338,7 @@ public class ExplanationAuditRegressionTests
         var line = pos.Lines.Single(l => l.Pv.Split(' ')[0] == "e4g5");
         var (_, threats, _) = ConsoleOutputFormatter.ComposeMoveLine(
             "e4g5", pos.Fen, pos.Lines.Select(l => l.Pv).ToList(), line.Eval, pos.Lines[0].Eval, includeThreats: true);
-        Assert.Contains("wins pawn on f4", threats);
+        Assert.Contains("attacks pawn on f4", threats);
     }
 
     // 17...Be7 Nxe4 Qc7 Nc5 Bxc5 dxc5 (and Bf8 likewise): one bishop is lost, the other is
