@@ -2870,9 +2870,149 @@ namespace ChessDroid.Services
                 int row = '8' - plies[last][3], col = plies[last][2] - 'a';
                 char mater = board.GetPiece(row, col);
                 if (DetectSmotheredMate(board, row, col, mater, moverWhite) != null) return "smothered mate";
-                return IsBackRankMate(board, row, col, mater, moverWhite) ? "back-rank mate" : null;
+                if (IsBackRankMate(board, row, col, mater, moverWhite)) return "back-rank mate";
+                return NamedMate(board, row, col, mater, moverWhite);
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EndsInMatePattern"); return null; }
+        }
+
+        /// <summary>
+        /// The other mates Lichess's tagger names, in its order and by its rules (cook.py):
+        /// Anastasia's, hook, Arabian, Boden's or double-bishop, dovetail. (row, col) is where the
+        /// mating piece <paramref name="mater"/> landed; the board is the final, mated position.
+        /// </summary>
+        private static string? NamedMate(ChessBoard board, int row, int col, char mater, bool moverWhite)
+        {
+            var (kr, kc) = board.GetKingPosition(!moverWhite);
+            if (kr < 0) return null;
+            PieceType type = PieceHelper.GetPieceType(mater);
+            static int Dist(int r1, int c1, int r2, int c2) => Math.Max(Math.Abs(r1 - r2), Math.Abs(c1 - c2));
+            bool Ours(char p) => p != '.' && char.IsUpper(p) == moverWhite;
+            bool Theirs(char p) => p != '.' && char.IsUpper(p) != moverWhite;
+            List<(int row, int col)> OurAttackers(int r, int c) =>
+                ChessUtilities.FindAttackers(board, r, c, moverWhite).Select(a => (a.row, a.col)).ToList();
+
+            // Anastasia's: king on an edge file (not a corner rank), mated along that file by a rook or
+            // queen, its own piece beside it, our knight three files in (Kh7, g7, Ne7).
+            if ((kc == 0 || kc == 7) && kr != 0 && kr != 7 && col == kc && type is PieceType.Queen or PieceType.Rook)
+            {
+                int dir = kc == 0 ? 1 : -1;
+                char knight = board.GetPiece(kr, kc + 3 * dir);
+                if (Theirs(board.GetPiece(kr, kc + dir)) && Ours(knight) && PieceHelper.GetPieceType(knight) == PieceType.Knight)
+                    return "Anastasia's mate";
+            }
+
+            // Hook: a rook mates next to the king, guarded by a knight that stands next to the king
+            // and is itself guarded by a pawn.
+            if (type == PieceType.Rook && Dist(row, col, kr, kc) == 1)
+                foreach (var (dr, dc) in OurAttackers(row, col))
+                    if (PieceHelper.GetPieceType(board.GetPiece(dr, dc)) == PieceType.Knight && Dist(dr, dc, kr, kc) == 1 &&
+                        OurAttackers(dr, dc).Any(a => PieceHelper.GetPieceType(board.GetPiece(a.row, a.col)) == PieceType.Pawn))
+                        return "hook mate";
+
+            // Arabian: king in a corner, a rook mating beside it, guarded by a knight two squares
+            // diagonally from the king.
+            if ((kc == 0 || kc == 7) && (kr == 0 || kr == 7) && type == PieceType.Rook && Dist(row, col, kr, kc) == 1 &&
+                OurAttackers(row, col).Any(a => PieceHelper.GetPieceType(board.GetPiece(a.row, a.col)) == PieceType.Knight &&
+                                                Math.Abs(a.row - kr) == 2 && Math.Abs(a.col - kc) == 2))
+                return "Arabian mate";
+
+            // Boden's or double-bishop: only bishops cover the king and its squares. Boden's when two
+            // bishops come from opposite sides of the king's file (criss-cross), otherwise double-bishop.
+            // (Squares listed a1, b1, … h8, as Lichess lists them.)
+            var bishops = new List<(int row, int col)>();
+            for (int r = 7; r >= 0; r--)
+                for (int c = 0; c < 8; c++)
+                    if (Ours(board.GetPiece(r, c)) && PieceHelper.GetPieceType(board.GetPiece(r, c)) == PieceType.Bishop)
+                        bishops.Add((r, c));
+            if (bishops.Count >= 2)
+            {
+                bool onlyBishops = true;
+                for (int r = kr - 1; r <= kr + 1 && onlyBishops; r++)
+                    for (int c = kc - 1; c <= kc + 1; c++)
+                        if (r is >= 0 and < 8 && c is >= 0 and < 8 &&
+                            OurAttackers(r, c).Any(a => PieceHelper.GetPieceType(board.GetPiece(a.row, a.col)) != PieceType.Bishop))
+                        { onlyBishops = false; break; }
+                if (onlyBishops)
+                    return (bishops[0].col < kc) == (bishops[1].col > kc) ? "Boden's mate" : "double-bishop mate";
+            }
+
+            // Dovetail: a queen mates from a square diagonally beside a king off the edge; every other
+            // square around the king is either covered by the queen alone and empty, or uncovered.
+            if (kc is > 0 and < 7 && kr is > 0 and < 7 && type == PieceType.Queen &&
+                row != kr && col != kc && Dist(row, col, kr, kc) == 1)
+            {
+                for (int r = kr - 1; r <= kr + 1; r++)
+                    for (int c = kc - 1; c <= kc + 1; c++)
+                    {
+                        if ((r == kr && c == kc) || (r == row && c == col)) continue;
+                        var attackers = OurAttackers(r, c);
+                        if (attackers.Count == 1 && attackers[0] == (row, col)) { if (board.GetPiece(r, c) != '.') return null; }
+                        else if (attackers.Count > 0) return null;
+                    }
+                return "dovetail mate";
+            }
+            return DescribedMate(board, row, col, type, moverWhite, kr, kc);
+        }
+
+        /// <summary>
+        /// Mates Lichess names but only describes (lila's puzzle themes); rules written from those
+        /// descriptions and checked against its tags.
+        /// </summary>
+        private static string? DescribedMate(ChessBoard board, int row, int col, PieceType type, bool moverWhite, int kr, int kc)
+        {
+            static int Dist(int r1, int c1, int r2, int c2) => Math.Max(Math.Abs(r1 - r2), Math.Abs(c1 - c2));
+            bool Theirs(char p) => p != '.' && char.IsUpper(p) != moverWhite;
+            PieceType At(int r, int c) => PieceHelper.GetPieceType(board.GetPiece(r, c));
+            List<(int row, int col)> OurAttackers(int r, int c) =>
+                ChessUtilities.FindAttackers(board, r, c, moverWhite).Select(a => (a.row, a.col)).ToList();
+            var around = new List<(int r, int c)>();
+            for (int r = kr - 1; r <= kr + 1; r++)
+                for (int c = kc - 1; c <= kc + 1; c++)
+                    if (r is >= 0 and < 8 && c is >= 0 and < 8 && !(r == kr && c == kc) && !(r == row && c == col))
+                        around.Add((r, c));
+            bool Covers(PieceType t) => around.Any(s => OurAttackers(s.r, s.c).Any(a => (a.row, a.col) != (row, col) && At(a.row, a.col) == t));
+
+            bool edge = kr == 0 || kr == 7 || kc == 0 || kc == 7;
+            bool orthogonal = row == kr || col == kc;
+            bool CoversEmpty(PieceType t) => around.Any(s => board.GetPiece(s.r, s.c) == '.' &&
+                OurAttackers(s.r, s.c).Any(a => (a.row, a.col) != (row, col) && At(a.row, a.col) == t));
+
+            // Opera: a rook mates, guarded by a bishop.
+            if (type == PieceType.Rook && OurAttackers(row, col).Any(a => At(a.row, a.col) == PieceType.Bishop))
+                return "Opera mate";
+            // Pillsbury's: a rook mates while a bishop covers an empty flight square.
+            if (type == PieceType.Rook && CoversEmpty(PieceType.Bishop))
+                return "Pillsbury's mate";
+            // Swallow's tail: a queen beside the king along a rank or file, the king's own pieces on
+            // both squares diagonally behind it.
+            if (type == PieceType.Queen && orthogonal && Dist(row, col, kr, kc) == 1)
+            {
+                int br = kr - (row - kr), bc = kc - (col - kc); // the square straight behind the king
+                (int r, int c) a1 = row == kr ? (kr - 1, bc) : (br, kc - 1);
+                (int r, int c) a2 = row == kr ? (kr + 1, bc) : (br, kc + 1);
+                bool On(int r, int c) => r is >= 0 and < 8 && c is >= 0 and < 8;
+                if (On(a1.r, a1.c) && On(a2.r, a2.c) && Theirs(board.GetPiece(a1.r, a1.c)) && Theirs(board.GetPiece(a2.r, a2.c)))
+                    return "swallow's tail mate";
+            }
+            // Epaulette: checked along a rank or file, the two squares beside the king across that
+            // line are both occupied.
+            if (type is PieceType.Queen or PieceType.Rook && orthogonal)
+            {
+                (int r, int c) s1 = row == kr ? (kr - 1, kc) : (kr, kc - 1);
+                (int r, int c) s2 = row == kr ? (kr + 1, kc) : (kr, kc + 1);
+                bool On(int r, int c) => r is >= 0 and < 8 && c is >= 0 and < 8;
+                if (On(s1.r, s1.c) && On(s2.r, s2.c) && board.GetPiece(s1.r, s1.c) != '.' && board.GetPiece(s2.r, s2.c) != '.')
+                    return "epaulette mate";
+            }
+            // Corner: a knight mates a king in (or next to) a corner, a rook or queen confining it.
+            bool nearCorner = Math.Min(kr, 7 - kr) <= 1 && Math.Min(kc, 7 - kc) <= 1 && edge;
+            if (type == PieceType.Knight && nearCorner && (Covers(PieceType.Rook) || Covers(PieceType.Queen)))
+                return "corner mate";
+            // Morphy's: a bishop mates a king on the edge, a rook confining it.
+            if (type == PieceType.Bishop && edge && Covers(PieceType.Rook))
+                return "Morphy's mate";
+            return null;
         }
 
         // The mate comes from a piece on the king's home rank, and every square in front of the king

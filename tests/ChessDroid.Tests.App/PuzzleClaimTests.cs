@@ -174,7 +174,7 @@ public class PuzzleClaimTests
     // A mating line returned "forced checkmate" before the double/discovered check ran, so
     // Nf6# never said "double check" (Lichess 01z4c), nor f7# "discovered check" (02THe).
     [Theory]
-    [InlineData("3QN1k1/1p3pb1/2r1p1p1/3pP3/3P3p/1B5P/PP3KP1/2r2n2 b - - 5 31", "c6c8", "e8f6", "double check, forced checkmate (mate in 1)")]
+    [InlineData("3QN1k1/1p3pb1/2r1p1p1/3pP3/3P3p/1B5P/PP3KP1/2r2n2 b - - 5 31", "c6c8", "e8f6", "double check, forced checkmate (corner mate in 1)")]
     [InlineData("3rrR1k/8/p4P1p/1p2BB1b/1P3P2/2PP4/p1NK4/8 b - - 1 36", "e8f8", "f6f7", "discovered check, forced checkmate (mate in 1)")]
     public void AMatingDoubleOrDiscoveredCheckIsNamed(string fen, string setup, string solution, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, "Mate in +1"));
@@ -285,4 +285,24 @@ public class PuzzleClaimTests
         Assert.Contains("traps queen", exp);
         Assert.Contains("queen on h3 is trapped", thr);
     }
+
+    // Every named mate Lichess tags, from a puzzle tagged with it: the six its tagger defines
+    // (Anastasia's, hook, Arabian, Boden's, double-bishop, dovetail) by its exact rules, the
+    // others (Opera, Pillsbury's, swallow's tail, epaulette, corner, Morphy's) from its
+    // descriptions. All read plain "forced checkmate (mate in N)".
+    [Theory]
+    [InlineData("4r3/1k6/pp3r2/1b2P2p/3R1p2/P1R2P2/1P4PP/6K1 w - - 0 35", "e5f6", "e8e1 g1f2 e1f1", "Mate in -2", "forced checkmate (Opera mate in 2)")] // 000Zo
+    [InlineData("r6r/1pNk1ppp/2np4/b3p3/4P1b1/N1Q5/P4PPP/R3KB1R w KQ - 3 18", "c7a8", "a5c3", "Mate in -1", "forced checkmate (Boden's mate in 1)")] // 001gi
+    [InlineData("5r1k/pp4pp/5p2/1BbQp1r1/6K1/7P/1PP3P1/3R3R w - - 2 26", "g4h4", "c5f2 g2g3 f2g3", "Mate in -2", "forced checkmate (Morphy's mate in 2)")] // 001om
+    [InlineData("7k/p4R1p/3p3r/2pN1n2/2PbBBb1/3P2P1/P3r3/5R1K w - - 1 28", "f4h6", "f5g3", "Mate in -1", "forced checkmate (corner mate in 1)")] // 002Q2
+    [InlineData("6k1/p4pp1/1p5p/4b3/4B3/4P1P1/PpR2PKP/3r4 b - - 1 30", "b2b1q", "c2c8 d1d8 c8d8", "Mate in +2", "forced checkmate (Pillsbury's mate in 2)")] // 0071N
+    [InlineData("3rk3/5p1r/p2Np1p1/3bP3/P2n4/8/1P3RPP/5RK1 b - - 4 25", "e8e7", "f2f7 h7f7 f1f7", "Mate in +2", "forced checkmate (hook mate in 2)")] // 009IO
+    [InlineData("Q5k1/5q2/p2p4/b1p1pr2/P7/6P1/4KP1R/8 b - - 3 38", "g8g7", "a8h8 g7g6 h8h6", "Mate in +2", "forced checkmate (swallow's tail mate in 2)")] // 00CtS
+    [InlineData("rnbk3r/pppp1Bpp/8/5p2/4p3/2PP4/P1P2PPP/R1B1K2R b KQ - 0 13", "h8f8", "c1g5", "Mate in +1", "forced checkmate (double-bishop mate in 1)")] // 00FjB
+    [InlineData("5bk1/2R4p/6p1/8/2b1NP1P/4P1K1/r7/8 b - - 2 45", "c4d3", "e4f6 g8h8 c7h7", "Mate in +2", "forced checkmate (Arabian mate in 2)")] // 00H8a
+    [InlineData("2r4k/5p2/4pNp1/6Pp/q6P/7r/2PQ4/1RKN4 w - - 2 37", "d2b4", "c8c2", "Mate in -1", "forced checkmate (epaulette mate in 1)")] // 00LWX
+    [InlineData("8/2rkb3/1p6/6P1/5q2/3R4/Q1P1K3/8 b - - 4 37", "d7c6", "a2d5", "Mate in +1", "forced checkmate (dovetail mate in 1)")] // 00j1r
+    [InlineData("r4r1k/1pp1NppR/3p4/p3n3/4P3/1PPP2P1/1P1K2P1/3R4 b - - 0 22", "h8h7", "d1h1", "Mate in +1", "forced checkmate (Anastasia's mate in 1)")] // 01J5O
+    public void NamedMatesAreNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
 }
