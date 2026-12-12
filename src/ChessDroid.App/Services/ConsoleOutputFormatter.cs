@@ -276,6 +276,57 @@ namespace ChessDroid.Services
         /// capture decides: "recapturing" when the previous move captured on that square,
         /// "taking" otherwise; no such capture, no zwischenzug.
         /// </summary>
+        /// <summary>
+        /// Zwischenzug, as Lichess has it: the opponent has just captured on a square, and instead of
+        /// taking back at once the line plays this move first, then recaptures there with a move that
+        /// was already possible (…Qe5 Rxe5 is not it: the reply mustn't simply be a defender of that
+        /// square). "zwischenzug (check before recapturing knight)", or without "check".
+        /// </summary>
+        internal static string? IntermezzoInLine(string move, string fen, List<string>? pvs, PreviousMove? previous)
+        {
+            try
+            {
+                string? square = previous?.CapturedOn;
+                var plies = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (square == null || plies is not { Length: >= 3 } || plies.Take(3).Any(m => m.Length < 4)) return null;
+                if (plies[0].Substring(2, 2) == square || plies[2].Substring(2, 2) != square) return null;
+
+                var board = ChessBoard.FromFEN(fen);
+                int row = '8' - square[1], col = square[0] - 'a';
+                char taken = board.GetPiece(row, col);
+                bool moverWhite = fen.Split(' ') is { Length: > 1 } f && f[1] == "w";
+                if (taken == '.' || char.IsUpper(taken) == moverWhite) return null;
+
+                // The recapture was there all along…
+                var session = new GameSession();
+                session.LoadFen(fen);
+                if (!session.GetAllLegalMovesUci().Contains(plies[2])) return null;
+                // …and the reply isn't just a defender of that square stepping in.
+                int fr = '8' - plies[1][1], fc = plies[1][0] - 'a';
+                if (ChessUtilities.FindAttackers(board, row, col, !moverWhite).Any(a => a.row == fr && a.col == fc)) return null;
+
+                string[] parts = fen.Split(' ');
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                bool capture = board.GetPiece('8' - plies[0][3], plies[0][2] - 'a') != '.';
+                ChessRulesService.ApplyUciMove(board, plies[0], ref castling, ref ep);
+                bool check = ChessUtilities.IsKingInCheck(board, !moverWhite);
+                // An in-between move forces the reply: a check, a capture, or a threat the reply
+                // answers by moving the threatened piece. Castling first and recapturing later
+                // (O-O … cxd4) is just a recapture put off.
+                int tr = '8' - plies[0][3], tc = plies[0][2] - 'a';
+                int rr = '8' - plies[1][1], rc = plies[1][0] - 'a';
+                char threatened = board.GetPiece(rr, rc);
+                bool answersThreat = threatened != '.' && PieceHelper.GetPieceType(threatened) != PieceType.Pawn &&
+                    ChessUtilities.CanAttackSquare(board, tr, tc, board.GetPiece(tr, tc), rr, rc);
+                if (!check && !capture && !answersThreat) return null;
+                ChessRulesService.ApplyUciMove(board, plies[1], ref castling, ref ep);
+                if (board.GetPiece(row, col) != taken) return null; // it moved away: nothing recaptured
+                string name = ChessUtilities.GetPieceName(PieceHelper.GetPieceType(taken));
+                return check ? $"zwischenzug (check before recapturing {name})" : $"zwischenzug (before recapturing {name})";
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "ConsoleOutputFormatter.IntermezzoInLine"); return null; }
+        }
+
         internal static string ZwischenzugWording(string explanation, string move, string fen, List<string>? pvs, PreviousMove? previous)
         {
             if (string.IsNullOrEmpty(explanation) || !explanation.Contains("zwischenzug", StringComparison.Ordinal))
@@ -353,6 +404,10 @@ namespace ChessDroid.Services
                 explanation = RecaptureWording(explanation, firstMove, completeFen, previous);
             string unfiltered = explanation; // for the fallback when every claim is dropped
             explanation = ZwischenzugWording(explanation, firstMove, completeFen, pvs, previous);
+            if (showExplanation && string.IsNullOrEmpty(overrideExplanation) &&
+                !explanation.Contains("zwischenzug", StringComparison.Ordinal) &&
+                IntermezzoInLine(firstMove, completeFen, pvs, previous) is string intermezzo)
+                explanation = string.IsNullOrEmpty(explanation) ? intermezzo : $"{intermezzo}, {explanation}";
 
             // A brilliant sacrifice that forces mate: "sacrifices queen for decisive advantage"
             // undersells it and hides what the move does. Keep the piece, but say what it leads

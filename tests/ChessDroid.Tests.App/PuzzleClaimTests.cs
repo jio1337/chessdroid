@@ -305,4 +305,20 @@ public class PuzzleClaimTests
     [InlineData("r4r1k/1pp1NppR/3p4/p3n3/4P3/1PPP2P1/1P1K2P1/3R4 b - - 0 22", "h8h7", "d1h1", "Mate in +1", "forced checkmate (Anastasia's mate in 1)")] // 01J5O
     public void NamedMatesAreNamed(string fen, string setup, string solution, string eval, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // A zwischenzug was only named when the in-between move was a check. Lichess's rule: the
+    // opponent has just captured, and the line plays a forcing move before taking back with a
+    // recapture that was there all along. Mackenzie–Bird 1885, 4.Nxd4 a6 5.Ba4 exd4 (the bishop
+    // attacked first). Castling first and recapturing later (Mackenzie–Bird 1878, 6.O-O … cxd4)
+    // is just a recapture put off.
+    [Theory]
+    [InlineData("r1bqkbnr/pppp1ppp/8/1B2p3/3NP3/8/PPPP1PPP/RNBQK2R b KQkq - 0 4", "n", "a7a6 b5a4 e5d4 e1g1 f8c5 d2d3 c7c6 b1d2", "+1.11", "+0.69", true)]
+    [InlineData("rn1qkbnr/pb1p1ppp/1p2p3/8/3pP3/2PB3N/PP3PPP/RNBQK2R w KQkq - 0 6", "P", "e1g1 b8c6 c3d4 c6d4 b1c3 d4c6 c1f4 a7a6", "-0.30", "+0.46", false)]
+    public void AZwischenzugBeforeARecaptureIsNamed(string fen, string captured, string line, string eval, string bestEval, bool named)
+    {
+        string exp = ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen, new List<string> { line }, eval, bestEval,
+            includeThreats: true, previous: new PreviousMove("d4", captured[0])).explanation;
+        if (named) Assert.Contains("zwischenzug (before recapturing knight)", exp);
+        else Assert.DoesNotContain("zwischenzug", exp);
+    }
 }
