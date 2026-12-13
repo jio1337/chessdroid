@@ -478,8 +478,8 @@ namespace ChessDroid
             chkWDL.Name = "chkWDL";
             chkWDL.Size = new Size(131, 18);
             chkWDL.TabIndex = 18;
-            chkWDL.Text = "WDL + Sharpness";
-            toolTip1.SetToolTip(chkWDL, "Show Win/Draw/Loss probabilities and position sharpness");
+            chkWDL.Text = "Win/Draw/Loss";
+            toolTip1.SetToolTip(chkWDL, "Show Win/Draw/Loss probabilities and the position in words");
             chkWDL.UseVisualStyleBackColor = true;
 
             chkOpeningName.AutoSize = true;

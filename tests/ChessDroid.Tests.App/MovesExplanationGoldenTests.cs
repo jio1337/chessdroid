@@ -59,7 +59,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "KingPawnEndgameStep",
             "8/8/8/4k3/4P3/4K3/8/8 w - - 0 1",
             "e3f4", new List<string> { "e3f4" }, "+2.00",
-            "slight edge (technical endgame)" };
+            "winning position" };
 
         // Regression for a real false positive the user found live (Scandinavian: 1.e4 d5
         // 2.exd5 Qxd5 3.Nc3 Qa5): DetectXRayAttack used to report "x-ray attack on rook" here
@@ -73,7 +73,7 @@ public class MovesExplanationGoldenTests
         yield return new object[] { "NoFalseXrayThroughUnthreatenedPawn",
             "rnb1kbnr/ppp1pppp/8/3q4/8/2N5/PPPP1PPP/R1BQKBNR b KQkq - 1 3",
             "d5a5", new List<string> { "d5a5" }, "+0.76",
-            "reduces disadvantage" };   // Qa5 leaves the centre: no "controls center"
+            "clear disadvantage" };   // Qa5 leaves the centre: no "controls center"
 
         // DetectRemovalOfDefender used to read the "captured piece" from the post-move board,
         // where the destination already holds the mover's own piece, so it never fired at all.

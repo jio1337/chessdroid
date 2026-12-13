@@ -2349,8 +2349,12 @@ namespace ChessDroid.Services
             string compensation;
             double evalAdvantage = whiteToMove ? evalAfter : -evalAfter;
 
-            if (evalAdvantage >= 1.5)
-                compensation = "decisive advantage";
+            // The top of the scale in the header's words ("completely winning", "clear advantage").
+            string standing = WDLUtilities.Describe(evalAdvantage);
+            if (standing == "winning position")
+                compensation = "a winning position";
+            else if (standing == "clear advantage")
+                compensation = "a clear advantage";
             else if (evalAdvantage >= 0.5)
                 compensation = "strong initiative";
             else if (evalAdvantage >= 0.0)
@@ -2680,10 +2684,11 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Displays WDL (Win/Draw/Loss) information with sharpness indicator
-        /// Inspired by Leela Chess Zero's evaluation model
+        /// Displays WDL (Win/Draw/Loss) information and the position in words. The words come from
+        /// the best line's evaluation when there is one (<paramref name="evaluation"/>, White's view),
+        /// on the same ladder as the move explanations.
         /// </summary>
-        private void DisplayWDLInfo(WDLInfo wdl, bool whiteToMove)
+        private void DisplayWDLInfo(WDLInfo wdl, bool whiteToMove, string? evaluation = null)
         {
             // WDL values are always from White's perspective
             // When Black is to move, swap W and L to show from Black's perspective
@@ -2714,10 +2719,12 @@ namespace ChessDroid.Services
             richTextBox.SelectionColor = lossColor;
             richTextBox.AppendText($"L:{lossPercent:F0}% ");
 
-            // Sharpness indicator from the current side's perspective
-            string character = WDLInfo.GetPositionCharacter(winPercent, lossPercent, drawPercent, wdl.Sharpness);
-            Color sharpnessColor = WDLUtilities.GetSharpnessColor(wdl.Sharpness, ThemeService.IsDarkTheme(config?.Theme));
-            richTextBox.SelectionColor = sharpnessColor;
+            // The position in words, from the side to move: the same ladder as the move explanations
+            double? pawns = MovesExplanation.ParseEvaluation(evaluation ?? "");
+            string character = pawns is double p
+                ? WDLUtilities.Describe(whiteToMove ? p : -p)
+                : WDLInfo.GetPositionCharacter(winPercent, lossPercent);
+            richTextBox.SelectionColor = WDLUtilities.GetCharacterColor(character, ThemeService.IsDarkTheme(config?.Theme));
             richTextBox.AppendText($"({character})");
 
             richTextBox.AppendText(Environment.NewLine);
@@ -3040,7 +3047,7 @@ namespace ChessDroid.Services
                 string[] fenPartsForWdl = fen.Split(' ');
                 bool whiteToMoveForWdl = fenPartsForWdl.Length > 1 && fenPartsForWdl[1] == "w";
                 if (config?.ShowWDL == true && wdl != null)
-                    DisplayWDLInfo(wdl, whiteToMoveForWdl);
+                    DisplayWDLInfo(wdl, whiteToMoveForWdl, report.Best?.Eval);
 
                 AppendOpeningAndBook(fen, bookMoves);
 
@@ -3231,7 +3238,7 @@ namespace ChessDroid.Services
                 ResetFormatting();
 
                 if (config?.ShowWDL == true && wdl != null)
-                    DisplayWDLInfo(wdl, whiteToMove);
+                    DisplayWDLInfo(wdl, whiteToMove, evaluation);
 
                 AppendOpeningAndBook(fen, bookMoves);
 
@@ -3325,7 +3332,7 @@ namespace ChessDroid.Services
 
             // WDL bar (reuse existing method)
             if (config?.ShowWDL == true && wdl != null)
-                DisplayWDLInfo(wdl, whiteToMove);
+                DisplayWDLInfo(wdl, whiteToMove, evaluation);
 
             // Prepend opening/book info — context set before engine started
             if (_activeBookFen != null)

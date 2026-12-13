@@ -627,94 +627,16 @@ namespace ChessDroid.Services
 
         // Extract evaluation from PV line (format: "e4 e5 Nf3 (+0.5)")
         /// <summary>
-        /// Evaluation-based wording ("winning position", "fights back in difficult position", ...) used
-        /// when no concrete reason applies. Public so the line composer can fall back to it after
-        /// dropping refuted claims. <paramref name="afterMove"/> is the board after the move.
+        /// Evaluation wording used when no concrete reason applies, on the same ladder as the
+        /// "Position:" header so the two never disagree: "clear advantage", "equal position",
+        /// "slight disadvantage". From the mover's side. Public so the line composer can fall back
+        /// to it after dropping refuted claims. <paramref name="afterMove"/> is unused; kept for callers.
         /// </summary>
         public static string? DescribeEvaluation(ChessBoard afterMove, string evaluation, bool isWhite)
         {
-                    int materialCount = EndgameAnalysis.CountTotalPieces(afterMove);
-                    double? eval = ParseEvaluation(evaluation);
-                    if (eval.HasValue)
-                    {
-                        bool isEndgame = EndgameAnalysis.IsEndgame(materialCount);
-                        string gamePhase = EndgameAnalysis.GetGamePhase(materialCount);
-
-                        // WIN RATE MODEL INTEGRATION (Stockfish-style)
-                        // Convert eval to winning percentage for user-friendly explanations
-                        string winningChanceDesc = AdvancedAnalysis.GetWinningChanceDescription(
-                            Math.Abs(eval.Value), materialCount);
-
-                        // Position complexity
-                        string? complexityDesc = AdvancedAnalysis.GetComplexityDescription(afterMove, eval.Value);
-
-                        // Determine if this move is good for the side to move
-                        // eval.Value is from White's perspective: positive = good for White, negative = good for Black
-                        bool moveIsGood = (isWhite && eval.Value > 0) || (!isWhite && eval.Value < 0);
-
-                        // Standard chess evaluation ranges (based on chessify.me/Stockfish conventions):
-                        // |eval| > 1.50: Decisive advantage (+- or -+)
-                        // |eval| 0.70-1.50: Clear advantage (+/- or -/+)
-                        // |eval| 0.27-0.70: Slight advantage (+/= or =/+)
-                        // |eval| < 0.27: Equal (=)
-                        // With sub-ranges for more precise descriptions
-
-                        double absEval = Math.Abs(eval.Value);
-
-                        // Decisive advantage (> 1.50 pawns)
-                        if (absEval > 1.50)
-                        {
-                            if (moveIsGood)
-                            {
-                                if (absEval > 3.0)
-                                    return (isEndgame ? "winning endgame" : "winning position");
-                                else if (complexityDesc != null)
-                                    return ($"{winningChanceDesc} ({complexityDesc})");
-                                else
-                                    return (isEndgame ? "winning endgame" : "decisive advantage");
-                            }
-                            else
-                            {
-                                return (isEndgame ? "defensive endgame play" : "fights back in difficult position");
-                            }
-                        }
-                        // Clear advantage (0.70-1.50 pawns) - split into upper/lower
-                        else if (absEval >= 0.70)
-                        {
-                            if (moveIsGood)
-                            {
-                                if (absEval >= 1.10)
-                                    return (isEndgame ? "much better endgame" : "strong advantage");
-                                else
-                                    return (isEndgame ? "better endgame" : "clear advantage");
-                            }
-                            else
-                            {
-                                return (isEndgame ? "holds endgame" : "reduces disadvantage");
-                            }
-                        }
-                        // Slight advantage (0.27-0.70 pawns) - split into upper/lower
-                        else if (absEval >= 0.27)
-                        {
-                            if (moveIsGood)
-                            {
-                                if (absEval >= 0.50)
-                                    return (isEndgame ? "slightly better endgame" : "comfortable edge");
-                                else
-                                    return (isEndgame ? "small edge in endgame" : "slight edge");
-                            }
-                            else
-                            {
-                                return (isEndgame ? "slight disadvantage" : "under slight pressure");
-                            }
-                        }
-                        // Equal position (< 0.27 pawns)
-                        else
-                        {
-                            return (isEndgame ? "equal endgame" : "equal position");
-                        }
-                    }
-                    return null;
+            double? eval = ParseEvaluation(evaluation);
+            if (!eval.HasValue) return null;
+            return WDLUtilities.Describe(isWhite ? eval.Value : -eval.Value);
         }
 
         private static string ExtractEvalFromPV(string pvLine)

@@ -109,25 +109,6 @@ namespace ChessDroid.Services
                 return $"Balanced: {draw:F0}% draw";
         }
 
-        /// <summary>
-        /// Get simple winning chance description
-        /// </summary>
-        public static string GetWinningChanceDescription(double eval, int materialCount)
-        {
-            double winRate = EvalToWinningPercentage(Math.Abs(eval), materialCount);
-
-            if (winRate >= 95)
-                return "winning position";
-            else if (winRate >= 80)
-                return "clearly better position";
-            else if (winRate >= 65)
-                return "advantage";
-            else if (winRate >= 55)
-                return "slight edge";
-            else
-                return "balanced position";
-        }
-
         // =============================
         // OPENING MOVE PRINCIPLES
         // Basic opening principles for early moves
@@ -175,47 +156,6 @@ namespace ChessDroid.Services
             double minEval = recentEvaluations.Min();
 
             return (maxEval - minEval) > 1.0;
-        }
-
-        /// <summary>
-        /// Detect sharp tactical position (large eval swings possible)
-        /// </summary>
-        public static bool IsSharpPosition(ChessBoard board, double currentEval)
-        {
-            return IsSharpPosition(board, EndgameAnalysis.CountTotalPieces(board), currentEval);
-        }
-
-        private static bool IsSharpPosition(ChessBoard board, int totalPieces, double currentEval)
-        {
-            try
-            {
-                int materialBalance = Math.Abs(EndgameAnalysis.CalculateMaterialBalance(board));
-                bool manyPieces = totalPieces >= 12;
-                bool materialImbalance = materialBalance >= 3;
-                bool unstableEval = Math.Abs(currentEval) > 2.0;
-                return manyPieces && (materialImbalance || unstableEval);
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Get position complexity description
-        /// </summary>
-        public static string? GetComplexityDescription(ChessBoard board, double eval)
-        {
-            int pieceCount = EndgameAnalysis.CountTotalPieces(board);
-            bool isSharp = IsSharpPosition(board, pieceCount, eval);
-            bool isEndgame = EndgameAnalysis.IsEndgame(pieceCount);
-
-            if (isSharp)
-                return "sharp tactical position";
-            else if (isEndgame)
-                return "technical endgame";
-            else
-                return null;
         }
     }
 }

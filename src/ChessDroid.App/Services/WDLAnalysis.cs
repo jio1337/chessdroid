@@ -32,63 +32,23 @@ namespace ChessDroid.Services
         /// <summary>Loss probability as percentage (0-100)</summary>
         public double LossPercent => Loss / 10.0;
 
+        /// <summary>The position in words from White's side, on the evaluation ladder (WDLUtilities.Describe).</summary>
+        public string GetPositionCharacter() => GetPositionCharacter(WinPercent, LossPercent);
+
         /// <summary>
-        /// Calculate position sharpness based on WDL spread.
-        /// Higher values = sharper/more volatile position.
-        /// Lower values = more drawish/stable position.
-        ///
-        /// Formula inspired by Lc0's approach:
-        /// - High draw probability = low sharpness
-        /// - Balanced W/L with low D = high sharpness
+        /// The ladder's words from win/loss chances, for a header with no evaluation to read:
+        /// the same words WDLUtilities.Describe gives an evaluation. Callers pass the side they
+        /// speak for.
         /// </summary>
-        public double Sharpness
+        public static string GetPositionCharacter(double winPercent, double lossPercent)
         {
-            get
-            {
-                // Sharpness = 1 - (Draw / 1000)
-                // A position with 100% draw has 0 sharpness
-                // A position with 0% draw has 1.0 sharpness
-                // We also factor in the W-L imbalance
-                double drawFactor = 1.0 - (Draw / 1000.0);
-
-                // If W and L are very imbalanced, the position is "decided" not "sharp"
-                // Sharp positions have uncertainty about the outcome (could go either way)
-                double total = Win + Loss;
-                double balance = total > 0 ? 1.0 - Math.Abs(Win - Loss) / (double)total : 0;
-
-                // Combine: low draw + balanced W/L = sharp
-                return drawFactor * balance;
-            }
-        }
-
-        /// <summary>
-        /// Get a human-readable description of position character, from White's
-        /// perspective. Combines sharpness (draw probability) with advantage
-        /// assessment (W/L imbalance).
-        /// </summary>
-        public string GetPositionCharacter() => GetPositionCharacter(WinPercent, LossPercent, DrawPercent, Sharpness);
-
-        /// <summary>
-        /// Shared position-character labeling, parameterized so callers who need the
-        /// side-to-move's perspective (win/loss swapped for Black) can pass their own
-        /// win/loss percentages instead of always reading White's. This is the single
-        /// source of truth for the label shown in the "Position: W:x% D:y% L:z% (...)"
-        /// line — keep ConsoleOutputFormatter.DisplayWDLInfo calling this rather than
-        /// re-implementing the thresholds.
-        /// </summary>
-        public static string GetPositionCharacter(double winPercent, double lossPercent, double drawPercent, double sharpness)
-        {
-            if (drawPercent >= 70) return "very drawish";
-            if (drawPercent >= 50) return "drawish";
-            if (winPercent >= 80) return "completely winning";
-            if (lossPercent >= 80) return "completely losing";
+            if (winPercent >= 80) return "winning position";
+            if (lossPercent >= 80) return "losing position";
             if (winPercent >= 65) return "clear advantage";
             if (lossPercent >= 65) return "clear disadvantage";
             if (winPercent >= 55) return "slight edge";
             if (lossPercent >= 55) return "slight disadvantage";
-            if (sharpness >= 0.7) return "very sharp";
-            if (sharpness >= 0.4) return "sharp";
-            return "balanced";
+            return "equal position";
         }
 
         /// <summary>
@@ -101,8 +61,8 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Format WDL with sharpness indicator.
-        /// Example: "W:45% D:30% L:25% (sharp)"
+        /// Format WDL with the position in words.
+        /// Example: "W:45% D:30% L:25% (equal position)"
         /// </summary>
         public string ToDisplayStringWithCharacter()
         {
@@ -184,17 +144,29 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// Get a color suggestion for sharpness display.
+        /// The one ladder for an evaluation in words, shared by the "Position:" header and the move
+        /// explanations, in pawns for the side spoken for: the usual =, ⩲, ±, +− steps at 0.30, 0.70
+        /// and 1.50 — "equal position", "slight edge", "clear advantage", "winning position", and
+        /// the same downwards. Nothing about sharpness: an evaluation alone can't tell.
         /// </summary>
-        public static System.Drawing.Color GetSharpnessColor(double sharpness, bool isDarkMode = false)
+        public static string Describe(double pawnsForSide) => pawnsForSide switch
         {
-            if (sharpness >= 0.7)
-                return isDarkMode ? System.Drawing.Color.OrangeRed  : System.Drawing.Color.Firebrick;
-            if (sharpness >= 0.4)
-                return isDarkMode ? System.Drawing.Color.Orange      : System.Drawing.Color.SaddleBrown;
-            if (sharpness >= 0.2)
-                return isDarkMode ? System.Drawing.Color.Gold        : System.Drawing.Color.DimGray;
-            return isDarkMode     ? System.Drawing.Color.LightBlue   : System.Drawing.Color.SteelBlue;
-        }
+            >= 1.50 => "winning position",
+            >= 0.70 => "clear advantage",
+            >= 0.30 => "slight edge",
+            > -0.30 => "equal position",
+            > -0.70 => "slight disadvantage",
+            > -1.50 => "clear disadvantage",
+            _ => "losing position",
+        };
+
+        /// <summary>Header colour for a ladder label: calmer for an equal game, warmer as it tilts.</summary>
+        public static System.Drawing.Color GetCharacterColor(string label, bool isDarkMode = false) => label switch
+        {
+            "winning position" or "losing position" => isDarkMode ? System.Drawing.Color.OrangeRed : System.Drawing.Color.Firebrick,
+            "clear advantage" or "clear disadvantage" => isDarkMode ? System.Drawing.Color.Orange : System.Drawing.Color.SaddleBrown,
+            "slight edge" or "slight disadvantage" => isDarkMode ? System.Drawing.Color.Gold : System.Drawing.Color.DimGray,
+            _ => isDarkMode ? System.Drawing.Color.LightBlue : System.Drawing.Color.SteelBlue,
+        };
     }
 }

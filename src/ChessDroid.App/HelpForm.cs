@@ -133,7 +133,7 @@ Feature toggles (independently controllable):
   Endgame Analysis    - Opposition, rule of the square, zugzwang
   Opening Principles  - Central pawns and development, first moves
   Threats Analysis    - Opponent threats, mate-in-1 detection
-  WDL + Sharpness     - Win/Draw/Loss percentages, sharpness score
+  Win/Draw/Loss       - Win/Draw/Loss percentages and the position in words
   Show Opening Name   - The opening's ECO code and name
   Move Quality        - Brilliant / Best ... labels on each line
   Show Book Moves     - The opening book's moves for the position

@@ -87,6 +87,8 @@ public class AnalysisReportRenderTests
         Assert.False(string.IsNullOrWhiteSpace(text));
         Assert.Contains("+0.45", text);
         Assert.Contains("Style:", text); // Aggressiveness=75, non-balanced -> Recommended section
+        // Black to move at +0.45: the header speaks for Black, on the move text's ladder.
+        Assert.Contains("(slight disadvantage)", text);
         Assert.True(resumedOnUiThread, "rendering must happen back on the UI thread, not a thread-pool thread");
     }
     // The game's own move outside the top lines (searched with UCI searchmoves) renders as a
