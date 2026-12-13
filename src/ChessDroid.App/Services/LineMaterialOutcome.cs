@@ -439,6 +439,8 @@ namespace ChessDroid.Services
                 if (piece == '.') return null;
                 // Nothing given up when it's won back at once (…Ne2+ Rxe2 Bxh6).
                 if (MadeUpAtOnce(move, fen, pvs)) return null;
+                // Nor when it's traded for about as much there: Nd5 Nxd5 cxd5 Bxd5 drops a pawn, not a knight.
+                if (Value(piece) >= 3 && ExchangeOnSquare(move, fen, pvs) is >= -1) return null;
                 string? pv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == move);
                 string san = pv != null ? SanAt(pv, fen, 1) : "";
                 return san != "" ? $"gives up {Name(piece)} ({san})" : $"gives up {Name(piece)}";
