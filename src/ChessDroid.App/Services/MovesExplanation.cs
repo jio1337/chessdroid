@@ -596,6 +596,11 @@ namespace ChessDroid.Services
                 // second slot can hold something new.
                 reasons.RemoveAll(r => r.StartsWith("attacks ", StringComparison.Ordinal)
                     && reasons.Contains("creates threat on " + r["attacks ".Length..]));
+                // …and a fork, skewer or pin of that piece says it too: "forks king and rook", not
+                // "creates threat on rook, forks king and rook".
+                reasons.RemoveAll(r => r.StartsWith("creates threat on ", StringComparison.Ordinal) &&
+                    reasons.Any(o => System.Text.RegularExpressions.Regex.IsMatch(o,
+                        $@"^(?:forks .*\b|(?:royal|family) fork \(.*\b|skewers |pins ){r["creates threat on ".Length..]}\b")));
 
                 // "prepares c5, prepares fianchetto Bb7" → "prepares c5 and fianchetto Bb7"
                 int push = reasons.FindIndex(r => System.Text.RegularExpressions.Regex.IsMatch(r, "^prepares [a-h][1-8]$"));

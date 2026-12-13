@@ -449,10 +449,6 @@ namespace ChessDroid.Services
 
             string cleanedExplanation = RemoveRedundantPassedPawnPhrases(explanation);
 
-            // Filter threats whose meaning is already expressed in the explanation
-            // (explanation wins — it's richer; don't show both)
-            if (!string.IsNullOrEmpty(threatsText))
-                threatsText = FilterRedundantThreats(threatsText, explanation);
 
             if (string.IsNullOrEmpty(overrideExplanation))
             {
@@ -649,6 +645,12 @@ namespace ChessDroid.Services
                 if (string.IsNullOrWhiteSpace(cleanedExplanation) && !string.IsNullOrWhiteSpace(unfiltered))
                     cleanedExplanation = LineMaterialOutcome.DescribeEvaluationAfter(firstMove, completeFen, evaluation) ?? "";
             }
+
+            // Filter threats whose meaning the explanation already gives (it's richer; don't show
+            // both). Against the explanation as shown: a claim dropped above no longer covers one
+            // (Rd8+ Qxd8 "forks king and queen" is refuted, so "gives check" stays).
+            if (!string.IsNullOrEmpty(threatsText))
+                threatsText = FilterRedundantThreats(threatsText, cleanedExplanation);
 
             return (cleanedExplanation, threatsText, defensesText);
         }
@@ -1083,7 +1085,10 @@ namespace ChessDroid.Services
             // "gives check" / "gives checkmate" — redundant if explanation already mentions check
             if (threat.Contains("check", StringComparison.OrdinalIgnoreCase))
                 // (not "sets up discovered check": that one comes later).
-                return explanation.Replace("sets up discovered check", "").Contains("check", StringComparison.OrdinalIgnoreCase);
+                // A fork of the king is a check too ("forks king and rook").
+                return explanation.Replace("sets up discovered check", "").Contains("check", StringComparison.OrdinalIgnoreCase) ||
+                       (threat == "gives check" && NamedInTactic(explanation, "king") &&
+                        System.Text.RegularExpressions.Regex.IsMatch(explanation, @"(?:forks|fork \().*\bking\b"));
 
             // "attacks [piece] on [square]" — redundant if explanation says "threat on [piece]" or "attacks [piece]"
             if (threat.StartsWith("attacks ", StringComparison.OrdinalIgnoreCase))
@@ -1093,9 +1098,25 @@ namespace ChessDroid.Services
                 if (words.Length >= 2)
                 {
                     string pieceName = words[1];
+                    // "attacks pawn on b7" covers the pawn on b7, not the one on d5.
+                    string square = words.Length >= 4 ? words[3] : "";
                     return explanation.Contains($"threat on {pieceName}", StringComparison.OrdinalIgnoreCase) ||
-                           explanation.Contains($"attacks {pieceName}", StringComparison.OrdinalIgnoreCase);
+                           System.Text.RegularExpressions.Regex.IsMatch(explanation, $@"attacks {pieceName}(?! on )|attacks {pieceName} on {square}\b") ||
+                           // …or names it in a tactic: "forks king and knight", "skewers bishop",
+                           // "pins rook to king", "traps queen", "discovered attack on knight".
+                           NamedInTactic(explanation, pieceName);
                 }
+            }
+
+            // "forks rook and king" — redundant if the explanation names the same fork, in any order
+            // ("forks king and rook", "royal fork (king and queen)").
+            var fork = System.Text.RegularExpressions.Regex.Match(threat, @"^forks (\w+) and (\w+)$");
+            if (fork.Success)
+            {
+                var pair = new HashSet<string> { fork.Groups[1].Value, fork.Groups[2].Value };
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(explanation,
+                             @"(?:forks|forking|royal fork \(|family fork \() ?(\w+),? and (\w+)"))
+                    if (pair.SetEquals(new[] { m.Groups[1].Value, m.Groups[2].Value })) return true;
             }
 
             // "pins [piece] on [square] to [piece]" — redundant if explanation already mentions pinning that piece
@@ -1112,6 +1133,13 @@ namespace ChessDroid.Services
 
             return false;
         }
+
+        /// <summary>The explanation names <paramref name="piece"/> as the target of a fork, skewer, pin,
+        /// trap or discovered attack.</summary>
+        private static bool NamedInTactic(string explanation, string piece) =>
+            explanation.Split(ThreatListSeparator, StringSplitOptions.None).Any(part =>
+                System.Text.RegularExpressions.Regex.IsMatch(part.Trim(),
+                    $@"^(?:forks .*\b{piece}\b|(?:royal|family) fork \(.*\b{piece}\b|skewers {piece}\b|pins {piece}\b|traps {piece}\b|discovered attack on {piece}\b)"));
 
         /// <summary>
         /// Cleans up artifacts from phrase removal (double commas, etc.)
