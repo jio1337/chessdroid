@@ -359,4 +359,59 @@ public class PuzzleClaimTests
         => Assert.Contains("skewers queen, winning the exchange", ConsoleOutputFormatter.ComposeMoveLine("d7b5",
             "2rq1rk1/pp1b1pbp/3pp1p1/2P5/1P1nPN2/3QN2P/P2B1PP1/2R2RK1 b - - 0 21",
             new List<string> { "d7b5 d3a3 b5f1 c1f1 d6c5 f1d1" }, "-3.68", "-3.68", includeThreats: true).explanation);
+
+    // Discovered attacks were judged from the board: a target still defended after the move went
+    // unnamed (022HT Nxd4 Bxd4 Bxg4, 06ATY dxe6 Qf6 Qxd8), and so did one that comes a forcing move
+    // later (00yPS Qc8+ Kg7 f6+ Kxf6 Qxg4, 00Y6y Nf1+ Kg1 Ng3+ Kf2 Nxe2).
+    [Theory]
+    [InlineData("r3k2r/ppp1qppp/2np4/2b1p3/2P1P1b1/3P1N2/PP2BPPP/R1BQK2R b KQkq - 2 8", "c6d4", "f3d4 c5d4 e2g4", "+2.00", "discovered attack on bishop")]
+    [InlineData("3r1rk1/ppp2qbp/2n1p1p1/3PPp2/2B1p3/1P2B2P/P1PQ1PP1/1K1R3R b - - 0 16", "c6e5", "d5e6 f7f6 d2d8", "+4.00", "discovered attack on rook")]
+    [InlineData("5k2/p3pp2/7p/2Qp1P2/6B1/6q1/2K5/8 b - - 2 43", "g3g4", "c5c8 f8g7 f5f6 g7f6 c8g4", "+4.00", "sets up discovered attack (wins queen)")]
+    [InlineData("5k2/5pp1/8/1p2N3/1P6/7P/3nR1P1/2r3K1 w - - 1 48", "g1h2", "d2f1 h2g1 f1g3 g1f2 g3e2", "-2.00", "sets up discovered check (wins rook)")]
+    public void ADiscoveryTheLinePlaysOutIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // …Nh4 uncovers the queen's line to d7, but nothing is won there. (011N0)
+    [Theory]
+    [InlineData("r5k1/p1pN1p2/1p1b2p1/3p1n2/3P4/2P3Pq/P2Q1P1P/1R2R1K1 w - - 3 23", "e1e2", "f5h4 d7f6 g8g7", "-2.00")]
+    public void NoDiscoveredAttackWhenTheLineWinsNothingByIt(string fen, string setup, string solution, string eval)
+        => Assert.DoesNotContain("discovered", Explain(fen, setup, solution, eval));
+
+    // Nf7+ Kg8 Nxg5+ forks king and rook; the check it uncovers later isn't the point. (00GBX)
+    [Theory]
+    [InlineData("r6k/pp2n1pp/2nN4/4p1Br/1PB5/2P4b/P3Nb1P/R2R3K b - - 1 22", "h5g5", "d6f7 h8g8 f7g5", "+2.00")]
+    public void AForkStaysAForkWhenItUncoversACheckLater(string fen, string setup, string solution, string eval)
+    {
+        string exp = Explain(fen, setup, solution, eval);
+        Assert.Contains("forks king and rook", exp);
+        Assert.DoesNotContain("discovered", exp);
+    }
+
+    // …Bxf4+ exf4 Rxd3 (Perrin–Mackenzie 1874): the rook on d3 was due to be retaken anyway.
+    [Fact]
+    public void AZwischenzugIsntRenamedADiscoveredAttack()
+    {
+        const string before = "3r1rk1/2p3pp/pp1bp1q1/5p2/1PP1bP2/P2RP2P/1BQ3PK/R5N1 b - - 0 25";
+        string exp = ConsoleOutputFormatter.ComposeMoveLine("d6f4", before,
+            new List<string> { "d6f4 e3f4 d8d3 c2f2 f8d8 b2e5 d3d2 g1e2" }, "-4.84", "-4.84", includeThreats: true).explanation;
+        Assert.Contains("zwischenzug", exp);
+    }
+
+    // "gives check" is about this move: "sets up discovered check" doesn't already say it.
+    [Fact]
+    public void ALaterDiscoveredCheckDoesntHideThisMovesCheck()
+    {
+        const string fen = "rnbqk1nr/p1pp1ppp/8/1p2P3/2B4b/2N2N2/PPPP3p/R1BQ1R1K w kq b6 0 10";
+        var line = ConsoleOutputFormatter.ComposeMoveLine("c4f7", fen,
+            new List<string> { "c4f7 e8f7 f3h4 g8f6 d2d4 c8b7 d4d5 h8f8" }, "+4.89", "+4.89", includeThreats: true);
+        Assert.Contains("sets up discovered check (wins bishop)", line.explanation);
+        Assert.Contains("gives check", line.threatsText);
+    }
+
+    // Nd5 Nxd5 cxd5 Bxd5 drops a pawn: the knights come off. It could read "gives up knight (Nxd5)".
+    [Fact]
+    public void ATradedKnightIsntGivenUp()
+        => Assert.Null(LineMaterialOutcome.DescribeGivenUp("c3d5",
+            "3r1rk1/1bp1b1pp/pp2pnq1/4np2/1PP5/P1N1P2P/1BQ1BPP1/R4RNK w - - 0 19",
+            new List<string> { "c3d5 f6d5 c4d5 b7d5 g1f3 e7d6 b2e5 d6e5" }));
 }

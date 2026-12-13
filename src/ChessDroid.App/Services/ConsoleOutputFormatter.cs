@@ -534,7 +534,10 @@ namespace ChessDroid.Services
                     {
                         if (takerAtALoss != null && part == $"traps {takerAtALoss}") return false; // took our piece and lost
                         var d = System.Text.RegularExpressions.Regex.Match(part, @"^discovered attack on (\w+)");
-                        if (d.Success) return d.Groups[1].Value == reply.capturer;
+                        // Judged by name: unless the line takes another one there (Nxc7 Bxc7 Rxd7, two bishops).
+                        if (d.Success) return d.Groups[1].Value == reply.capturer &&
+                            MovesExplanation.DiscoveryAt(completeFen, pvs.FirstOrDefault(p => p.Split(' ')[0] == firstMove)
+                                ?.Split(' ', StringSplitOptions.RemoveEmptyEntries), 0)?.Target != reply.capturer;
                         var c = System.Text.RegularExpressions.Regex.Match(part, @"^clears .+ for (\w+)$");
                         if (c.Success) return c.Groups[1].Value == reply.captured;
                         // Claims that the piece is won or trapped — "wins knight on c4", "knight on c4 is
@@ -650,7 +653,7 @@ namespace ChessDroid.Services
         }
 
         private static readonly System.Text.RegularExpressions.Regex LineTactic = new(
-            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned|skewers |sets up skewer)",
+            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned|skewers |discovered |sets up )",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly System.Text.RegularExpressions.Regex AttackClaim = new(
@@ -1078,7 +1081,8 @@ namespace ChessDroid.Services
         {
             // "gives check" / "gives checkmate" — redundant if explanation already mentions check
             if (threat.Contains("check", StringComparison.OrdinalIgnoreCase))
-                return explanation.Contains("check", StringComparison.OrdinalIgnoreCase);
+                // (not "sets up discovered check": that one comes later).
+                return explanation.Replace("sets up discovered check", "").Contains("check", StringComparison.OrdinalIgnoreCase);
 
             // "attacks [piece] on [square]" — redundant if explanation says "threat on [piece]" or "attacks [piece]"
             if (threat.StartsWith("attacks ", StringComparison.OrdinalIgnoreCase))
