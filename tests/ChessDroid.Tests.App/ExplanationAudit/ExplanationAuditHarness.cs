@@ -178,6 +178,8 @@ public class ExplanationAuditHarness
 
     private static IEnumerable<string> Oracle(string fen, string pv, string exp, string def, string thr, string eval, string bestEval)
     {
+        // "sets up fork (wins rook)" is about a later move; its gain is measured there, not here.
+        exp = Regex.Replace(exp, @"sets up [^(]*\([^)]*\)(, )?", "");
         string all = $"{exp} | {def} | {thr}".ToLowerInvariant();
         var moves = pv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool moverWhite = fen.Split(' ')[1] == "w";

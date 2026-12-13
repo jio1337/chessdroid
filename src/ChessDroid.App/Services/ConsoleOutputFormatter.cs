@@ -460,11 +460,12 @@ namespace ChessDroid.Services
                 // (Bxb5), Nc7+ "traps rook" (Qxc7). Drop its attack/threat claims.
                 // A pin or trap holds when the pinned or trapped piece takes our piece and loses:
                 // Bb5 against a queen pinned to its king, …Qxb5 Qxb5+; Bg5 Qxg5 Qxg5 against a
-                // trapped queen. Other claims about a piece that's taken go.
+                // trapped queen; Nc7+ Qxc7 Bxc7 against a forked queen. Other claims about a piece that's taken go.
                 string? takerAtALoss = LineMaterialOutcome.NetOnceSettled(firstMove, completeFen, pvs) is > 0
                     ? LineMaterialOutcome.ReplyCapture(firstMove, completeFen, pvs)?.capturer : null;
                 bool Dropped(string p) => IsAttackClaim(p) && !(takerAtALoss != null &&
-                    (p.StartsWith($"pins {takerAtALoss} to ", StringComparison.Ordinal) || p == $"traps {takerAtALoss}"));
+                    (p.StartsWith($"pins {takerAtALoss} to ", StringComparison.Ordinal) || p == $"traps {takerAtALoss}" ||
+                     System.Text.RegularExpressions.Regex.IsMatch(p, $@"^forks .*\b{takerAtALoss}\b")));
                 if (LineMaterialOutcome.MovedPieceIsTaken(firstMove, completeFen, pvs))
                 {
                     string beforeDrop = cleanedExplanation;
@@ -653,7 +654,7 @@ namespace ChessDroid.Services
         }
 
         private static readonly System.Text.RegularExpressions.Regex LineTactic = new(
-            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned|skewers |discovered |sets up )",
+            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned|skewers |forks |royal fork|discovered |sets up )",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly System.Text.RegularExpressions.Regex AttackClaim = new(

@@ -542,19 +542,21 @@ namespace ChessDroid.Services
                     promotionAdded = true;
                 }
 
-                // A skewer or discovery a forcing move or two later, when this move isn't one itself.
+                // A skewer, fork or discovery a forcing move or two later, when this move isn't one itself.
                 if (!promotionAdded && !reasons.Any(r => r.StartsWith("skewers ", StringComparison.Ordinal) ||
                                                          r.StartsWith("discovered ", StringComparison.Ordinal) ||
                                                          r.StartsWith("double check", StringComparison.Ordinal)) &&
                     SetupInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string setup &&
                     // Ng6+ Kxh7 Nxf8+ is a fork that happens to uncover a check.
-                    !(setup.StartsWith("sets up discovered check", StringComparison.Ordinal) && reasons.Any(r => r.Contains("fork", StringComparison.Ordinal))))
+                    !((setup.StartsWith("sets up discovered check", StringComparison.Ordinal) ||
+                       setup.StartsWith("sets up fork", StringComparison.Ordinal)) && reasons.Any(r => r.Contains("fork", StringComparison.Ordinal))))
                 {
                     reasons.RemoveAll(r => r == evalFiller);
                     // It leads, unless this move already does something of its own ("captures queen").
                     bool second = reasons.Count > 0 && System.Text.RegularExpressions.Regex.IsMatch(reasons[0],
-                        "^((captures|wins) (queen|rook|bishop|knight)|zwischenzug|promotes|sacrific|gives up|decoy sacrifice|exchange sacrifice)");
+                        "^((captures|wins) (queen|rook|bishop|knight)|zwischenzug|promotes|sacrific|gives up|decoy|exchange sacrifice)");
                     reasons.Insert(second ? 1 : 0, setup);
+                    promotionAdded = true; // like a promotion, it takes no slot from the others
                 }
 
                 // Ultimate fallback
@@ -863,6 +865,12 @@ namespace ChessDroid.Services
                 {
                     if (lineDiscovery != null)
                         discoveredAttackInfo = lineDiscovery;
+                    // The attacked piece gets away by taking something: no claim, so that what the
+                    // line does win gets named (…Nxd4 Qxb4 Nc2+, a fork).
+                    else if (movePlies is { Length: >= 2 } && LineMaterialOutcome.ReplyCapture(movePlies[0], fen,
+                                 new List<string> { string.Join(' ', movePlies) })?.capturer is string capturer &&
+                             discoveredAttackInfo == $"discovered attack on {capturer}")
+                        discoveredAttackInfo = null;
                     else if (discoveredAttackInfo != "discovered attack on queen" && movePlies is { Length: >= 3 } &&
                              LineMaterialOutcome.NetOnceSettled(movePlies[0], fen, new List<string> { string.Join(' ', movePlies) }) is <= 0)
                         discoveredAttackInfo = null;
@@ -909,7 +917,12 @@ namespace ChessDroid.Services
                     }
                 }
 
-                // Fork detection
+                // Fork detection: first one the line cashes in, even if the forker gets taken at a loss
+                // (Nc7+ Qxc7 Bxc7)…
+                if (ForkAt(fen, movePlies, 0) is { } lineFork)
+                    return lineFork.Text;
+
+                // …then one seen on the board.
                 if (attackedPieces.Count >= 2 && !pieceWillBeRecaptured &&
                     !ChessUtilities.CanForkerBeSafelyCaptured(board, pieceRow, pieceCol, isWhite))
                 {
@@ -1724,6 +1737,65 @@ namespace ChessDroid.Services
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DiscoveredCheckAt"); return null; }
         }
 
+        /// <summary>
+        /// The fork played at ply <paramref name="at"/> of the line: our piece attacks two of theirs
+        /// (the king, one worth more than it, or an undefended one; no pawns) and next takes one of
+        /// them where it stands, or a forked piece takes ours and is retaken, coming out ahead:
+        /// Ne3+ Kh3 Nxf5, Nc7+ Qxc7 Bxc7.
+        /// </summary>
+        private static (string Text, string Won)? ForkAt(string fen, string[]? plies, int at)
+        {
+            try
+            {
+                if (plies == null || plies.Length < at + 3 || plies.Take(at + 3).Any(m => m.Length < 4)) return null;
+                string from = plies[at].Substring(2, 2), reply = plies[at + 1], capture = plies[at + 2];
+                bool retakes = reply.Substring(2, 2) == from && capture.Substring(2, 2) == from;
+                if (!retakes && (capture.Substring(0, 2) != from || capture.Substring(2, 2) == reply.Substring(2, 2))) return null;
+                string victim = retakes ? reply.Substring(0, 2) : capture.Substring(2, 2);
+
+                var board = BoardAfter(fen, plies, at + 1);
+                int fr = '8' - from[1], fc = from[0] - 'a';
+                char forker = board.GetPiece(fr, fc);
+                if (forker == '.') return null;
+                bool white = char.IsUpper(forker);
+                int value = ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(forker));
+
+                PieceType? won = null;
+                var others = new List<PieceType>();
+                for (int r = 0; r < 8; r++)
+                {
+                    for (int c = 0; c < 8; c++)
+                    {
+                        char target = board.GetPiece(r, c);
+                        if (target == '.' || char.IsUpper(target) == white ||
+                            !ChessUtilities.CanAttackSquare(board, fr, fc, forker, r, c)) continue;
+                        PieceType type = PieceHelper.GetPieceType(target);
+                        if (type == PieceType.Pawn) continue;
+                        // The piece the line wins is at risk by definition; the other must be too.
+                        if (ChessUtilities.GetSquareName(r, c) == victim) won = type;
+                        else if (type == PieceType.King || ChessUtilities.GetPieceValue(type) > value ||
+                                 !ChessUtilities.IsSquareDefended(board, r, c, !white)) others.Add(type);
+                    }
+                }
+                if (won == null || won == PieceType.King || others.Count == 0) return null;
+                // Taking the forker must cost them: Qxd4+ Qxd4 Nxd4 is a queen trade, not a fork.
+                if (retakes && ChessUtilities.GetPieceValue(won.Value) <= value) return null;
+
+                PieceType ours = retakes
+                    ? PieceHelper.GetPieceType(BoardAfter(fen, plies, at + 2).GetPiece('8' - capture[1], capture[0] - 'a'))
+                    : PieceHelper.GetPieceType(forker);
+                if (GainAt(fen, plies, at + 2, at, won.Value, ours) is not string gain) return null;
+
+                static int Rank(PieceType t) => t == PieceType.King ? 100 : ChessUtilities.GetPieceValue(t);
+                var pair = new[] { won.Value, others.OrderByDescending(Rank).First() }.OrderByDescending(Rank).ToArray();
+                string text = PieceHelper.GetPieceType(forker) == PieceType.Knight && pair[0] == PieceType.King && pair[1] == PieceType.Queen
+                    ? "royal fork (king and queen)"
+                    : $"forks {ChessUtilities.GetPieceName(pair[0])} and {ChessUtilities.GetPieceName(pair[1])}";
+                return (text, gain);
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.ForkAt"); return null; }
+        }
+
         /// <summary>The board after the first <paramref name="count"/> plies of the line.</summary>
         private static ChessBoard BoardAfter(string fen, string[] plies, int count)
         {
@@ -1736,7 +1808,7 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
-        /// A skewer or discovery one or two moves on, reached by checks and captures only: Qh8+ Kf7 Qg7+
+        /// A skewer, fork or discovery one or two moves on, reached by checks, captures and bait only: Qh8+ Kf7 Qg7+
         /// Ke8 Qxc7 "sets up skewer (wins queen)", Qc8+ Kg7 f6+ Kxf6 Qxg4 "sets up discovered attack
         /// (wins queen)". Pawns won that way aren't worth the words.
         /// </summary>
@@ -1755,12 +1827,15 @@ namespace ChessDroid.Services
                     if (plies.Length < at + 1 || plies[at - 2].Length < 4 || plies[at - 1].Length < 4) return null;
                     bool forcing = board.GetPiece('8' - plies[at - 2][3], plies[at - 2][2] - 'a') != '.';
                     ChessRulesService.ApplyUciMove(board, plies[at - 2], ref castling, ref ep);
+                    forcing |= plies[at - 1].Substring(2, 2) == plies[at - 2].Substring(2, 2); // bait they take: Bb5 Qxb5 Nc7+
                     if (!forcing && !ChessUtilities.IsKingInCheck(board, !moverWhite)) return null;
                     ChessRulesService.ApplyUciMove(board, plies[at - 1], ref castling, ref ep);
                     if (SkewerAt(fen, plies, at) is { } skewer && skewer.Won != "pawn")
                         return $"sets up skewer (wins {skewer.Won})";
                     if (DiscoveredCheckAt(fen, plies, at) is string won)
                         return $"sets up discovered check (wins {won})";
+                    if (ForkAt(fen, plies, at) is { } fork)
+                        return $"sets up fork (wins {fork.Won})";
                     if (DiscoveryAt(fen, plies, at) is { } discovery)
                         return $"sets up discovered attack (wins {discovery.Won})";
                 }

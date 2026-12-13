@@ -414,4 +414,25 @@ public class PuzzleClaimTests
         => Assert.Null(LineMaterialOutcome.DescribeGivenUp("c3d5",
             "3r1rk1/1bp1b1pp/pp2pnq1/4np2/1PP5/P1N1P2P/1BQ1BPP1/R4RNK w - - 0 19",
             new List<string> { "c3d5 f6d5 c4d5 b7d5 g1f3 e7d6 b2e5 d6e5" }));
+
+    // Forks were judged from the board: these went unnamed, or read "deflects king…" and "double
+    // attack: check and wins material". The forked queen may take the forker at a loss (0A3ME Bc4+
+    // Qxc4 Nxc4), and the fork may come a forcing move later (06Vhm, 03zt3 Bb5 Qxb5 Nc7+, 047oD).
+    // (Lichess 04HmU, 02YjH, 0A3ME, 06Vhm, 03zt3, 047oD)
+    [Theory]
+    [InlineData("4Qb2/6k1/3BBq1p/p1pP4/P7/4n2P/6PK/8 w - - 1 38", "d6g3", "e3f1 h2g1 f1g3", "-4.00", "forks king and bishop")]
+    [InlineData("r2qkb1r/pQ2pppp/3p4/8/3n4/6PP/PP3P2/RN2R1K1 b kq - 0 14", "d4c2", "b7c6 d8d7 c6a8 d7d8 a8c6", "+2.00", "forks king and rook")]
+    [InlineData("r7/pp2pkbp/2n3p1/2p5/8/2P1B3/q1PNBPPP/1R1R2K1 b - - 0 16", "g7c3", "e2c4 a2c4 d2c4", "+2.00", "forks king and queen")]
+    [InlineData("6k1/2p1n2p/1bn3p1/3p2Pb/2p1p2q/2Q1P3/1B3PBN/5NK1 b - - 1 25", "e7f5", "c3h8 g8f7 h8f6 f7e8 f6c6", "+4.00", "sets up fork (wins knight)")]
+    [InlineData("r2qk2r/pp2bp2/3p1n1p/2pNp1p1/2B1P3/3PBP2/PPPQ1P1K/5R2 b kq - 1 13", "d8d7", "c4b5 d7b5 d5c7 e8f8 c7b5", "+2.00", "sets up fork (wins queen)")]
+    [InlineData("r3k2r/pppb1ppp/2n1pn2/8/QbPPq3/2N1B3/PP2NPPP/R3KB1R w KQkq - 9 9", "a2a3", "c6d4 a4b4 d4c2 e1d2 c2b4 c3e4 f6e4", "-2.00", "sets up fork (wins queen)")]
+    public void AForkTheLineCashesInIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // Qxe8+ Qxe8 Rxe8+: the rook was free and the queens come off; the check on king and queen
+    // forks nothing. (043zc)
+    [Theory]
+    [InlineData("r5k1/1p1q1pp1/p6p/2PP4/4Q3/8/5PPP/4R1K1 b - - 0 25", "a8e8", "e4e8 d7e8 e1e8", "+4.00")]
+    public void AQueenTradeWithCheckIsNoFork(string fen, string setup, string solution, string eval)
+        => Assert.DoesNotContain("fork", Explain(fen, setup, solution, eval));
 }
