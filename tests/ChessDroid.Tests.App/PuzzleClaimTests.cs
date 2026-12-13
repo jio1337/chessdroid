@@ -444,4 +444,20 @@ public class PuzzleClaimTests
     [InlineData("1n1q1rk1/2p2ppp/3b4/1r2p3/4Q3/P3PP2/1B4PP/1R2K1NR b K - 1 15", "d6a3", "b2a3 b5b1 e4b1", "+2.00", "wins bishop")]
     public void TakingAPieceIsSaid(string fen, string setup, string solution, string eval, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // En passant later in the line is named when it's part of the play: the double step answered
+    // our check (Bd3+ f5 exf6+), or the capture checks (Qe5+ f4 exf3+). (Lichess 01ZrS, 01MsO)
+    [Theory]
+    [InlineData("3R4/1br1npp1/1p2p1k1/p3P1pN/P1B3P1/1P5P/5P2/6K1 b - - 2 31", "e7c6", "c4d3 f7f5 e5f6 g6f7 d8h8", "+2.00", "then takes en passant (exf6+)")]
+    [InlineData("5rk1/2p3b1/3pq3/P4rp1/1PP1p1Q1/4B2P/5P1K/2R2R2 w - - 0 36", "e3g5", "e6e5 f2f4 e4f3", "-4.00", "then takes en passant (exf3+)")]
+    public void AForcedEnPassantLaterIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // 9.Kh1 d5 exd6: Black chose the double step; the en passant isn't the point of Kh1
+    // (Mackenzie–Smith 1871).
+    [Fact]
+    public void AnEnPassantTheOpponentChoseIsNotNamed()
+        => Assert.DoesNotContain("en passant", ConsoleOutputFormatter.ComposeMoveLine("g1h1",
+            "rnbqk1nr/pppp1ppp/8/4P3/2B4b/2N2N2/PPPP3p/R1BQ1RK1 w kq - 0 9",
+            new List<string> { "g1h1 d7d5 e5d6 c7d6 d1e2 h4e7 f3g5 g8f6" }, "+2.60", "+2.60", includeThreats: true).explanation);
 }

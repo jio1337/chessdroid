@@ -669,7 +669,7 @@ namespace ChessDroid.Services
             return sum;
         }
 
-        private static string SanAt(string pv, string fen, int ply)
+        internal static string SanAt(string pv, string fen, int ply)
         {
             if (ply < 0) return "";
             string prefix = string.Join(' ', pv.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(ply + 1));

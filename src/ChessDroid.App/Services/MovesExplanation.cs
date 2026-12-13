@@ -573,6 +573,15 @@ namespace ChessDroid.Services
                     promotionAdded = true; // like a promotion, it takes no slot from the others
                 }
 
+                // An en passant capture a move or two later: the move text never shows it (Rf3 f5 exf6).
+                if (!reasons.Any(r => r.Contains("en passant", StringComparison.Ordinal)) &&
+                    EnPassantInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string later)
+                {
+                    reasons.RemoveAll(r => r == evalFiller);
+                    reasons.Add(later);
+                    promotionAdded = true; // takes no slot from the others
+                }
+
                 // Ultimate fallback
                 if (reasons.Count == 0)
                 {
@@ -1808,6 +1817,38 @@ namespace ChessDroid.Services
                 return (text, gain);
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.ForkAt"); return null; }
+        }
+
+        /// <summary>
+        /// "then takes en passant (exf6+)" when one of our next two moves in the line takes en passant
+        /// and it's part of the play: the pawn's double step answered our check (Bd3+ f5 exf6+), or the
+        /// capture gives check. Otherwise the double step was the opponent's own choice.
+        /// </summary>
+        private static string? EnPassantInLine(string fen, string? pv)
+        {
+            try
+            {
+                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null) return null;
+                for (int at = 2; at <= 4 && at < plies.Length; at += 2)
+                {
+                    if (plies.Take(at + 1).Any(m => m.Length < 4)) return null;
+                    var board = BoardAfter(fen, plies, at);
+                    string m = plies[at];
+                    bool pawn = PieceHelper.GetPieceType(board.GetPiece('8' - m[1], m[0] - 'a')) == PieceType.Pawn;
+                    if (pawn && m[0] != m[2] && board.GetPiece('8' - m[3], m[2] - 'a') == '.')
+                    {
+                        bool white = board.GetPiece('8' - m[1], m[0] - 'a') == 'P';
+                        bool check = ChessUtilities.IsKingInCheck(BoardAfter(fen, plies, at + 1), !white);
+                        bool forced = ChessUtilities.IsKingInCheck(BoardAfter(fen, plies, at - 1), !white);
+                        if (!check && !forced) return null;
+                        string san = LineMaterialOutcome.SanAt(pv!, fen, at);
+                        return san != "" ? $"then takes en passant ({san})" : "then takes en passant";
+                    }
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EnPassantInLine"); return null; }
         }
 
         /// <summary>The board after the first <paramref name="count"/> plies of the line.</summary>
