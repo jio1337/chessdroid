@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.24.0] - 2026-12-13
+
+The move explanations, checked against 20,000 Lichess puzzles and their theme tags, now name most of
+the tactics a puzzle is built on. Skewers, forks and discovered attacks are judged from the engine's
+line instead of the board alone, so they're named when the line plays them out and left unsaid when
+it wins nothing. The evaluation reads the same in the "Position:" header and the move text. Each
+change has its own test; the suite grew from 1,029 to 1,144 tests.
+
+### Added
+- **"Only moves" engine arrows** — a fifth choice in Settings > Engine Arrows: the best move's arrow, shown only when it's the only good move.
+- **Named mates** — smothered, back-rank, Anastasia's, hook, Arabian, Boden's, double-bishop, dovetail, Opera, Pillsbury's, swallow's tail, epaulette, corner and Morphy's mates: "forced checkmate (back-rank mate in 2)". Mating lines also say "double check" or "discovered check".
+- **More tactics named** — deflections ("deflects king from defending rook"), decoys that win material ("decoys queen to g5"), interference ("forces interference (king blocks rook's defence)"), zwischenzugs that aren't checks ("zwischenzug (before recapturing knight)"), pieces won because they're pinned ("wins pinned knight"), promotions a few moves on ("h-pawn promotes in 3"), and en passant later in the line when it's forced ("then takes en passant (exf6+)").
+- **Tactics one or two moves on** — "sets up skewer (wins rook)", "sets up fork (wins queen)", "sets up discovered attack (wins queen)" and "sets up discovered check (wins rook)" when checks, captures or bait lead to them.
+- **A "!!" sacrifice says what it's for** — "sacrifices queen, decoys queen to g5" instead of "sacrifices queen for decisive advantage".
+
+### Changed
+- **Skewers, forks and discovered attacks are judged from the line.** On the puzzles, skewers named went from 47% to 86%, forks from 56% to 82% and discovered attacks from 53% to 72%. A rook trade no longer reads "skewers king, winning rook", and a forked queen that takes the forker at a loss (Bc4+ Qxc4 Nxc4) still makes a fork.
+- **One ladder for the evaluation in words** — the "Position:" header and the move text both use the usual steps at 0.30, 0.70 and 1.50 pawns: "equal position", "slight edge", "clear advantage", "winning position" and the losing counterparts. At -1.72 the header said "clear advantage" while the move said "decisive advantage".
+- **No more "sharp"** — "(sharp tactical position)", "sharp" and "drawish" came from the evaluation alone and said nothing about tactics. The setting "WDL + Sharpness" is now "Win/Draw/Loss".
+- **The threats column doesn't repeat the explanation** — "forks king and queen | ⚔ forks king and queen, gives check" now shows the fork once.
+
+### Fixed
+- Pins were dropped when the pinned piece took the pinner at a loss; trapped pieces were claimed without the line winning them.
+- "removes defender" missed the defender that takes back; x-rays and deflections were claimed without paying off in the line.
+- The threats column said "wins knight on c2" or "knight on c2 is trapped" when the line never takes it; such pieces now read "attacks knight on c2".
+- A traded knight could read "gives up knight (Nxd5)", and a capture could go unmentioned when weaker claims had filled the explanation.
+- A refuted claim could hide a real check from the threats column, and "attacks pawn on b7" hid "attacks pawn on d5".
+- Closing the window during an engine match could still end the game as an engine error.
+
+---
+
 ## [3.23.4] - 2026-12-09
 
 A bug-fix release. Live testing of tournaments turned up a run of problems in how engine games are
