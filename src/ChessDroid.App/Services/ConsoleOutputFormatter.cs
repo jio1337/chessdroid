@@ -650,7 +650,7 @@ namespace ChessDroid.Services
         }
 
         private static readonly System.Text.RegularExpressions.Regex LineTactic = new(
-            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned)",
+            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned|skewers |sets up skewer)",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly System.Text.RegularExpressions.Regex AttackClaim = new(

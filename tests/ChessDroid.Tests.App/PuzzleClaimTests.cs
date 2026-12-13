@@ -336,4 +336,27 @@ public class PuzzleClaimTests
     public void ATradeFollowedByACheckIsNoDecoy()
         => Assert.DoesNotContain("decoy", ConsoleOutputFormatter.ComposeMoveLine("f1f8", "5rk1/8/8/8/8/8/8/3R1RK1 w - - 0 1",
             new List<string> { "f1f8 g8f8 d1f1 f8e7 f1e1" }, "+5.00", "+5.00", includeThreats: true).explanation);
+
+    // Skewers were judged from the board: these two read "deflects king…" and "winning position".
+    // (Lichess 04711 Rd8+ Ke7 Rxg8; 02xCt Ra1+ Kd2 Rd1+ Ke3 Rxd5)
+    [Theory]
+    [InlineData("5kr1/5p2/4p3/pp5R/6P1/P2R2KP/1r6/8 b - - 1 37", "b5b4", "d3d8 f8e7 d8g8", "+4.00", "skewers king, winning rook")]
+    [InlineData("2R5/8/p7/3n3R/4p2P/1k6/r1p2P2/2K5 w - - 4 51", "h5d5", "a2a1 c1d2 a1d1 d2e3 d1d5", "-4.00", "sets up skewer (wins rook)")]
+    public void ASkewerTheLinePlaysOutIsNamed(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // Rh8+ Kd7 Rxc8 Kxc8 only trades rooks (011jz); Qf4 … Qxe4 wins the bishop in front, not the
+    // pawn behind it (00WbE).
+    [Theory]
+    [InlineData("2rrk3/p1p2p2/1p3P2/2p1P1PR/7p/1P6/P5P1/6K1 b - - 0 32", "d8d5", "h5h8 e8d7 h8c8 d7c8 e5e6", "+2.00")]
+    [InlineData("5rk1/2pp1q1p/n5p1/pp1PP3/3PB1PP/P2Q1p2/5P2/R5K1 w - - 0 25", "d3b5", "f7f4 b5d7 f4e4", "-4.00")]
+    public void NoSkewerWhenTheLineWinsNothingByIt(string fen, string setup, string solution, string eval)
+        => Assert.DoesNotContain("skewer", Explain(fen, setup, solution, eval));
+
+    // …Bb5 Qa3 Bxf1 Rxf1 (Club04, Biel 2026): the rook costs the bishop.
+    [Fact]
+    public void ASkewerThatCostsTheBishopWinsTheExchange()
+        => Assert.Contains("skewers queen, winning the exchange", ConsoleOutputFormatter.ComposeMoveLine("d7b5",
+            "2rq1rk1/pp1b1pbp/3pp1p1/2P5/1P1nPN2/3QN2P/P2B1PP1/2R2RK1 b - - 0 21",
+            new List<string> { "d7b5 d3a3 b5f1 c1f1 d6c5 f1d1" }, "-3.68", "-3.68", includeThreats: true).explanation);
 }

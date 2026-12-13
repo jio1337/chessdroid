@@ -541,6 +541,17 @@ namespace ChessDroid.Services
                     promotionAdded = true;
                 }
 
+                // A skewer a forcing move or two later, when this move isn't one itself.
+                if (!promotionAdded && !reasons.Any(r => r.StartsWith("skewers ", StringComparison.Ordinal)) &&
+                    SkewerInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string laterSkewer)
+                {
+                    reasons.RemoveAll(r => r == "winning position" || r == "decisive advantage");
+                    // It leads, unless this move already does something of its own ("captures queen").
+                    bool second = reasons.Count > 0 && System.Text.RegularExpressions.Regex.IsMatch(reasons[0],
+                        "^((captures|wins) (queen|rook|bishop|knight)|zwischenzug|promotes)");
+                    reasons.Insert(second ? 1 : 0, laterSkewer);
+                }
+
                 // Ultimate fallback
                 if (reasons.Count == 0)
                 {
@@ -845,6 +856,12 @@ namespace ChessDroid.Services
                     return discoveredAttackInfo;
                 }
 
+                // A skewer the line plays out (Rd8+ Ke7 Rxg8): certain, so it goes before the board's guesses.
+                // A pawn won that way doesn't outrank a capture (Rxc2 Bd3 Rxf2 wins a rook).
+                if (SkewerAt(fen, movePlies, 0) is { } lineSkewer &&
+                    (lineSkewer.Won != "pawn" || originalBoard.GetPiece(pieceRow, pieceCol) == '.'))
+                    return $"skewers {lineSkewer.Front}, winning {lineSkewer.Won}";
+
                 // A pinning piece that gets taken still pins when the pinned piece itself takes it
                 // and loses: Bb5 against a queen pinned to its king, …Qxb5 Qxb5+.
                 bool pinnedTakesAtALoss(int r, int c) => movePlies is { Length: >= 3 } &&
@@ -864,7 +881,7 @@ namespace ChessDroid.Services
 
                 if (!pieceWillBeRecaptured)
                 {
-                    var skewerInfo = DetectSkewer(board, pieceRow, pieceCol, piece, isWhite);
+                    var skewerInfo = DetectSkewer(originalBoard, board, pieceRow, pieceCol, piece, isWhite, fen, movePlies);
                     if (!string.IsNullOrEmpty(skewerInfo))
                     {
                         return skewerInfo;
@@ -1384,7 +1401,7 @@ namespace ChessDroid.Services
             return false;
         }
 
-        private static string? DetectSkewer(ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite)
+        private static string? DetectSkewer(ChessBoard originalBoard, ChessBoard board, int pieceRow, int pieceCol, char piece, bool isWhite, string fen, string[]? plies)
         {
             try
             {
@@ -1504,6 +1521,11 @@ namespace ChessDroid.Services
                                         if (CanInterpose(board, pieceRow, pieceCol, frontRow, frontCol, !isWhite))
                                             break;
 
+                                        // The line must bear it out: Rc3+ Kg2 Rxh3 Kxh3 only trades rooks, and
+                                        // Qf4 … Qxe4 takes the bishop in front, not the pawn behind it.
+                                        if (!LineBearsOutSkewer(originalBoard, plies, fen, (frontRow, frontCol, frontPiece.Value), (r, c, target)))
+                                            break;
+
                                         // Front piece IS forced to move - check if we can win the piece behind
                                         bool behindDefended = ChessUtilities.IsSquareDefended(board, r, c, !isWhite);
 
@@ -1547,6 +1569,94 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// A skewer seen on the board holds when our next moves in the line take the piece behind, or
+        /// the one in front when both are pieces (the opponent chose which to lose), and material is
+        /// won by it. A pawn behind counts only when the line skewers it outright (SkewerAt). With no
+        /// line to judge by, the board's word stands.
+        /// </summary>
+        private static bool LineBearsOutSkewer(ChessBoard before, string[]? plies, string fen,
+            (int Row, int Col, char Piece) front, (int Row, int Col, char Piece) behind)
+        {
+            if (plies == null || plies.Length < 3) return true;
+            if (ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(behind.Piece)) < 3) return false;
+            bool takes = LineTakesOn(before, plies, behind.Row, behind.Col, behind.Piece) ||
+                         LineTakesOn(before, plies, front.Row, front.Col, front.Piece);
+            return takes && LineMaterialOutcome.NetOnceSettled(plies[0], fen, new List<string> { string.Join(' ', plies) }) is > 0;
+        }
+
+        /// <summary>
+        /// The skewer played at ply <paramref name="at"/> of the line: our rook, bishop or queen
+        /// attacks a piece, that piece steps aside, and ours takes a lesser one behind it on the same
+        /// line, coming out ahead (a recapture counted): Rd8+ Ke7 Rxg8. Won names the gain: "rook",
+        /// "the exchange", "queen for rook".
+        /// </summary>
+        private static (string Front, string Won)? SkewerAt(string fen, string[]? plies, int at)
+        {
+            try
+            {
+                if (plies == null || plies.Length < at + 3 || plies.Take(at + 3).Any(m => m.Length < 4)) return null;
+                string skewer = plies[at], reply = plies[at + 1], capture = plies[at + 2];
+                string from = skewer.Substring(2, 2), taken = capture.Substring(2, 2), front = reply.Substring(0, 2);
+                if (capture.Substring(0, 2) != from || reply.Substring(2, 2) == taken) return null;
+                int sr = '8' - from[1], sc = from[0] - 'a', tr = '8' - taken[1], tc = taken[0] - 'a';
+                int fr = '8' - front[1], fc = front[0] - 'a';
+                if (!IsSquareOnLineBetween(sr, sc, tr, tc, fr, fc)) return null;
+
+                string[] parts = fen.Split(' ');
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                for (int i = 0; i <= at; i++)
+                    ChessRulesService.ApplyUciMove(board, plies[i], ref castling, ref ep);
+                if (PieceHelper.GetPieceType(board.GetPiece(sr, sc)) is not (PieceType.Queen or PieceType.Rook or PieceType.Bishop)) return null;
+                char frontPiece = board.GetPiece(fr, fc), won = board.GetPiece(tr, tc);
+                if (won == '.' || char.IsUpper(won) != char.IsUpper(frontPiece)) return null;
+                PieceType frontType = PieceHelper.GetPieceType(frontPiece), wonType = PieceHelper.GetPieceType(won);
+                if (frontType != PieceType.King && ChessUtilities.GetPieceValue(frontType) <= ChessUtilities.GetPieceValue(wonType)) return null;
+
+                // Won by the skewer itself, not only by what came before it.
+                var line = new List<string> { string.Join(' ', plies) };
+                bool retaken = plies.Length > at + 3 && plies[at + 3].Length >= 4 && plies[at + 3].Substring(2, 2) == taken;
+                if (LineMaterialOutcome.NetAfter(plies[0], fen, line, at + (retaken ? 4 : 3)) is not int net || net <= 0 ||
+                    LineMaterialOutcome.NetAfter(plies[0], fen, line, at + 1) is not int before || net <= before) return null;
+                string gain = ChessUtilities.GetPieceName(wonType);
+                PieceType ours = PieceHelper.GetPieceType(board.GetPiece(sr, sc));
+                if (retaken && wonType == PieceType.Rook && ours == PieceType.Bishop) gain = "the exchange";
+                else if (retaken && wonType == PieceType.Queen) gain = $"queen for {ChessUtilities.GetPieceName(ours)}";
+                return (ChessUtilities.GetPieceName(frontType), gain);
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.SkewerAt"); return null; }
+        }
+
+        /// <summary>
+        /// A skewer one or two moves on, reached by checks and captures only: Qh8+ Kf7 Qg7+ Ke8 Qxc7
+        /// "sets up skewer (wins queen)". Pawns won that way aren't worth the words.
+        /// </summary>
+        private static string? SkewerInLine(string fen, string? pv)
+        {
+            try
+            {
+                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 5) return null;
+                string[] parts = fen.Split(' ');
+                bool moverWhite = parts.Length > 1 && parts[1] == "w";
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                for (int at = 2; at <= 4; at += 2)
+                {
+                    if (plies.Length < at + 3 || plies[at - 2].Length < 4 || plies[at - 1].Length < 4) return null;
+                    bool forcing = board.GetPiece('8' - plies[at - 2][3], plies[at - 2][2] - 'a') != '.';
+                    ChessRulesService.ApplyUciMove(board, plies[at - 2], ref castling, ref ep);
+                    if (!forcing && !ChessUtilities.IsKingInCheck(board, !moverWhite)) return null;
+                    ChessRulesService.ApplyUciMove(board, plies[at - 1], ref castling, ref ep);
+                    if (SkewerAt(fen, plies, at) is { } skewer && skewer.Won != "pawn")
+                        return $"sets up skewer (wins {skewer.Won})";
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.SkewerInLine"); return null; }
         }
 
         // Check if this piece is giving check to enemy king
