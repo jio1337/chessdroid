@@ -149,7 +149,9 @@ namespace ChessDroid.Services
                 // the move gives check (the opponent must answer it first) or captures at least as
                 // much as it leaves hanging (that's a trade, not a blunder).
                 string? hangsInfo = DetectUncoveredHangingPiece(board, tempBoard, destRank, destFile, targetPiece, isWhite);
-                if (hangsInfo != null)
+                // …unless the line loses nothing: then it took a slot the formatter frees too late
+                // (…Nxe4 Bxd8 Nxd2 "hangs queen" hid that the queen comes straight back).
+                if (hangsInfo != null && LineMaterialOutcome.PvLosesMaterial(bestMove, fen, pvs) != false)
                     reasons.Add(hangsInfo);
 
                 // Singular move detection
@@ -272,8 +274,14 @@ namespace ChessDroid.Services
                 // En passant is named as such: the move text (exf6) doesn't show it.
                 if (enPassant && reasons.Count < 2)
                     reasons.Add("takes en passant");
-                else if (targetPiece != '.' && reasons.Count < 2)
+                // Taking a piece outranks claims that say less: Nxe4 Bxd8 Nxd2 read only "creates threat
+                // on queen" when "hangs queen" and that had filled the slots. Tactics keep their place.
+                else if (targetPiece != '.' && (reasons.Count < 2 ||
+                         (ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(targetPiece)) >= 3 &&
+                          !reasons.Any(r => System.Text.RegularExpressions.Regex.IsMatch(r,
+                              "fork|pin|skewer|discovered|decoy|deflect|sacrific|exchange|zwischenzug|desperado|trap|removes|wins|captures|trades|double|overload|interference|promot|check|mate")))))
                 {
+                    int before = reasons.Count;
                     // Use SEE to determine if capture wins material
                     string? seeInfo = MoveEvaluation.DetectWinningCapture(board, srcRank, srcFile,
                         destRank, destFile, piece, targetPiece, isWhite);
@@ -292,6 +300,12 @@ namespace ChessDroid.Services
                         // Fallback to simple capture description
                         string capturedPiece = ChessUtilities.GetPieceName(PieceHelper.GetPieceType(targetPiece));
                         reasons.Add($"captures {capturedPiece}");
+                    }
+                    if (before >= 2)
+                    {
+                        string said = reasons[^1];
+                        reasons.RemoveAt(reasons.Count - 1);
+                        reasons.Insert(0, said);
                     }
                 }
 

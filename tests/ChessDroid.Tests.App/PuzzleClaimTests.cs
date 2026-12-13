@@ -435,4 +435,13 @@ public class PuzzleClaimTests
     [InlineData("r5k1/1p1q1pp1/p6p/2PP4/4Q3/8/5PPP/4R1K1 b - - 0 25", "a8e8", "e4e8 d7e8 e1e8", "+4.00")]
     public void AQueenTradeWithCheckIsNoFork(string fen, string setup, string solution, string eval)
         => Assert.DoesNotContain("fork", Explain(fen, setup, solution, eval));
+
+    // A capture's point went unsaid when lesser claims had filled the slots: …Nxe4 Bxd8 Nxd2 read
+    // "creates threat on queen" (a refuted "hangs queen" took a slot), Bxa3 Rxb1+ Qxb1 too.
+    // (Lichess 09DEx, 0C15U)
+    [Theory]
+    [InlineData("r2q1rk1/b1pn1ppp/p2p1n2/3P2B1/3PN3/5N2/P4PPP/1R1Q1RK1 w - - 3 18", "d1d2", "f6e4 g5d8 e4d2", "-4.00", "removes defender of queen")]
+    [InlineData("1n1q1rk1/2p2ppp/3b4/1r2p3/4Q3/P3PP2/1B4PP/1R2K1NR b K - 1 15", "d6a3", "b2a3 b5b1 e4b1", "+2.00", "wins bishop")]
+    public void TakingAPieceIsSaid(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
 }
