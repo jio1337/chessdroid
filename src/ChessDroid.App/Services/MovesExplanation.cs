@@ -999,6 +999,10 @@ namespace ChessDroid.Services
                 if (!string.IsNullOrEmpty(decoyInfo))
                     return decoyInfo;
 
+                var lureInfo = DetectLure(fen, movePlies, isWhite);
+                if (!string.IsNullOrEmpty(lureInfo))
+                    return lureInfo;
+
                 var deflectionInfo = DetectDeflection(fen, movePlies, isWhite);
                 if (!string.IsNullOrEmpty(deflectionInfo))
                     return deflectionInfo;
@@ -2493,6 +2497,58 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// A decoy that needn't be a sacrifice (Lichess's "attraction"): a king, queen or rook takes our
+        /// piece, the next move attacks it on that square, and the line comes out ahead by it: a king
+        /// drawn into a fork (…Rxc2 Kxc2 Ne3+ … Nxd1), a queen or rook taken where it landed (…Qxg5 Qxg5
+        /// Nf3+ … Nxg5). "decoys queen to g5".
+        /// </summary>
+        private static string? DetectLure(string fen, string[]? plies, bool isWhite)
+        {
+            try
+            {
+                if (plies == null || plies.Length < 5 || plies.Take(5).Any(m => m.Length < 4)) return null;
+                string square = plies[0].Substring(2, 2);
+                if (plies[1].Substring(2, 2) != square) return null;
+                int row = '8' - square[1], col = square[0] - 'a';
+
+                string[] parts = fen.Split(' ');
+                var board = ChessBoard.FromFEN(fen);
+                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
+                ChessRulesService.ApplyUciMove(board, plies[0], ref castling, ref ep);
+                ChessRulesService.ApplyUciMove(board, plies[1], ref castling, ref ep);
+                PieceType lured = PieceHelper.GetPieceType(board.GetPiece(row, col));
+                if (lured is not (PieceType.King or PieceType.Queen or PieceType.Rook)) return null;
+                if (plies[2].Substring(2, 2) == square) return null; // just taking back
+
+                // The next move attacks it there…
+                ChessRulesService.ApplyUciMove(board, plies[2], ref castling, ref ep);
+                int ar = '8' - plies[2][3], ac = plies[2][2] - 'a';
+                if (!ChessUtilities.CanAttackSquare(board, ar, ac, board.GetPiece(ar, ac), row, col)) return null;
+                if (lured == PieceType.King)
+                {
+                    // …as a fork: the same piece then takes another one it hit with the check. After an
+                    // even trade a plain check gives nothing away (Rxf8+ Kxf8 Rf1+ Qf7 Rxf7+ wins the
+                    // piece that blocked); a sacrifice is judged by DetectDecoy.
+                    int vr = '8' - plies[4][3], vc = plies[4][2] - 'a';
+                    char victim = board.GetPiece(vr, vc);
+                    if (plies[4].Substring(0, 2) != plies[2].Substring(2, 2) || victim == '.' || char.IsUpper(victim) == isWhite ||
+                        ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(victim)) < 3 ||
+                        !ChessUtilities.CanAttackSquare(board, ar, ac, board.GetPiece(ar, ac), vr, vc)) return null;
+                }
+                // …and a queen or rook is then taken on that square.
+                else if (plies[4].Substring(2, 2) != square) return null;
+
+                // The line must gain by it, a recapture on the last square counted.
+                var line = new List<string> { string.Join(' ', plies) };
+                int through = plies.Length > 5 && plies[5].Length >= 4 && plies[5].Substring(2, 2) == plies[4].Substring(2, 2) ? 6 : 5;
+                if (LineMaterialOutcome.NetAfter(plies[0], fen, line, through) is not int net || net <= 0 ||
+                    LineMaterialOutcome.NetAfter(plies[0], fen, line, 2) is not int afterBait || net <= afterBait) return null;
+                return $"decoys {ChessUtilities.GetPieceName(lured)} to {square}";
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.DetectLure"); return null; }
         }
 
         // DEFLECTION: the move forces an enemy piece off its post (a check it must answer, or

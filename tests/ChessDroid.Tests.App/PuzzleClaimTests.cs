@@ -321,4 +321,19 @@ public class PuzzleClaimTests
         if (named) Assert.Contains("zwischenzug (before recapturing knight)", exp);
         else Assert.DoesNotContain("zwischenzug", exp);
     }
+
+    // A decoy was only a king lured into check by a sacrifice. A queen lured onto a fork square
+    // (…Qxg5 Qxg5 Nf3+ … Nxg5, Lichess 00Kq4) and a king drawn out by an even trade and forked
+    // (…Rxc2 Kxc2 Ne3+ … Nxd1, 00Rmm) are decoys too.
+    [Theory]
+    [InlineData("r2qk3/5p1r/p1p1p3/1p1pP1p1/P1nP2Pn/2P2NB1/2P2P2/R1QR2K1 w q - 1 21", "f3g5", "d8g5 c1g5 h4f3 g1g2 f3g5", "-2.00", "decoys queen to g5")]
+    [InlineData("2rr2k1/5ppp/p7/1p1nP3/1B1P1PP1/PK5P/4R3/3R4 w - - 4 30", "e2c2", "c8c2 b3c2 d5e3 c2d3 e3d1", "-2.00", "decoys king to c2")]
+    public void ALureThatWinsMaterialIsADecoy(string fen, string setup, string solution, string eval, string claim)
+        => Assert.Contains(claim, Explain(fen, setup, solution, eval));
+
+    // Rxf8+ Kxf8 Rf1+ Ke7: rooks traded and a check, nothing won by it.
+    [Fact]
+    public void ATradeFollowedByACheckIsNoDecoy()
+        => Assert.DoesNotContain("decoy", ConsoleOutputFormatter.ComposeMoveLine("f1f8", "5rk1/8/8/8/8/8/8/3R1RK1 w - - 0 1",
+            new List<string> { "f1f8 g8f8 d1f1 f8e7 f1e1" }, "+5.00", "+5.00", includeThreats: true).explanation);
 }
