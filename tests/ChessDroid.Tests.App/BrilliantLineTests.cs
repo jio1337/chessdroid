@@ -50,4 +50,30 @@ public class BrilliantLineTests
         Assert.NotEqual(MoveQualityAnalyzer.MoveQuality.Brilliant, quality);
         Assert.NotEqual("!!", symbol);
     }
+
+    private static string AsShown(string fen, string line, string eval)
+    {
+        var pvs = new List<string> { line };
+        string move = line.Split(' ')[0];
+        var (brilliant, text) = ConsoleOutputFormatter.IsBrilliantMove(fen, move,
+            double.Parse(eval, System.Globalization.CultureInfo.InvariantCulture), null, pvs);
+        Assert.True(brilliant);
+        return ConsoleOutputFormatter.ComposeMoveLine(move, fen, pvs, eval, eval, includeThreats: true,
+            overrideExplanation: text).explanation;
+    }
+
+    // Found in live testing: "BRILLIANT sacrifices queen for decisive advantage" hid the decoy.
+    // The sacrifice keeps its "!!" and says what it's for.
+    [Fact]
+    public void ABrilliantSacrificeNamesTheTacticItServes()
+        => Assert.Equal("sacrifices queen, decoys queen to g5", AsShown(
+            "r2qk3/5p1r/p1p1p3/1p1pP1N1/P1nP2Pn/2P3B1/2P2P2/R1QR2K1 b q - 0 21",
+            "d8g5 c1g5 h4f3 g1g2 f3g5 d1h1 e8d7 g3f4 h7h1 a1h1", "-2.93"));
+
+    // 21.Nxf7 again: no named tactic in the line, so the plain text stays.
+    [Fact]
+    public void ABrilliantSacrificeWithoutANamedTacticKeepsItsText()
+        => Assert.StartsWith("sacrifices knight for ", AsShown(
+            "r1b2rk1/4ppb1/p1p3pp/q1PnP1NB/1pQ5/1P6/P2B1PPP/1NR2RK1 w - - 0 21",
+            "g5f7 g8f7 h5f3 c8e6 a2a3 a8b8", "+1.60"));
 }

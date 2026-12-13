@@ -422,6 +422,18 @@ namespace ChessDroid.Services
                 else if (m.Success && normal.StartsWith("forced checkmate", StringComparison.Ordinal))
                     explanation = $"sacrifices {m.Groups[1].Value}, {normal}";
             }
+            // Without a mate, name the tactic the sacrifice serves when the line shows one: …Qxg5 Qxg5
+            // Nf3+ … Nxg5 is "sacrifices queen, decoys queen to g5", not "for decisive advantage".
+            // Only claims judged from the line; attacks by a piece that gets taken aren't.
+            else if (showExplanation && !string.IsNullOrEmpty(overrideExplanation))
+            {
+                var m = System.Text.RegularExpressions.Regex.Match(overrideExplanation, @"^(?:sacrifices|leaves) (\w+)");
+                string? point = explain(firstMove, completeFen, pvs, evaluation).Split(", ").FirstOrDefault(LineTactic.IsMatch);
+                if (m.Success && point != null)
+                    explanation = point == "decoy sacrifice"
+                        ? $"decoy sacrifice ({m.Groups[1].Value})"
+                        : $"sacrifices {m.Groups[1].Value}, {point}";
+            }
 
             string threatsText = "";
             string defensesText = "";
@@ -636,6 +648,10 @@ namespace ChessDroid.Services
 
             return (cleanedExplanation, threatsText, defensesText);
         }
+
+        private static readonly System.Text.RegularExpressions.Regex LineTactic = new(
+            @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned)",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly System.Text.RegularExpressions.Regex AttackClaim = new(
             // Not "decoy sacrifice": a decoy is meant to be taken.
