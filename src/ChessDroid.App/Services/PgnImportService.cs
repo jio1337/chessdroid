@@ -9,7 +9,7 @@ namespace ChessDroid.Services
     {
         private static readonly Regex PgnEvalCommentRegex    = new(@"\[([+-]?\d+\.?\d*)\]", RegexOptions.Compiled);
         private static readonly Regex StripMovesRegex        = new(@",?\s*\d+\.", RegexOptions.Compiled);
-        private static readonly Regex MoveTokenPrefixRegex   = new(@"^\d+\.", RegexOptions.Compiled);
+        private static readonly Regex MoveTokenPrefixRegex   = new(@"^\d+\.+", RegexOptions.Compiled);
         private static readonly char[] SanTokenWhitespace = { ' ', '\t', '\r', '\n' };
 
         /// <summary>A PGN's [Opening "..."] tag; group 1 is its value ("ECO — Name" for the catalog's).</summary>
@@ -18,7 +18,8 @@ namespace ChessDroid.Services
         /// <summary>The SAN moves of a move text ("1. e4 e5 2. Nf3"), without move numbers or a result.</summary>
         public static List<string> FilterSanTokens(string sanMoves)
             => sanMoves.Split(SanTokenWhitespace, StringSplitOptions.RemoveEmptyEntries)
-                       .Where(t => !MoveTokenPrefixRegex.IsMatch(t) &&
+                       .Select(t => MoveTokenPrefixRegex.Replace(t, ""))   // "1." goes, "1.h4" keeps its move
+                       .Where(t => t != "" &&
                                     t != "1-0" && t != "0-1" && t != "1/2-1/2" && t != "*")
                        .ToList();
 
