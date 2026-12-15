@@ -131,6 +131,16 @@ public class AnalysisBoardFormTests
         Assert.Equal(StartFen, d.Fen);
     });
 
+    // A Shift held by whoever is using the computer used to fail the test above at random.
+    [Fact]
+    public void AHeldShiftDoesNotDisturbTheTestsKeys() => FormTestHost.Run(d =>
+    {
+        d.ImportPgn(KingsGambit);
+        FormDriver.HoldShift();
+        d.PressKeyInMoveList(Keys.Right);
+        Assert.Equal("e4", d.CurrentSan);
+    });
+
     [Fact]
     public void LoadFenSetsTheBoardAndPicksTheVariant() => FormTestHost.Run(d =>
     {

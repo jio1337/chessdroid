@@ -70,10 +70,38 @@ internal sealed class FormDriver
     {
         var list = Get<ListBox>("moveListBox");
         list.Focus();
+        ReleaseModifierKeys();
         PostMessage(list.Handle, 0x0100, (IntPtr)(int)key, IntPtr.Zero);   // WM_KEYDOWN
         PostMessage(list.Handle, 0x0101, (IntPtr)(int)key, IntPtr.Zero);   // WM_KEYUP
         Application.DoEvents();
     }
+
+    /// <summary>
+    /// Shift, Ctrl and Alt up, for this thread only: one held on the real keyboard turned a
+    /// posted Right into Shift+Right, which isn't a shortcut.
+    /// </summary>
+    private static void ReleaseModifierKeys()
+    {
+        var keys = new byte[256];
+        if (!GetKeyboardState(keys)) return;
+        foreach (int vk in new[] { 0x10, 0x11, 0x12, 0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5 }) keys[vk] = 0;
+        SetKeyboardState(keys);
+    }
+
+    /// <summary>Holds Shift down as this thread sees it (not on the real keyboard).</summary>
+    public static void HoldShift()
+    {
+        var keys = new byte[256];
+        GetKeyboardState(keys);
+        keys[0x10] = 0x80;
+        SetKeyboardState(keys);
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetKeyboardState(byte[] state);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetKeyboardState(byte[] state);
 
     public bool MoveListFocused => Get<ListBox>("moveListBox").Focused;
 
