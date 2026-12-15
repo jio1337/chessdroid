@@ -1892,7 +1892,66 @@ namespace ChessDroid.Services
                 return $"sets up fork (wins {fork.Won})";
             if (DiscoveryAt(fen, plies, at) is { } discovery)
                 return $"sets up discovered attack (wins {discovery.Won})";
+            if (PinAt(fen, plies, at) is string pinned)
+                return $"sets up pin (wins {pinned})";
             return null;
+        }
+
+        /// <summary>
+        /// The move at ply <paramref name="at"/> pins a piece (not a pawn) to its king, and our next
+        /// move or the one after takes it where it stands, coming out ahead: Qh8+ Kxh8 ... Rb1 Rc8 Rxc1.
+        /// Returns what that wins. Not a check, and not a pin that was there already.
+        /// </summary>
+        private static string? PinAt(string fen, string[] plies, int at)
+        {
+            try
+            {
+                if (plies.Length < at + 3 || plies.Take(at + 1).Any(m => m.Length < 4)) return null;
+                var before = BoardAfter(fen, plies, at);
+                var board = BoardAfter(fen, plies, at + 1);
+                int pr = '8' - plies[at][3], pc = plies[at][2] - 'a';
+                char pinner = board.GetPiece(pr, pc);
+                if (PieceHelper.GetPieceType(pinner) is not (PieceType.Queen or PieceType.Rook or PieceType.Bishop)) return null;
+                bool white = char.IsUpper(pinner);
+                if (ChessUtilities.IsKingInCheck(board, !white)) return null; // a check, not a pin
+                var (kr, kc) = board.GetKingPosition(!white);
+                if (kr < 0) return null;
+                int dr = Math.Sign(kr - pr), dc = Math.Sign(kc - pc);
+                if (!(pr == kr || pc == kc || Math.Abs(kr - pr) == Math.Abs(kc - pc))) return null;
+                if ((dr != 0 && dc != 0) != (PieceHelper.GetPieceType(pinner) != PieceType.Rook) &&
+                    PieceHelper.GetPieceType(pinner) != PieceType.Queen) return null;
+                // Exactly one piece of theirs between the pinner and the king.
+                int er = -1, ec = -1;
+                for (int r = pr + dr, c = pc + dc; (r, c) != (kr, kc); r += dr, c += dc)
+                {
+                    char q = board.GetPiece(r, c);
+                    if (q == '.') continue;
+                    if (er >= 0 || char.IsUpper(q) == white) return null;
+                    (er, ec) = (r, c);
+                }
+                if (er < 0) return null;
+                char pinned = board.GetPiece(er, ec);
+                PieceType type = PieceHelper.GetPieceType(pinned);
+                if (ChessUtilities.GetPieceValue(type) < 3) return null;
+                // New: before the move, taking that piece away didn't uncover a check.
+                using (var pooled = BoardPool.Rent(before))
+                {
+                    pooled.Board.SetPiece(er, ec, '.');
+                    if (ChessUtilities.IsKingInCheck(pooled.Board, !white)) return null;
+                }
+                string square = ChessUtilities.GetSquareName(er, ec);
+                for (int k = at + 2; k <= at + 4 && k < plies.Length; k += 2)
+                {
+                    if (plies[k].Length < 4 || plies[k - 1].Length < 4) return null;
+                    var pre = BoardAfter(fen, plies, k);
+                    if (pre.GetPiece(er, ec) != pinned) return null; // it got away, or was traded off
+                    if (plies[k].Substring(2, 2) != square) continue;
+                    PieceType ours = PieceHelper.GetPieceType(pre.GetPiece('8' - plies[k][1], plies[k][0] - 'a'));
+                    return GainAt(fen, plies, k, at, type, ours);
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.PinAt"); return null; }
         }
 
         /// <summary>

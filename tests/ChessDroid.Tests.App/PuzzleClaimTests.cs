@@ -505,4 +505,20 @@ public class PuzzleClaimTests
     [Fact]
     public void NoPinnedPieceClaimWhenThePieceIsntPinned()
         => Assert.DoesNotContain("can't take", Explain("r2q1rk1/p3bpp1/2pp1nb1/4p1Q1/8/5N1P/PPP3P1/R1B2RK1 b - - 0 18", "f6e4", "g5g6 d8b6 g1h2", "+2.00"));
+
+    // A pin a move later that wins the pinned piece. Rxd5 Rxd5 Bb3 Kf8 Bxd5: the bishop pins the
+    // rook to the king and takes it (Lichess 00W5B). …Rd2+ Kc1 Rc8 Rd1 Rcxc2+: the rook pins the
+    // knight and takes it (00x5X).
+    [Theory]
+    [InlineData("1r4k1/p5pp/5p2/2Rb4/1P4P1/P2r4/3P3P/3B1RK1 b - - 3 34", "d3d2", "c5d5 d2d5 d1b3 g8f8 b3d5", "+2.00", "sets up pin (wins rook)")]
+    [InlineData("7r/Bp1k1ppp/b7/4P3/1b1N4/8/PP3rPP/R2K3R w - - 0 19", "d4c2", "f2d2 d1c1 h8c8 h1d1 c8c2", "-4.00", "sets up pin (wins knight)")]
+    public void APinLaterInTheLineIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // …Rb2 Rh3 Ree2: the bishop on g2 was pinned before …Ree2, so that's no new pin.
+    [Fact]
+    public void APinThatWasThereAlreadyIsNotSetUp()
+        => Assert.DoesNotContain("sets up pin", ConsoleOutputFormatter.ComposeMoveLine("e2b2",
+            "8/1p5R/5k2/p1p3p1/P1P1p1P1/1P6/4r1BK/4r3 b - - 0 33",
+            new List<string> { "e2b2 h7h3 e1e2 h2g1 e2g2 g1f1 g2f2 f1e1" }, "-11.67", "-11.67", includeThreats: true).explanation);
 }
