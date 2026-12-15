@@ -203,10 +203,13 @@ disposed: `FormClosing` can be cancelled, and events can still arrive after it.
 ## How analysis works
 
 1. A move is made, or the user steps to another move. `AnalysisController.TriggerAsync` runs,
-   unless the mode says otherwise (a bot's turn, Challenge mode, auto-play, an open Training panel).
+   unless the mode says otherwise (a bot's turn, Challenge mode, an open Training panel). During auto-play only the eval bar
+   and the graph follow.
 2. Book moves and their arrows are shown straight away, before the engine starts.
 3. A cached result for the position (keyed by FEN without the move counters) is shown at once.
-   The cache is also filled by a game review and by a PGN's saved analysis.
+   The cache is also filled by a game review, an engine match's judge, auto-play and a PGN's
+   saved analysis. Lines a match or auto-play cut short (`CachedAnalysis.Provisional`) are shown
+   at their own depth, and the side engine then searches them to the full depth.
 4. Otherwise `ChessEngineService` searches, either to a fixed depth or continuously, streaming
    depth by depth.
 5. `ConsoleOutputFormatter` writes each line: its evaluation, the line, and the explanation

@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.25.0] - 2026-12-15
+
+What chessdroid already knows about a position is now shown instead of searched again. After an
+engine match, a game review or auto-play, stepping back through the game shows each move's lines and
+explanation at once, and the eval bar follows auto-play. The explanations name more pins and the
+tactics a quiet move sets up. The suite grew from 1,144 to 1,183 tests.
+
+### Added
+- **The eval bar follows auto-play** — each step shows the eval already known for the move, or a quick search's until the next step. The bar used to stand still until auto-play stopped. It doesn't move in Challenge mode, where it would give hints.
+- **Pins that stop a capture** — "wins bishop, pinned pawn on f7 can't take back" when the moved piece could be taken if the attacker weren't pinned to its king.
+- **Pins later in the line** — "sets up pin (wins knight)" when a later move pins a piece and the line then wins it. On the Lichess puzzles, pins named went from 16% to 22%.
+- **Tactics a quiet move sets up** — "sets up fork" and "sets up skewer" no longer need a check, a capture or bait first. The quiet move gets the credit only when the tactic wouldn't work without it.
+
+### Changed
+- **Engine matches keep their analysis** — the judge's lines are kept for every move, not only its eval, so the moves show "(cached)" when you step back. Moves played too fast to reach your analysis depth show the depth they did reach, then are searched to the full depth in the background once the match is over.
+- **Auto-play keeps its analysis too**, in the same way.
+- **Win/draw/loss comes from the engine** — the "Position:" header shows the engine's own numbers for the best line. It used to show an estimate from the eval, which is now only for engines that don't report any.
+
+### Fixed
+- After a game review at a lower depth than the one in Settings, the first move you clicked emptied the cache, and every move was analysed again.
+- 20 openings in the catalog couldn't be trained ("Could not parse the opening line.") and were cut short in engine matches, because their moves are written without a space after the number ("1.h4").
+- With a single engine line, a mate score could show win and loss the wrong way round in the header.
+- In Chess960 games, the second engine that grades the game's own move wasn't told the game was Chess960.
+
+---
+
 ## [3.24.0] - 2026-12-13
 
 The move explanations, checked against 20,000 Lichess puzzles and their theme tags, now name most of
