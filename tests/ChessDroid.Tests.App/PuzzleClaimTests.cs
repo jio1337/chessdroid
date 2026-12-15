@@ -491,4 +491,18 @@ public class PuzzleClaimTests
     public void NoSetupBeyondAQuietMovesNextMoveOrAfterACapturingReply(string move, string fen, string line, string eval)
         => Assert.DoesNotContain("sets up", ConsoleOutputFormatter.ComposeMoveLine(move, fen,
             new List<string> { line }, eval, eval, includeThreats: true).explanation);
+
+    // Why the move is safe: the piece that would take it is pinned to its king. Qxg6, and the
+    // f7-pawn can't take back past Bb3 (Lichess 00Knu); Qf8, and the bishop on g7 can't take
+    // past Rf7 (00kZO).
+    [Theory]
+    [InlineData("r2q1rk1/p3bpp1/2pp1nb1/4p1Q1/8/1B3N1P/PPP3P1/R1B2RK1 b - - 0 18", "f6e4", "g5g6 d8b6 g1h2", "pinned pawn on f7 can't take back")]
+    [InlineData("3Q4/4rRbk/p1qp2p1/1p2r2p/2p1P1bP/6N1/PP4P1/1B3R1K b - - 11 37", "c6d7", "d8f8 e7f7 f1f7 d7f7 f8f7", "pinned bishop on g7 can't take")]
+    public void APinnedPieceThatCantTakeIsNamed(string fen, string setup, string solution, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, "+2.00"));
+
+    // Without the bishop on b3 the f7-pawn isn't pinned, so nothing explains Qxg6 that way.
+    [Fact]
+    public void NoPinnedPieceClaimWhenThePieceIsntPinned()
+        => Assert.DoesNotContain("can't take", Explain("r2q1rk1/p3bpp1/2pp1nb1/4p1Q1/8/5N1P/PPP3P1/R1B2RK1 b - - 0 18", "f6e4", "g5g6 d8b6 g1h2", "+2.00"));
 }

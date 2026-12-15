@@ -573,6 +573,17 @@ namespace ChessDroid.Services
                     promotionAdded = true; // like a promotion, it takes no slot from the others
                 }
 
+                // Why the move is safe: the piece that would take it is pinned to its king (Qxg6, the
+                // f7-pawn pinned by Bb3). It explains the move rather than adding to it, so it takes no slot.
+                if (!reasons.Any(r => r.Contains("pinned", StringComparison.Ordinal)) &&
+                    PinnedCantTake(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is { } cantTake &&
+                    !reasons.Any(r => r.StartsWith($"pins {cantTake.Piece}", StringComparison.Ordinal)))
+                {
+                    reasons.RemoveAll(r => r == evalFiller);
+                    reasons.Add(cantTake.Text);
+                    promotionAdded = true;
+                }
+
                 // An en passant capture a move or two later: the move text never shows it (Rf3 f5 exf6).
                 if (!reasons.Any(r => r.Contains("en passant", StringComparison.Ordinal)) &&
                     EnPassantInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string later)
@@ -1776,6 +1787,49 @@ namespace ChessDroid.Services
                 return null;
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EnPassantInLine"); return null; }
+        }
+
+        /// <summary>
+        /// The moved piece stands where an enemy piece attacks it, and that piece can't take because it's
+        /// pinned to its king: "pinned pawn on f7 can't take back". Only when taking would otherwise pay
+        /// (the moved piece is worth more, or nothing of ours guards it), the line doesn't take, and the
+        /// line comes out ahead.
+        /// </summary>
+        private static (string Text, string Piece)? PinnedCantTake(string fen, string? pv)
+        {
+            try
+            {
+                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null || plies.Length < 2 || plies[0].Length < 4 || plies[1].Length < 4) return null;
+                bool moverWhite = fen.Split(' ').ElementAtOrDefault(1) == "w";
+                var before = ChessBoard.FromFEN(fen);
+                var board = BoardAfter(fen, plies, 1);
+                int dr = '8' - plies[0][3], dc = plies[0][2] - 'a';
+                char moved = board.GetPiece(dr, dc);
+                if (moved == '.' || char.IsUpper(moved) != moverWhite || PieceHelper.GetPieceType(moved) == PieceType.King) return null;
+                if (ChessUtilities.IsKingInCheck(board, !moverWhite)) return null; // a check comes first
+                if (plies[1].Substring(2, 2) == plies[0].Substring(2, 2)) return null; // the line takes it anyway
+                bool capture = before.GetPiece(dr, dc) != '.';
+                int movedValue = ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(moved));
+                bool guarded = ChessUtilities.IsSquareDefended(board, dr, dc, moverWhite);
+                for (int r = 0; r < 8; r++)
+                    for (int c = 0; c < 8; c++)
+                    {
+                        char e = board.GetPiece(r, c);
+                        if (e == '.' || char.IsUpper(e) == moverWhite || PieceHelper.GetPieceType(e) == PieceType.King) continue;
+                        if (!ChessUtilities.CanAttackSquare(board, r, c, e, dr, dc)) continue;
+                        if (guarded && ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(e)) >= movedValue) continue;
+                        var after = ChessBoard.FromFEN(board.ToFEN());
+                        after.SetPiece(dr, dc, e);
+                        after.SetPiece(r, c, '.');
+                        if (!ChessUtilities.IsKingInCheck(after, !moverWhite)) return null; // this one can take
+                        if (LineMaterialOutcome.LineNet(plies[0], fen, new List<string> { pv! }) is not > 0) return null;
+                        string name = ChessUtilities.GetPieceName(PieceHelper.GetPieceType(e));
+                        return ($"pinned {name} on {ChessUtilities.GetSquareName(r, c)} can't take{(capture ? " back" : "")}", name);
+                    }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.PinnedCantTake"); return null; }
         }
 
         /// <summary>The board after the first <paramref name="count"/> plies of the line.</summary>
