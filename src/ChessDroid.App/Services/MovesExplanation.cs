@@ -1810,20 +1810,55 @@ namespace ChessDroid.Services
                     bool forcing = board.GetPiece('8' - plies[at - 2][3], plies[at - 2][2] - 'a') != '.';
                     ChessRulesService.ApplyUciMove(board, plies[at - 2], ref castling, ref ep);
                     forcing |= plies[at - 1].Substring(2, 2) == plies[at - 2].Substring(2, 2); // bait they take: Bb5 Qxb5 Nc7+
-                    if (!forcing && !ChessUtilities.IsKingInCheck(board, !moverWhite)) return null;
+                    forcing |= ChessUtilities.IsKingInCheck(board, !moverWhite);
+                    // A quiet first move counts when the tactic needs it: Nd6 Rgf8 Nxf7+ (the knight it moved),
+                    // Rah8 Rg2 Rh1+ (the rook behind it). Checked below by taking the quiet move back.
+                    if (!forcing && at != 2) return null;
+                    // After a quiet move, a reply that takes something changes the position on its own.
+                    bool replyTakes = board.GetPiece('8' - plies[at - 1][3], plies[at - 1][2] - 'a') != '.';
                     ChessRulesService.ApplyUciMove(board, plies[at - 1], ref castling, ref ep);
-                    if (SkewerAt(fen, plies, at) is { } skewer && skewer.Won != "pawn")
-                        return $"sets up skewer (wins {skewer.Won})";
-                    if (DiscoveredCheckAt(fen, plies, at) is string won)
-                        return $"sets up discovered check (wins {won})";
-                    if (ForkAt(fen, plies, at) is { } fork)
-                        return $"sets up fork (wins {fork.Won})";
-                    if (DiscoveryAt(fen, plies, at) is { } discovery)
-                        return $"sets up discovered attack (wins {discovery.Won})";
+                    if (!forcing)
+                        return !replyTakes && TacticAt(fen, plies, at) is string quietTactic
+                            && !WorksWithoutQuietMove(board, plies, moverWhite) ? quietTactic : null;
+                    if (TacticAt(fen, plies, at) is string tactic) return tactic;
                 }
                 return null;
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.SetupInLine"); return null; }
+        }
+
+        /// <summary>The skewer, fork or discovery the line plays at ply <paramref name="at"/>, worth more than a pawn.</summary>
+        private static string? TacticAt(string fen, string[] plies, int at)
+        {
+            if (SkewerAt(fen, plies, at) is { } skewer && skewer.Won != "pawn")
+                return $"sets up skewer (wins {skewer.Won})";
+            if (DiscoveredCheckAt(fen, plies, at) is string won)
+                return $"sets up discovered check (wins {won})";
+            if (ForkAt(fen, plies, at) is { } fork)
+                return $"sets up fork (wins {fork.Won})";
+            if (DiscoveryAt(fen, plies, at) is { } discovery)
+                return $"sets up discovered attack (wins {discovery.Won})";
+            return null;
+        }
+
+        /// <summary>
+        /// Whether the tactic at ply 2 would work just as well had the first (quiet) move not been played:
+        /// the piece goes back to its square on the board after the reply. If so, the tactic was there anyway
+        /// and isn't the point of the move. Castling and squares the reply took over count as needed.
+        /// </summary>
+        private static bool WorksWithoutQuietMove(ChessBoard afterReply, string[] plies, bool moverWhite)
+        {
+            string first = plies[0];
+            if (first.Length != 4) return false;
+            int fr = '8' - first[1], fc = first[0] - 'a', tr = '8' - first[3], tc = first[2] - 'a';
+            char piece = afterReply.GetPiece(tr, tc);
+            if (piece == '.' || char.IsUpper(piece) != moverWhite || afterReply.GetPiece(fr, fc) != '.') return false;
+            if (PieceHelper.GetPieceType(piece) == PieceType.King && Math.Abs(tc - fc) > 1) return false;
+            var alt = ChessBoard.FromFEN(afterReply.ToFEN());
+            alt.SetPiece(fr, fc, piece);
+            alt.SetPiece(tr, tc, '.');
+            string altFen = $"{alt.ToFEN()} {(moverWhite ? "w" : "b")} - - 0 1";
+            return TacticAt(altFen, plies[2..], 0) != null;
         }
 
         // Check if this piece is giving check to enemy king

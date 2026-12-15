@@ -460,4 +460,35 @@ public class PuzzleClaimTests
         => Assert.DoesNotContain("en passant", ConsoleOutputFormatter.ComposeMoveLine("g1h1",
             "rnbqk1nr/pppp1ppp/8/4P3/2B4b/2N2N2/PPPP3p/R1BQ1RK1 w kq - 0 9",
             new List<string> { "g1h1 d7d5 e5d6 c7d6 d1e2 h4e7 f3g5 g8f6" }, "+2.60", "+2.60", includeThreats: true).explanation);
+
+    // A quiet move whose piece goes on to make the tactic. Nc4 Rhh8 Nb6+ Kb7 Nxc8: the knight
+    // it moved forks king and rook (Lichess 01QsE). Qf6 Kf8 Qh8+ Ke7 Qxc8: the queen it moved
+    // skewers king and rook (04Qju). Bd5 Kg8 Re1+ Kh8 Rxd1: the bishop's move opens the e-file
+    // for a discovered check (04Czu). Before, all three were named only by their first move.
+    [Theory]
+    [InlineData("k1r5/P1p5/3p1p1r/3Pp2p/4P3/8/3N2PP/R5K1 b - - 1 35", "c7c6", "d2c4 h6h8 c4b6 a8b7 b6c8", "+4.00", "sets up fork (wins rook)")]
+    [InlineData("b4rk1/P4p1p/3bp1p1/1qn5/2pB3Q/8/1P4PP/R3R1K1 b - - 3 31", "f8c8", "h4f6 g8f8 f6h8 f8e7 h8c8", "+2.00", "sets up skewer (wins rook)")]
+    [InlineData("5rk1/p5bp/4R1p1/2p3B1/P1PpB3/6P1/6KP/3r4 b - - 4 40", "g8f7", "e4d5 f7g8 e6e1 g8h8 e1d1", "+2.00", "sets up discovered check (wins rook)")]
+    public void AQuietMoveThatSetsUpATacticNamesIt(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // …Kd8 Ne3 Bg4+ Kf2 Bxd1: Bg4+ wins the queen whether or not the king moves first, so it
+    // isn't the point of …Kd8.
+    [Fact]
+    public void ATacticThatWasThereAnywayIsNotCreditedToTheQuietMove()
+        => Assert.DoesNotContain("skewer", ConsoleOutputFormatter.ComposeMoveLine("e8d8",
+            "rnb1k1nr/ppp1qp2/8/1B1P3p/3b1pNP/5K2/PPPP2P1/RNBQ3R b kq - 0 10",
+            new List<string> { "e8d8 g4e3 c8g4 f3f2 g4d1 b1a3 d1g4 a3c4" }, "-7.54", "-7.54", includeThreats: true).explanation);
+
+    // After a quiet move only the next move counts, and only if the reply took nothing.
+    // Qe2 Rxf3 Qxf3 Kxh7 Qd3+: the check two moves on has nothing to do with Qe2. Na4 Nxe5 Nxe5:
+    // what follows comes from Black's capture. …Nb5 Bxh8 Nxc3: the knight forks queen and rook,
+    // but only after White has taken a rook.
+    [Theory]
+    [InlineData("c2e2", "r2q1r1k/pp1bn1pB/1b2p2p/n1p5/8/B1N2N2/P1Q2PPP/3R1RK1 w - - 0 18", "c2e2 f8f3 e2f3 h8h7 f3d3 e7f5 d3d7 f5d4", "+0.28")]
+    [InlineData("c3a4", "2bqnrk1/1r2ppbp/2np2p1/4P3/1p5B/2N2N2/PP2BPPP/R2QR1K1 w - - 0 15", "c3a4 c6e5 f3e5 g7e5 e2a6 b7c7 e1e5 c8a6", "-0.53")]
+    [InlineData("d6b5", "qr3rkb/p1p2p1p/2bnpBp1/3p4/1P1P1PP1/2P1N2N/Q3P2P/1RK2R1B b - - 0 13", "d6b5 f6h8 b5c3 a2b2 c3b1 h8f6 c6a4 b2b1", "+2.20")]
+    public void NoSetupBeyondAQuietMovesNextMoveOrAfterACapturingReply(string move, string fen, string line, string eval)
+        => Assert.DoesNotContain("sets up", ConsoleOutputFormatter.ComposeMoveLine(move, fen,
+            new List<string> { line }, eval, eval, includeThreats: true).explanation);
 }
