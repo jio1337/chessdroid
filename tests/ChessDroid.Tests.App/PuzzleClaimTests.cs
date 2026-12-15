@@ -521,4 +521,65 @@ public class PuzzleClaimTests
         => Assert.DoesNotContain("sets up pin", ConsoleOutputFormatter.ComposeMoveLine("e2b2",
             "8/1p5R/5k2/p1p3p1/P1P1p1P1/1P6/4r1BK/4r3 b - - 0 33",
             new List<string> { "e2b2 h7h3 e1e2 h2g1 e2g2 g1f1 g2f2 f1e1" }, "-11.67", "-11.67", includeThreats: true).explanation);
+
+    // A deflection now: the taker leaves what it guarded. h6+ Kxh6 Rxf8 (Lichess 03VQT) was hidden by
+    // "advances passed pawn"; Re1+ Kxe1 Qxe3+ (07hJ5) only said "decoy sacrifice"; …Qxa6 Rxa6 c1=Q
+    // (05qKk) takes the rook off the promotion square.
+    [Theory]
+    [InlineData("6r1/1pp3k1/3p4/p2Pp1pP/2P1n1P1/P7/1P4K1/5R2 b - - 0 36", "g8f8", "h5h6 g7h6 f1f8", "+2.00", "deflects king from defending rook")]
+    [InlineData("7Q/4kpp1/p1p1p3/P1q2b2/2B5/3PRPp1/1PP1K1P1/r7 w - - 0 29", "h8g7", "a1e1 e2e1 c5e3", "-4.00", "decoy sacrifice, deflects king from defending rook")]
+    [InlineData("k7/b1p2p2/Qnn5/1R1r1N1p/8/3q1NP1/2p3PK/R7 w - - 4 33", "b5d5", "d3a6 a1a6 c2c1q", "-2.00", "deflects rook from guarding c1")]
+    public void ADeflectionTheLinePlaysOutIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // …and one a move later: h4+ Kf5 g4+ Kxg4 Qxf6 (Lichess 00TLz).
+    [Fact]
+    public void ADeflectionLaterInTheLineIsNamed()
+        => Assert.Contains("sets up deflection (wins queen)",
+            Explain("8/p3Q2p/6p1/4p1k1/5q2/8/Pr4PP/6K1 b - - 1 36", "f4f6", "h2h4 g5f5 g2g4 f5g4 e7f6", "+2.00"));
+
+    // R1e7+ Qxe7 Rxe7+ Kxe7 Nxc6+ also deflects the king, but the fork says more (Lichess 01l3i).
+    [Fact]
+    public void ALaterForkIsNamedBeforeADeflection()
+    {
+        string exp = Explain("r3R3/Q1pk1p2/1pbp4/6qp/3N4/7P/PPP5/1K2R3 b - - 0 32", "a8a7", "e1e7 g5e7 e8e7 d7e7 d4c6 e7d7 c6a7", "+2.00");
+        Assert.Contains("sets up fork (wins rook)", exp);
+        Assert.DoesNotContain("deflection", exp);
+    }
+
+    // What the first move does for the mate: Qg8+ Rxg8 Nf7# takes the rook off f7 (Lichess 08Xtt);
+    // …Qxf2+ Rxf2 Rxe1+ takes it off e1 (02cVl).
+    [Theory]
+    [InlineData("r2q1r1k/1b1np1bp/p1npQ1p1/1p4N1/3P4/1B5P/PP3PP1/RNBR2K1 b - - 2 15", "c6d4", "e6g8 f8g8 g5f7", "Mate in +2", "deflects rook from guarding f7, forced checkmate")]
+    [InlineData("2k1rr2/1ppb4/1pnp1q2/3Q2p1/PP1N4/2P3Pp/4RPBP/4R1K1 w - - 0 23", "g2h1", "f6f2 e2f2 e8e1 f2f1 e1f1", "Mate in -3", "deflects rook from defending rook, forced checkmate")]
+    public void ADeflectionThatMatesIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // Qg6+ Kh8 Qxh6#: the king just steps aside, off a pawn. Not worth the words. (Lichess 08jRp)
+    [Fact]
+    public void AKingSteppingAsideInAMateIsNoDeflection()
+        => Assert.DoesNotContain("deflects", Explain("r4rk1/1pp1N3/3p3p/3Pq1p1/2P1Qp2/P6P/4BPPK/8 b - - 3 25", "g8g7", "e4g6 g7h8 g6h6", "Mate in +2"));
+
+    // The moved piece gives check and the piece that would take it is pinned: …Nf3+, the g2-pawn pinned
+    // by the queen on f2 (Lichess 0Aehj), Nd6# with the d7-rook pinned by the queen (0CJLB).
+    [Theory]
+    [InlineData("5bk1/8/6Pp/4Q1n1/3Pp2N/2P3P1/PP3qPK/8 w - - 4 38", "h4f5", "g5f3 h2h3 f3e5", "-4.00", "pinned pawn on g2 can't take")]
+    [InlineData("3qkbnr/p2r1ppp/2Q1p3/1NPpP3/8/2P1B3/P4PK1/1R3R2 b k - 0 19", "g8e7", "b5d6", "Mate in +1", "forced checkmate (smothered mate in 1), pinned rook on d7 can't take")]
+    public void APinnedPieceThatCantTakeACheckIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // …Rxe3 Qxe3 Bc5 Qxc5 Rxc5: the pinned queen takes the bishop and is lost for it. (Lichess 05cFH)
+    [Fact]
+    public void AQueenPinnedLaterThatTakesThePinnerIsNamed()
+        => Assert.Contains("sets up pin (wins queen for bishop)",
+            Explain("2r3k1/p4ppp/3b4/3pr3/8/3QB1Pq/PPP2P1P/R4RK1 w - - 4 22", "f2f4", "e5e3 d3e3 d6c5 e3c5 c8c5", "-4.00"));
+
+    // …Bg5 pins the queen itself: the pin isn't announced a second time. (Lichess 0C8g0)
+    [Fact]
+    public void APinMadeNowIsNotAlsoSetUp()
+    {
+        string exp = Explain("r1bq1k1r/pp3p2/2nN1bpp/2P1p3/3p4/4P3/PPPQ1PPP/2KR1BNR w - - 2 12", "e3d4", "f6g5 f2f4 g5f4 d2f4 e5f4", "-4.00");
+        Assert.Contains("pins queen to king", exp);
+        Assert.DoesNotContain("sets up pin", exp);
+    }
 }
