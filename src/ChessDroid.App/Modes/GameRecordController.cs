@@ -341,7 +341,7 @@ namespace ChessDroid.Modes
                 host.CancelClassification();
                 board.LoadFEN(game.StartFen);
                 host.ClearMoveList();
-                analysis.Cache.Clear();
+                analysis.ClearCache();
                 analysis.Review = null;
                 analysis.ReviewLookup = null;
                 // Its "[← Game Review]" link went nowhere after another game was loaded.
@@ -497,7 +497,7 @@ namespace ChessDroid.Modes
             if (!string.IsNullOrEmpty(comment)) fullToken += " " + comment;
 
             string posKey = AnalysisController.PositionKey(node.FEN);
-            if (analysis.Cache.TryGetValue(posKey, out var cachedEntry) && cachedEntry.Depth > 0)
+            if (analysis.Cache.TryGetValue(posKey, out var cachedEntry) && cachedEntry.Depth > 0 && !cachedEntry.Provisional)
                 fullToken += " " + PgnImportService.SerializeCachedAnalysis(cachedEntry);
 
             return fullToken;

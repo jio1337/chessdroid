@@ -840,6 +840,17 @@ internal sealed class FormDriver
             await WaitForAnalysisAsync();
     }
 
+    /// <summary>Takes the analysis engine's process away: from here on only what is already known can be shown.</summary>
+    public void StopAnalysisEngineProcess() => Get<ChessDroid.Services.ChessEngineService>("engineService").Dispose();
+
+    private ChessDroid.Models.CachedAnalysis CurrentCached
+        => Analysis.Cache[ChessDroid.Modes.AnalysisController.PositionKey(Tree.CurrentNode.FEN)];
+    /// <summary>Match positions whose judge was cut short and that still wait for the full depth.</summary>
+    public int ProvisionalCount => Analysis.Cache.Values.Count(a => a.Provisional);
+    public int CurrentLineCount => CurrentCached.PVs.Count;
+    public double? CurrentCachedEval => ChessDroid.Services.MovesExplanation.ParseEvaluation(CurrentCached.Evaluation);
+    public double? CurrentNodeEval => Tree.CurrentNode.Evaluation;
+
     /// <summary>Does <paramref name="action"/> (a move, a key, loading a position) and waits for the new position's analysis.</summary>
     public Task AnalyseAfter(Action action)
     {

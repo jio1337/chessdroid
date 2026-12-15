@@ -137,6 +137,9 @@ namespace ChessDroid
         void IMatchHost.CancelReview() => CancelClassification();
         void IMatchHost.SetNavigating(bool on) => isNavigating = on;
         void IMatchHost.ShowEval(string eval) => UpdateEvalBar(eval);
+        void IMatchHost.KeepAnalysis(string fen, CachedAnalysis analysis) => _analysis.Keep(fen, analysis);
+        void IMatchHost.FinishAnalysis() => _analysis.FinishMatch(moveTree);
+        void IMatchHost.RefreshEvalGraph() => RefreshEvalGraph();
         void IMatchHost.ShowPlayers(EngineProfile? white, EngineProfile? black, string whiteFile, string blackFile)
             => SetEngineInfoLabels(white, black, whiteFile, blackFile);
         void IMatchHost.ShowClocks(long whiteMs, long blackMs, bool whiteToMove) => UpdateClockDisplay(whiteMs, blackMs, whiteToMove);
@@ -152,7 +155,7 @@ namespace ChessDroid
         void IMatchHost.ClearForNewGame(bool refillMoveList)
         {
             moveListBox.ClearMoves();
-            _analysis.Cache.Clear();
+            _analysis.ClearCache();
             _analysis.ClearBookArrows();
             if (refillMoveList)
             {

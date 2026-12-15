@@ -595,8 +595,7 @@ namespace ChessDroid.Services
                                 evaluations[mpvIndex - 1] = evalStr;
                                 // The engine sends WDL from the side to move's point of view; store it as White's,
                                 // like the evaluations. It belongs to this line, so it follows the line when sorted.
-                                wdls[mpvIndex - 1] = parsed.Wdl == null ? null
-                                    : whiteToMove ? parsed.Wdl : new WDLInfo(parsed.Wdl.Loss, parsed.Wdl.Draw, parsed.Wdl.Win);
+                                wdls[mpvIndex - 1] = WhitesView(parsed.Wdl, whiteToMove);
 
                                 // The eval for PV1 (best line)
                                 if (mpvIndex == 1)
@@ -674,32 +673,7 @@ namespace ChessDroid.Services
             // This ensures consistent ordering even if engine sends updates out of order
             if (pvs.Count > 1 && evaluations.Count == pvs.Count)
             {
-                var combined = pvs.Select((pv, i) => new { Pv = pv, Eval = evaluations[i], Wdl = i < wdls.Count ? wdls[i] : null }).ToList();
-
-                // Sort by evaluation based on whose turn it is
-                // Evaluations are in White's perspective (UCI standard):
-                // - Positive = good for White
-                // - Negative = good for Black
-                combined.Sort((a, b) =>
-                {
-                    double evalA = ParseEvaluationForSorting(a.Eval);
-                    double evalB = ParseEvaluationForSorting(b.Eval);
-
-                    if (whiteToMove)
-                    {
-                        // White: higher eval is better (+3.0 > +1.0 > -1.0)
-                        return evalB.CompareTo(evalA); // Descending
-                    }
-                    else
-                    {
-                        // Black: lower eval is better (-9.0 > -5.0 > +4.0)
-                        return evalA.CompareTo(evalB); // Ascending
-                    }
-                });
-
-                pvs = combined.Select(x => x.Pv).ToList();
-                evaluations = combined.Select(x => x.Eval).ToList();
-                wdls = combined.Select(x => x.Wdl).ToList();
+                (pvs, evaluations, wdls) = BestFirst(pvs, evaluations, wdls, whiteToMove);
 
                 // Update bestMove and evaluation to match the sorted best line
                 if (pvs.Count > 0 && !string.IsNullOrEmpty(pvs[0]))
@@ -718,14 +692,33 @@ namespace ChessDroid.Services
 
             // The header shows the engine's own WDL for the best line. Engines that don't send WDL
             // get an estimate from the best line's eval instead.
-            wdlInfo = wdls.Count > 0 ? wdls[0] : null;
-            if (wdlInfo == null && Models.Score.TryParse(evaluation, out var bestScore) && bestScore.Cp is int centipawns)
-            {
-                wdlInfo = WDLUtilities.EstimateWDLFromCentipawns(centipawns);
-                Debug.WriteLine($"WDL estimated from best eval {evaluation}: {wdlInfo}");
-            }
+            wdlInfo = (wdls.Count > 0 ? wdls[0] : null) ?? EstimatedWdl(evaluation);
 
             return (bestMove, evaluation, pvs, evaluations, wdlInfo);
+        }
+
+        /// <summary>The engine sends WDL from the side to move's point of view; White's, like the evaluations.</summary>
+        private static WDLInfo? WhitesView(WDLInfo? wdl, bool whiteToMove)
+            => wdl == null || whiteToMove ? wdl : new WDLInfo(wdl.Loss, wdl.Draw, wdl.Win);
+
+        private static WDLInfo? EstimatedWdl(string evaluation)
+            => Models.Score.TryParse(evaluation, out var score) && score.Cp is int centipawns
+                ? WDLUtilities.EstimateWDLFromCentipawns(centipawns) : null;
+
+        /// <summary>
+        /// The lines best first for the side to move (evaluations are White's view, so Black's
+        /// best is the lowest); each keeps its evaluation and WDL.
+        /// </summary>
+        private static (List<string> pvs, List<string> evals, List<WDLInfo?> wdls) BestFirst(
+            List<string> pvs, List<string> evals, List<WDLInfo?> wdls, bool whiteToMove)
+        {
+            var lines = pvs.Select((pv, i) => (Pv: pv, Eval: evals[i], Wdl: i < wdls.Count ? wdls[i] : null)).ToList();
+            lines.Sort((a, b) =>
+            {
+                int order = ParseEvaluationForSorting(a.Eval).CompareTo(ParseEvaluationForSorting(b.Eval));
+                return whiteToMove ? -order : order;
+            });
+            return (lines.Select(l => l.Pv).ToList(), lines.Select(l => l.Eval).ToList(), lines.Select(l => l.Wdl).ToList());
         }
 
         private static bool FenIsWhiteToMove(string fen)
@@ -1210,8 +1203,60 @@ namespace ChessDroid.Services
         /// Evaluates a position with continuous depth-based search, calling onEvalUpdate at each
         /// depth. Runs until maxDepth is reached or the CancellationToken is cancelled.
         /// On cancellation: sends stop, drains to bestmove, sets State=Ready, returns last eval.
+        /// With <paramref name="lines"/> above 1 the search keeps that many lines, and
+        /// <paramref name="onAnalysis"/> gets those of the deepest completed depth when it ends
+        /// (cut short or not): what GetBestMoveAsync would have returned for the position.
         /// </summary>
-        public async Task<string?> StreamPositionEvalAsync(string fen, int maxDepth, Action<string> onEvalUpdate, CancellationToken ct)
+        public async Task<string?> StreamPositionEvalAsync(string fen, int maxDepth, Action<string> onEvalUpdate, CancellationToken ct,
+            int lines = 1, Action<Models.CachedAnalysis>? onAnalysis = null)
+        {
+            var collected = new DepthLines(FenIsWhiteToMove(fen));
+            string? eval = await StreamPositionEvalAsync(fen, maxDepth, lines, collected, onEvalUpdate, ct).ConfigureAwait(false);
+            if (collected.Deepest is { } analysis) onAnalysis?.Invoke(analysis);
+            return eval;
+        }
+
+        /// <summary>Gathers a MultiPV search's lines depth by depth; <see cref="Deepest"/> is the last full set.</summary>
+        internal sealed class DepthLines(bool whiteToMove)
+        {
+            private readonly SortedDictionary<int, UciPvLine> _current = new();
+            private int _depth;
+
+            public Models.CachedAnalysis? Deepest { get; private set; }
+
+            public void Add(UciPvLine line)
+            {
+                if (line.Depth is not int depth || line.PvMoves.Count == 0 || line.Eval == "") return;
+                if (depth < _depth) return;   // a finished depth's line, repeated while the next one is searched
+                if (depth > _depth) { Complete(); _current.Clear(); _depth = depth; }
+                _current[line.MultiPv] = line;
+            }
+
+            /// <summary>
+            /// The depth has all its lines. A search stopped from outside ends in the middle of a
+            /// depth: with fewer lines than the depth before, that one stays.
+            /// </summary>
+            public void Complete()
+            {
+                if (_current.Count == 0 || _current.Count < (Deepest?.PVs.Count ?? 0)) return;
+                var pvs = _current.Values.Select(l => string.Join(" ", l.PvMoves)).ToList();
+                var evals = _current.Values.Select(l => l.Eval).ToList();
+                var wdls = _current.Values.Select(l => WhitesView(l.Wdl, whiteToMove)).ToList();
+                (pvs, evals, wdls) = BestFirst(pvs, evals, wdls, whiteToMove);
+                Deepest = new Models.CachedAnalysis
+                {
+                    BestMove = pvs[0].Split(' ')[0],
+                    Evaluation = evals[0],
+                    PVs = pvs,
+                    Evaluations = evals,
+                    WDL = wdls[0] ?? EstimatedWdl(evals[0]),
+                    Depth = _depth,
+                };
+            }
+        }
+
+        private async Task<string?> StreamPositionEvalAsync(string fen, int maxDepth, int lines, DepthLines collected,
+            Action<string> onEvalUpdate, CancellationToken ct)
         {
             if (!IsEngineAlive() || State != EngineState.Ready)
                 return null;
@@ -1227,7 +1272,7 @@ namespace ChessDroid.Services
                 if (!await SyncWithEngineAsync().ConfigureAwait(false))
                     return null;
 
-                await SetOptionCachedAsync("MultiPV", "1").ConfigureAwait(false);
+                await SetOptionCachedAsync("MultiPV", lines.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
                 await SafeWriteLineAsync($"{UCI_CMD_POSITION} {ChessBoard.SanitizeFenForEngine(fen)}").ConfigureAwait(false);
 
                 State = EngineState.Analyzing;
@@ -1240,12 +1285,16 @@ namespace ChessDroid.Services
 
                     if (line.StartsWith(UCI_RESPONSE_INFO, StringComparison.Ordinal) && line.Contains(UCI_TOKEN_SCORE))
                     {
+                        var info = UciInfoLineParser.ParsePvLine(line, whiteToMove);
+                        collected.Add(info);
+                        if (info.MultiPv > 1) continue;   // the eval is the best line's
                         string? parsed = ParseEvalFromInfoLine(line, whiteToMove);
                         if (parsed != null) { lastEval = parsed; onEvalUpdate(lastEval); }
                     }
                     else if (line.StartsWith(UCI_RESPONSE_BESTMOVE, StringComparison.Ordinal))
                     {
                         State = EngineState.Ready;
+                        collected.Complete();
                         return lastEval;
                     }
                 }

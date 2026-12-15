@@ -50,7 +50,6 @@ namespace ChessDroid.Modes
         /// <summary>Analysis cache - keyed by FEN (position only, not full FEN with move counters).
         /// Thread-safe for concurrent async access. Also filled by a review and by a PGN's saved analysis.</summary>
         public ConcurrentDictionary<string, CachedAnalysis> Cache { get; } = new();
-        private int _cachedDepth; // Track the depth used for cached analyses
 
         // Positions already proven to have no legal moves (checkmate/stalemate). A terminal
         // position was never cached in Cache (there's no bestMove to store), so
@@ -76,6 +75,20 @@ namespace ChessDroid.Modes
         private CancellationTokenSource? _autoCts;
         private DateTime _lastLiveUpdate = DateTime.MinValue; // throttle for go-infinite update flood
         private bool _bookArrowsActive; // true when book arrows are shown (suppress engine arrows)
+
+        /// <summary>Empties the cache: another game, another engine or depth.</summary>
+        public void ClearCache()
+        {
+            _finishCts?.Cancel();
+            Cache.Clear();
+        }
+
+        /// <summary>Keeps a position's analysis from an engine match, unless a deeper one is known.</summary>
+        public void Keep(string fen, CachedAnalysis analysis)
+        {
+            string key = PositionKey(fen);
+            if (!Cache.TryGetValue(key, out var known) || known.Depth <= analysis.Depth) Cache[key] = analysis;
+        }
 
         /// <summary>Stops the position's analysis in progress.</summary>
         public void Cancel() => _autoCts?.Cancel();
@@ -154,6 +167,7 @@ namespace ChessDroid.Modes
                 return;
             }
 
+            _provisionalShown = null;
             string fen = _host.Board.GetFEN();
             Debug.WriteLine($"[Analysis] Starting — FEN: {fen}  State: {engineService.State}");
             string cacheKey = PositionKey(fen);
@@ -190,10 +204,12 @@ namespace ChessDroid.Modes
             int multiPV = 3;
 
             // If a classification is active and the cache already has this position's result,
-            // show it directly — skip continuous analysis entirely.
+            // show it directly — skip continuous analysis entirely. A review run at a lower depth
+            // than Settings' is still the one whose symbols and evals are on screen: its lines go
+            // with them. (They were searched again, and the first visit threw the rest away.)
             if (ReviewLookup != null &&
                 Cache.TryGetValue(cacheKey, out var classifiedCache) &&
-                classifiedCache.Depth >= depth)
+                classifiedCache.Depth >= Math.Min(depth, Review?.EngineDepth ?? depth))
             {
                 await DisplayAnalysisResult(fen, classifiedCache.BestMove, classifiedCache.Evaluation,
                     classifiedCache.PVs, classifiedCache.Evaluations, classifiedCache.WDL,
@@ -280,17 +296,12 @@ namespace ChessDroid.Modes
 
             // Fixed-depth mode
 
-            // Check if depth setting changed - invalidate cache if so
-            if (_cachedDepth != depth)
-            {
-                Cache.Clear();
-                _cachedDepth = depth;
-            }
-
-            // Check cache first (depth check only - PV count varies by position)
+            // Check cache first (depth check only - PV count varies by position). Each entry
+            // knows its own depth, so a shallower one is searched again and the others stay.
             if (Cache.TryGetValue(cacheKey, out var cached) &&
-                cached.Depth >= depth)
+                (cached.Depth >= depth || cached.Provisional))
             {
+                if (cached.Provisional) _provisionalShown = cacheKey;
                 await DisplayAnalysisResult(fen, cached.BestMove, cached.Evaluation,
                     cached.PVs, cached.Evaluations, cached.WDL, cached.Depth, fromCache: true, ct);
                 return;
@@ -517,13 +528,84 @@ namespace ChessDroid.Modes
         private SideEngineHost? _sideEngine;
         private bool _sideEngineClosed; // set on window close: no host gets created after that
 
-        private Task<ChessEngineService?> GetSideEngineAsync()
+        private async Task<ChessEngineService?> GetSideEngineAsync()
         {
             var config = _host.Config;
-            if (_sideEngineClosed || config == null || string.IsNullOrEmpty(config.SelectedEngine))
-                return Task.FromResult<ChessEngineService?>(null);
+            if (_sideEngineClosed || config == null || string.IsNullOrEmpty(config.SelectedEngine)) return null;
             _sideEngine ??= new SideEngineHost(config);
-            return _sideEngine.GetAsync(Path.Combine(config.GetEnginesPath(), config.SelectedEngine));
+            var engine = await _sideEngine.GetAsync(Path.Combine(config.GetEnginesPath(), config.SelectedEngine));
+
+            // Castling is written differently in Chess960: the engine has to know (off when it starts).
+            bool chess960 = _host.Board.Chess960Mode;
+            if (engine != null && chess960 != (_sideEngine960 == engine))
+            {
+                await engine.SetChess960Async(chess960);
+                _sideEngine960 = chess960 ? engine : null;
+            }
+            return engine;
+        }
+
+        private ChessEngineService? _sideEngine960;   // the side engine last told it plays Chess960
+
+        // ── After an engine match: its positions to the full depth ──────────
+
+        private CancellationTokenSource? _finishCts;
+        private string? _provisionalShown;   // the position on screen, when its lines are provisional
+
+        /// <summary>
+        /// The match's judge has only as long as the engines think, so after quick moves it
+        /// stopped short of the analysis depth. Searches those positions (and the opening's) to
+        /// the full depth on the side engine, the last move first, as the viewer steps back from
+        /// it; the one on the board goes before the rest. Live analysis searches for itself.
+        /// </summary>
+        public void FinishMatch(MoveTree tree)
+        {
+            _finishCts?.Cancel();
+            if (_host.Config is not { ContinuousAnalysis: false } config || _host.Engine == null ||
+                _host.Engine.State == EngineState.Uninitialized) return;
+            _finishCts = new CancellationTokenSource();
+            var positions = new List<MoveNode> { tree.Root };
+            positions.AddRange(tree.GetMainLine());
+            _ = FinishAsync(tree, positions, config.EngineDepth, _finishCts.Token);
+        }
+
+        private async Task FinishAsync(MoveTree tree, List<MoveNode> positions, int depth, CancellationToken ct)
+        {
+            try
+            {
+                positions.RemoveAll(p => Cache.TryGetValue(PositionKey(p.FEN), out var known) && known.Depth >= depth);
+                if (positions.Count == 0) return;
+                var engine = await GetSideEngineAsync();
+                while (engine != null && positions.Count > 0 && !ct.IsCancellationRequested)
+                {
+                    var node = positions.Contains(tree.CurrentNode) ? tree.CurrentNode : positions[^1];
+                    positions.Remove(node);
+                    string key = PositionKey(node.FEN);
+                    if (Cache.TryGetValue(key, out var known) && known.Depth >= depth) continue;   // visited or repeated
+
+                    var (bestMove, evaluation, pvs, evals, wdl) = await engine.GetBestMoveAsync(node.FEN, depth, 3, ct: ct);
+                    if (ct.IsCancellationRequested) return;
+                    if (string.IsNullOrEmpty(bestMove)) continue;   // the game's last position: mate or stalemate
+
+                    Cache[key] = new CachedAnalysis
+                    {
+                        BestMove = bestMove, Evaluation = evaluation, PVs = pvs, Evaluations = evals, WDL = wdl, Depth = depth,
+                    };
+                    node.Evaluation = MovesExplanation.ParseEvaluation(evaluation);
+                    _host.RefreshEvalGraph();
+                    if (_provisionalShown == key && PositionKey(_host.Board.GetFEN()) == key)
+                    {
+                        // The deeper lines replace the ones on screen (stepping away cancels, as usual).
+                        _autoCts?.Cancel();
+                        _autoCts = new CancellationTokenSource();
+                        await AnalyzeCurrentPosition(ct: _autoCts.Token);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                if (!ct.IsCancellationRequested) CrashLogger.LogHandled(ex, "Finishing the match's analysis");
+            }
         }
 
         /// <summary>
@@ -577,6 +659,7 @@ namespace ChessDroid.Modes
         {
             string key = $"{PositionKey(fen)}|{uci}|{depth}";
             if (_gameMoveLineCache.TryGetValue(key, out var cachedLine)) return cachedLine;
+            if (LineFromNextPosition(uci, depth) is { } known) return known;
 
             try
             {
@@ -596,6 +679,32 @@ namespace ChessDroid.Modes
                 CrashLogger.LogHandled(ex, "Game-move search", fen);
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The line of a next move whose position is already analysed (a reviewed game, an engine
+        /// match): the move, then that position's best line. No search needed.
+        /// </summary>
+        private (string pv, string eval)? LineFromNextPosition(string uci, int depth)
+        {
+            var next = _host.Tree.CurrentNode.Children.FirstOrDefault(c => c.UciMove == uci);
+            return next != null && Cache.TryGetValue(PositionKey(next.FEN), out var after) &&
+                   (after.Depth >= depth || after.Provisional)
+                ? LineThrough(uci, next.IsWhiteMove, after) : null;
+        }
+
+        /// <summary>
+        /// <paramref name="after"/>'s best line with the move that led there in front. A mate the
+        /// mover gives is one move further away from before the move; one it suffers is not.
+        /// </summary>
+        internal static (string pv, string eval)? LineThrough(string uci, bool moverWhite, CachedAnalysis after)
+        {
+            if (!Score.TryParse(after.Evaluation, out var score)) return null;
+            string rest = after.PVs.FirstOrDefault() ?? "";
+            int sign = moverWhite ? 1 : -1;
+            string eval = score.Mate is int mate && mate * sign >= 0
+                ? Score.FromMate(mate + sign).ToString() : after.Evaluation;
+            return ((uci + " " + rest).TrimEnd(), eval);
         }
 
         /// <summary>A UCI move's from/to squares as board rows and columns (row 0 = rank 8).</summary>
@@ -730,8 +839,7 @@ namespace ChessDroid.Modes
 
             Reviewing = true;
             _host.UpdateModeGating();
-            Cache.Clear();
-            _cachedDepth = depth;
+            ClearCache();
 
             MoveClassificationResult? classification;
             try
@@ -766,6 +874,7 @@ namespace ChessDroid.Modes
         public void Dispose()
         {
             _sideEngineClosed = true;
+            _finishCts?.Cancel();
             _sideEngine?.Dispose();
         }
     }

@@ -203,6 +203,40 @@ public class AnalysisFormTests
         Assert.EndsWith("(cached)", d.Status);
     });
 
+    // Reviewed at a lower depth than Settings', the game kept its symbols and colours, but the
+    // first move visited emptied the cache and every position was searched again.
+    [EngineFact]
+    public void AReviewAtALowerDepthThanSettingsStillShowsItsLinesOnEveryMove() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(10);
+        d.ImportPgn(ShillingGame);
+        await d.StartReview(6);
+        for (int row = 5; row >= 1; row--)
+        {
+            await d.AnalyseAfter(() => d.ClickMoveListRow(row, blackHalf: false));
+            Assert.Equal("Analysis complete (depth 6) (cached)", d.Status);
+        }
+        // The other way round: a position off the review doesn't cost the review its lines.
+        await d.AnalyseAfter(() => d.UserMove("a2a3"));
+        Assert.Equal("Analysis complete (depth 10)", d.Status);
+        await d.AnalyseAfter(() => d.ClickMoveListRow(4, blackHalf: false));
+        Assert.Equal("Analysis complete (depth 6) (cached)", d.Status);
+    });
+
+    // 5.Nxf7?? isn't one of the top lines, so it gets a line of its own. The review already
+    // analysed the position after it: no search for what is known.
+    [EngineFact]
+    public void AReviewedGamesOwnMoveNeedsNoSearch() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(8);
+        d.ImportPgn(ShillingGame);
+        await d.StartReview(8);
+        d.StopAnalysisEngineProcess();
+        await d.AnalyseAfter(() => d.ClickMoveListRow(3, blackHalf: true));   // 4...Qg5, before 5.Nxf7
+        Assert.EndsWith("(cached)", d.Status);
+        Assert.Matches(@"Game move:.*\n?.*Nxf7 Qxg2", d.AnalysisText);
+    });
+
     [EngineFact]
     public void AfterAnalyzeLiveModeShowsAReviewedPositionFromTheReview() => FormTestHost.Run(async d =>
     {

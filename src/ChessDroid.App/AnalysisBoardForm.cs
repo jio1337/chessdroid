@@ -529,7 +529,7 @@ namespace ChessDroid
             moveListBox.ClearMoves();
             analysisOutput.Clear();
             evalBar?.Reset();
-            _analysis.Cache.Clear();
+            _analysis.ClearCache();
             ForgetPreviousGame();
         }
 
@@ -580,7 +580,7 @@ namespace ChessDroid
 
                 // Only clear cache when settings that affect analysis results change
                 if (analysisSettingsChanged)
-                    _analysis.Cache.Clear();
+                    _analysis.ClearCache();
 
                 if (engineChanged)
                     await InitializeEngineAsync();

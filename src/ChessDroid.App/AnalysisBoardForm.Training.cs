@@ -123,7 +123,7 @@ namespace ChessDroid
             var bot = new BotSession(this, config!, settings, isDrill: true);
             bot.Begin(fen);
             moveListBox.ClearMoves();
-            _analysis.Cache.Clear();
+            _analysis.ClearCache();
             _analysis.Review = null;
             _analysis.ReviewLookup = null;
             consoleFormatter?.SetActiveClassification(null);
@@ -145,7 +145,7 @@ namespace ChessDroid
             moveTree.Clear(fen);
             ForgetPreviousGame();
             moveListBox.ClearMoves();
-            _analysis.Cache.Clear();
+            _analysis.ClearCache();
             analysisOutput.Clear();
             evalBar?.Reset();
             UpdateMoveList();

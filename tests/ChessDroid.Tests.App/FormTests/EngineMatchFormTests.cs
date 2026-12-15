@@ -119,6 +119,78 @@ public class EngineMatchFormTests
         await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
     });
 
+    // The engine judging a match analysed every position and kept only a number for the graph,
+    // so visiting a move searched it all again.
+    [EngineFact]
+    public void AMatchsMovesShowTheirAnalysisWithoutSearchingAgain() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(8);
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 13, adjudicate: false);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.MoveCount >= 14, "some moves", 60);
+        d.StopMatch();
+        await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+
+        d.StopAnalysisEngineProcess();                         // nothing can be searched now
+        int cached = 0;
+        for (int row = 1; row <= 5; row++)
+        {
+            await d.AnalyseAfter(() => d.ClickMoveListRow(row, blackHalf: false));
+            Assert.Equal("Analysis complete (depth 8) (cached)", d.Status);
+            Assert.Equal(3, d.CurrentLineCount);
+            Assert.Equal(d.CurrentCachedEval, d.CurrentNodeEval);   // the graph's point is the console's eval
+            cached++;
+        }
+        Assert.Equal(5, cached);
+    });
+
+    // Engines that answer in a few hundredths of a second leave the judge short of the analysis
+    // depth. The graph had its evals all the same, while visiting a move searched it again.
+    [EngineFact]
+    public void AfterAVeryFastMatchEveryMoveShowsAtOnceAndReachesTheFullDepth() => FormTestHost.Run(async d =>
+    {
+        const int Full = 16;
+        await d.StartAnalysisEngineAsync(Full);
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 5, adjudicate: false);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.MoveCount >= 16, "some moves", 60);
+        d.StopMatch();
+        await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+        string log = d.AnalysisText;
+        Assert.True(d.ProvisionalCount > 8, "the judge had time for the full depth: " + d.ProvisionalCount);
+        Assert.DoesNotContain("[%cda", d.ExportPgn().Split("2. ")[0], StringComparison.Ordinal);   // not saved half done
+
+        // At once, from what the judge knew.
+        await d.AnalyseAfter(() => d.ClickMoveListRow(1, blackHalf: false));
+        Assert.Matches(@"^Analysis complete \(depth \d+\) \(cached\)$", d.Status);
+
+        // Left alone, the move on the board gets its full depth, then all the others.
+        await FormDriver.WaitUntil(() => d.Status == $"Analysis complete (depth {Full}) (cached)", "the full depth", 30);
+        await FormDriver.WaitUntil(() => d.ProvisionalCount == 0, "the other moves", 60);
+        for (int row = 2; row <= 6; row++)
+        {
+            await d.AnalyseAfter(() => d.ClickMoveListRow(row, blackHalf: true));
+            Assert.Equal($"Analysis complete (depth {Full}) (cached)", d.Status);
+            Assert.Equal(d.CurrentCachedEval, d.CurrentNodeEval);
+        }
+        Assert.StartsWith("Engine Match:", log, StringComparison.Ordinal);
+    });
+
+    // The search in the background doesn't take over the console: the match's log stays.
+    [EngineFact]
+    public void TheMatchLogStaysWhileItsMovesAreFinished() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(12);
+        OpenPanel(d).SetUpMatch(Sf18, Sf8, depth: 5, adjudicate: false);
+        d.StartMatch();
+        await FormDriver.WaitUntil(() => d.MoveCount >= 10, "some moves", 60);
+        d.StopMatch();
+        await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
+        string log = d.AnalysisText, status = d.Status;
+        await FormDriver.WaitUntil(() => d.ProvisionalCount == 0, "the moves to be finished", 60);
+        Assert.Equal((log, status), (d.AnalysisText, d.Status));
+    });
+
     [EngineFact]
     public void StoppingAGameEndsTheMatchAsStoppedByTheUser() => FormTestHost.Run(async d =>
     {

@@ -71,6 +71,10 @@ namespace ChessDroid.Services
         public event Action<long, long, bool>? OnClockUpdated;    // (whiteMs, blackMs, whiteToMove)
         public event Action<EngineMatchResult>? OnMatchEnded;
         public event Action<string>? OnStatusChanged;
+        /// <summary>How many lines the annotator keeps per position (the analysis console shows 3).</summary>
+        public int AnnotatorLines { get; set; } = 1;
+        /// <summary>(fen, lines): the annotator is done with a position, at the latest before the next move is reported.</summary>
+        public event Action<string, CachedAnalysis>? OnPositionAnalysed;
         public event Action<string>? OnAnnotatorEvalUpdated;       // fired at each depth during continuous annotation
 
         public bool IsRunning => isRunning;
@@ -472,7 +476,9 @@ namespace ChessDroid.Services
                             firstEvalTcs.TrySetResult(eval);
                             OnAnnotatorEvalUpdated?.Invoke(eval);
                         },
-                        _annotCts.Token);
+                        _annotCts.Token,
+                        AnnotatorLines,
+                        analysis => OnPositionAnalysed?.Invoke(newFen, analysis));
 
                     try
                     {

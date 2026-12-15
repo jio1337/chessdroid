@@ -10,5 +10,11 @@ namespace ChessDroid.Models
         public List<string> Evaluations { get; set; } = new();
         public WDLInfo? WDL { get; set; }
         public int Depth { get; set; }
+
+        /// <summary>
+        /// An engine match's judge was cut short by the next move: shown as it is, at its own
+        /// depth, until the background search replaces it (AnalysisController.FinishMatch).
+        /// </summary>
+        public bool Provisional { get; set; }
     }
 }

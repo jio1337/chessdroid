@@ -44,6 +44,11 @@ namespace ChessDroid.Modes
         /// <summary>Rebuilds the move list, following the live game or keeping the viewer's scroll.</summary>
         void RefreshMoveList(bool followLive);
         void ShowEval(string eval);
+        /// <summary>Keeps a live position's analysis, so visiting it shows the lines at once.</summary>
+        void KeepAnalysis(string fen, CachedAnalysis analysis);
+        /// <summary>The match is over: searches its positions to the full depth where the next move came too soon.</summary>
+        void FinishAnalysis();
+        void RefreshEvalGraph();
         void ShowPlayers(EngineProfile? white, EngineProfile? black, string whiteFile, string blackFile);
         void ShowClocks(long whiteMs, long blackMs, bool whiteToMove);
         void ShowNoClocks();
@@ -172,6 +177,7 @@ namespace ChessDroid.Modes
             _service.OnMatchEnded -= OnMatchEnded;
             _service.OnStatusChanged -= OnStatusChanged;
             _service.OnAnnotatorEvalUpdated -= OnAnnotatorEvalUpdated;
+            _service.OnPositionAnalysed -= OnPositionAnalysed;
             _service.Dispose();
             _service = null;
         }
@@ -470,6 +476,8 @@ namespace ChessDroid.Modes
             _service.OnMatchEnded += OnMatchEnded;
             _service.OnStatusChanged += OnStatusChanged;
             _service.OnAnnotatorEvalUpdated += OnAnnotatorEvalUpdated;
+            _service.OnPositionAnalysed += OnPositionAnalysed;
+            _service.AnnotatorLines = 3;   // what the analysis console shows
             if (waitForAnimation.HasValue) _service.WaitForAnimation = waitForAnimation.Value;
             _service.AnnotatorEngine = _host.AnnotatorEngine;
             _service.AnnotatorDepth = config.EngineDepth;
@@ -589,6 +597,18 @@ namespace ChessDroid.Modes
             if (_host.Tree.CurrentNode == LiveAnchor) _host.ShowEval(eval);
         });
 
+        // The annotator's search of a live position has ended. Its lines are the analysis the
+        // console shows when the viewer visits the move; its eval replaces the first, shallow one
+        // the move was given, so the graph and the console agree.
+        private void OnPositionAnalysed(string fen, CachedAnalysis analysis) => _host.RunOnUi(() =>
+        {
+            analysis.Provisional = analysis.Depth < _host.Config.EngineDepth;
+            _host.KeepAnalysis(fen, analysis);
+            if (LiveAnchor?.FEN != fen || MovesExplanation.ParseEvaluation(analysis.Evaluation) is not double eval) return;
+            LiveAnchor.Evaluation = eval;
+            _host.RefreshEvalGraph();
+        });
+
         private void OnMatchEnded(EngineMatchResult result) => _host.RunOnUi(() => MatchEnded(result));
 
         private void MatchEnded(EngineMatchResult result)
@@ -647,6 +667,10 @@ namespace ChessDroid.Modes
                 {
                     Watching = false;
                     _host.WatchFinished();
+                }
+                else
+                {
+                    _host.FinishAnalysis();
                 }
             }
         }
