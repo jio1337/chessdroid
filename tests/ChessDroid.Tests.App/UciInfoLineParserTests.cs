@@ -60,7 +60,7 @@ public class UciInfoLineParserTests
     }
 
     [Fact]
-    public void ParsePvLine_WdlToken_OnlyCapturedForMultipvOne()
+    public void ParsePvLine_WdlToken_CapturedForEveryLine()
     {
         var mpv1 = UciInfoLineParser.ParsePvLine(
             "info depth 10 multipv 1 score cp 10 wdl 500 300 200 pv e2e4", whiteToMove: true);
@@ -71,7 +71,10 @@ public class UciInfoLineParserTests
         Assert.Equal(500, mpv1.Wdl!.Win);
         Assert.Equal(300, mpv1.Wdl.Draw);
         Assert.Equal(200, mpv1.Wdl.Loss);
-        Assert.Null(mpv2.Wdl); // WDL only recorded for the best line, matches pre-extraction behavior
+        // Every line keeps its own WDL, so it can follow its line when the lines are re-sorted.
+        Assert.NotNull(mpv2.Wdl);
+        Assert.Equal(480, mpv2.Wdl!.Win);
+        Assert.Equal(320, mpv2.Wdl.Draw);
     }
 
     [Fact]

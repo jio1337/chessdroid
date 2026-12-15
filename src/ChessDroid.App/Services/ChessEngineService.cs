@@ -483,6 +483,7 @@ namespace ChessDroid.Services
             string evaluation = "";
             var pvs = new List<string>();
             var evaluations = new List<string>();
+            var wdls = new List<WDLInfo?>(); // per line, White's perspective; null where the engine sent none
             WDLInfo? wdlInfo = null;
             int retryCount = 0;
 
@@ -579,7 +580,6 @@ namespace ChessDroid.Services
                                 var parsed = UciInfoLineParser.ParsePvLine(line, whiteToMove);
                                 int mpvIndex = parsed.MultiPv;
                                 string evalStr = parsed.Eval;
-                                if (parsed.Wdl != null) wdlInfo = parsed.Wdl;
 
                                 string pvLine = string.Join(" ", parsed.PvMoves);
 
@@ -588,10 +588,15 @@ namespace ChessDroid.Services
                                 {
                                     pvs.Add("");
                                     evaluations.Add("");
+                                    wdls.Add(null);
                                 }
 
                                 pvs[mpvIndex - 1] = pvLine;
                                 evaluations[mpvIndex - 1] = evalStr;
+                                // The engine sends WDL from the side to move's point of view; store it as White's,
+                                // like the evaluations. It belongs to this line, so it follows the line when sorted.
+                                wdls[mpvIndex - 1] = parsed.Wdl == null ? null
+                                    : whiteToMove ? parsed.Wdl : new WDLInfo(parsed.Wdl.Loss, parsed.Wdl.Draw, parsed.Wdl.Win);
 
                                 // The eval for PV1 (best line)
                                 if (mpvIndex == 1)
@@ -662,13 +667,14 @@ namespace ChessDroid.Services
             {
                 pvs = pvs.GetRange(0, multiPV);
                 evaluations = evaluations.GetRange(0, multiPV);
+                wdls = wdls.GetRange(0, multiPV);
             }
 
             // Sort PV lines by evaluation (best to worst for current player)
             // This ensures consistent ordering even if engine sends updates out of order
             if (pvs.Count > 1 && evaluations.Count == pvs.Count)
             {
-                var combined = pvs.Zip(evaluations, (pv, eval) => new { Pv = pv, Eval = eval }).ToList();
+                var combined = pvs.Select((pv, i) => new { Pv = pv, Eval = evaluations[i], Wdl = i < wdls.Count ? wdls[i] : null }).ToList();
 
                 // Sort by evaluation based on whose turn it is
                 // Evaluations are in White's perspective (UCI standard):
@@ -693,6 +699,7 @@ namespace ChessDroid.Services
 
                 pvs = combined.Select(x => x.Pv).ToList();
                 evaluations = combined.Select(x => x.Eval).ToList();
+                wdls = combined.Select(x => x.Wdl).ToList();
 
                 // Update bestMove and evaluation to match the sorted best line
                 if (pvs.Count > 0 && !string.IsNullOrEmpty(pvs[0]))
@@ -707,19 +714,15 @@ namespace ChessDroid.Services
                 }
                 if (evaluations.Count > 0)
                     evaluation = evaluations[0];
-
-                // WDL was captured for the engine's raw multipv 1, but after sorting
-                // the best move may have changed. Recalculate WDL from sorted best eval.
-                // This ensures WDL matches the displayed best move.
-                wdlInfo = null; // Clear old WDL, will be recalculated below
             }
 
-            // Estimate WDL from the (sorted) best evaluation
-            // This ensures WDL always matches the displayed best move
-            if (Models.Score.TryParse(evaluation, out var bestScore) && bestScore.Cp is int centipawns)
+            // The header shows the engine's own WDL for the best line. Engines that don't send WDL
+            // get an estimate from the best line's eval instead.
+            wdlInfo = wdls.Count > 0 ? wdls[0] : null;
+            if (wdlInfo == null && Models.Score.TryParse(evaluation, out var bestScore) && bestScore.Cp is int centipawns)
             {
                 wdlInfo = WDLUtilities.EstimateWDLFromCentipawns(centipawns);
-                Debug.WriteLine($"WDL estimated from sorted best eval {evaluation}: {wdlInfo}");
+                Debug.WriteLine($"WDL estimated from best eval {evaluation}: {wdlInfo}");
             }
 
             return (bestMove, evaluation, pvs, evaluations, wdlInfo);

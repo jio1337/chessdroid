@@ -30,6 +30,50 @@ public class EngineServiceSmokeTests
         }
     }
 
+    // The header shows the engine's own WDL, not an estimate from the eval. The fake engine
+    // sends "wdl 505 295 200" for the best line at depth 5; an estimate from +0.39 would differ.
+    [Fact]
+    public async Task GetBestMoveAsync_ReturnsTheEnginesOwnWdl()
+    {
+        var config = new AppConfig { EngineResponseTimeoutMs = 5000, MaxEngineRetries = 2 };
+        var svc = new ChessEngineService(config);
+        try
+        {
+            await svc.InitializeAsync(FakeEngineFixture.NormalPath);
+            var (_, _, _, _, wdl) = await svc.GetBestMoveAsync(StartFen, depth: 5, multiPV: 2);
+
+            Assert.NotNull(wdl);
+            Assert.Equal((505, 295, 200), (wdl!.Win, wdl.Draw, wdl.Loss));
+        }
+        finally
+        {
+            svc.Dispose();
+        }
+    }
+
+    // The engine sends WDL from the side to move's point of view; chessdroid keeps WDL from
+    // White's, like the eval. With Black to move, "wdl 505 295 200" means Black wins 50.5%.
+    [Fact]
+    public async Task GetBestMoveAsync_BlackToMove_TurnsTheEnginesWdlToWhitesView()
+    {
+        var config = new AppConfig { EngineResponseTimeoutMs = 5000, MaxEngineRetries = 2 };
+        var svc = new ChessEngineService(config);
+        try
+        {
+            await svc.InitializeAsync(FakeEngineFixture.NormalPath);
+            var (_, eval, _, _, wdl) = await svc.GetBestMoveAsync(
+                "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1", depth: 5, multiPV: 1);
+
+            Assert.Equal("-0.39", eval);
+            Assert.NotNull(wdl);
+            Assert.Equal((200, 295, 505), (wdl!.Win, wdl.Draw, wdl.Loss));
+        }
+        finally
+        {
+            svc.Dispose();
+        }
+    }
+
     // The game-move line: "go depth N searchmoves <move>" restricts the search to that move,
     // so a move outside the top lines (2.f4) still gets an eval and a PV.
     [Fact]

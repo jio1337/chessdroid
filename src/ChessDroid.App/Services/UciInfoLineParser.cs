@@ -51,7 +51,7 @@ namespace ChessDroid.Services
                     }
                 }
 
-                if (tokens[i] == "wdl" && i + 3 < tokens.Length && mpv == 1 &&
+                if (tokens[i] == "wdl" && i + 3 < tokens.Length &&
                     int.TryParse(tokens[i + 1], out int w) &&
                     int.TryParse(tokens[i + 2], out int dr) &&
                     int.TryParse(tokens[i + 3], out int l))
