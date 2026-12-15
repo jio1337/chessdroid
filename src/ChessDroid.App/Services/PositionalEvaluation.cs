@@ -347,8 +347,11 @@ namespace ChessDroid.Services
         /// square, one the opponent contests — …c6 for …d5, c3 for d4, …h6 for …g5 against a
         /// pawn on h4. The square must be empty, the push not already supported by a pawn, and
         /// the pushed pawn must then hit something (a pawn break or a piece kick).
+        /// With two such pushes, the one the engine's line plays; else the one nearer the centre: c3
+        /// against …c5 prepares d4, not b4. A push the line plays counts even when a pawn supported it already.
         /// </summary>
-        public static string? DetectPreparesPawnPush(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite)
+        public static string? DetectPreparesPawnPush(ChessBoard board, int srcRank, int srcFile, int destRank, int destFile, bool isWhite,
+            string[]? plies = null)
         {
             try
             {
@@ -363,7 +366,18 @@ namespace ChessDroid.Services
                 after.SetPiece(srcRank, srcFile, '.');
                 after.SetPiece(destRank, destFile, ownPawn);
 
-                foreach (int file in new[] { destFile - 1, destFile + 1 })
+                // When the line pushes that file's pawn onto the supported square, within our next three
+                // moves: later than that it's another plan.
+                int PlayedAt(int file)
+                {
+                    for (int i = 2; plies != null && i < plies.Length && i <= 6; i += 2)
+                        if (plies[i].Length >= 4 && plies[i][0] == 'a' + file && plies[i][2] == plies[i][0] && plies[i][3] == '8' - supportedRank)
+                            return i;
+                    return int.MaxValue;
+                }
+
+                string? prepares = null;
+                foreach (int file in new[] { destFile - 1, destFile + 1 }.OrderBy(PlayedAt).ThenBy(f => Math.Abs(f - 3.5)))
                 {
                     if (file < 0 || file >= 8 || !after.IsEmpty(supportedRank, file)) continue;
 
@@ -375,7 +389,7 @@ namespace ChessDroid.Services
                                    after.GetPiece(twoBack, file) == ownPawn;
                     if (!oneStep && !twoStep) continue;
 
-                    if (CoveredByPawn(board, supportedRank, file, isWhite)) continue;     // already supported
+                    if (CoveredByPawn(board, supportedRank, file, isWhite) && PlayedAt(file) == int.MaxValue) continue; // already supported
                     if (!ChessUtilities.IsSquareAttackedBy(after, supportedRank, file, !isWhite)) continue; // nothing to prepare against
 
                     // The push must do something once there: hit a pawn (a break, …g5 against h4)
@@ -392,9 +406,10 @@ namespace ChessDroid.Services
                         }
                     if (!hits) continue;
 
-                    return $"prepares {(char)('a' + file)}{8 - supportedRank}";
+                    prepares = $"prepares {(char)('a' + file)}{8 - supportedRank}";
+                    break;
                 }
-                return null;
+                return prepares;
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "PositionalEvaluation.DetectPreparesPawnPush"); return null; }
         }

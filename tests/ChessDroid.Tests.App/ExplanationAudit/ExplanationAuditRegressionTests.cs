@@ -395,6 +395,18 @@ public class ExplanationAuditRegressionTests
     public void PawnStepPreparesANeighboursPush(string game, string label, string move, string expected)
         => Assert.Equal(expected, Explain(game, label, move));
 
+    // With two pushes to choose from, the one the line plays: 2.c3 against the Sicilian (the Alapin)
+    // read "prepares b4", in a line with d4. Without one in the next three moves, the one nearer the
+    // centre: 2…e6 doesn't prepare …f5.
+    [Theory]
+    [InlineData("rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "c2c3 d7d5 e4d5 d8d5 g1f3 b8c6 d2d4 g8f6 f1e2 c8f5", "prepares d4")]
+    [InlineData("rnbqkbnr/pp1ppppp/8/2p5/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2", "c2c3 g8f6", "prepares d4")]
+    [InlineData("rnbqkb1r/pppp2pp/4pn2/5p2/2PP4/2N1P3/PP3PPP/R1BQKBNR b KQkq - 0 4", "c7c6 f1d3 d7d5 g1h3 f8d6", "prepares d5")]
+    [InlineData("rnbqkbnr/pp1ppppp/8/2p5/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2", "e7e6 d2d4 c5d4 f3d4 g8f6 b1c3 b8c6 d4b5 f7f5", "prepares d5")]
+    public void PawnStepPreparesThePushTheLinePlays(string fen, string line, string expected)
+        => Assert.Equal(expected, ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
+            new List<string> { line }, "+0.35", "+0.35", includeThreats: true).explanation);
+
     // h3 supports g4, but a pawn on g4 would hit nothing: no plan to name (and h3's real job,
     // stopping …Bg4, keeps its place).
     [Fact]

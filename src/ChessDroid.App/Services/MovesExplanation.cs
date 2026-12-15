@@ -349,7 +349,8 @@ namespace ChessDroid.Services
                         if (reasons.Count < 2 && targetPiece == '.' &&
                             string.IsNullOrEmpty(DetectLuft(board, srcRank, srcFile, destRank, destFile, isWhite, canStillCastle)))
                         {
-                            string? prepares = PositionalEvaluation.DetectPreparesPawnPush(board, srcRank, srcFile, destRank, destFile, isWhite);
+                            string? prepares = PositionalEvaluation.DetectPreparesPawnPush(board, srcRank, srcFile, destRank, destFile, isWhite,
+                                pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries));
                             if (!string.IsNullOrEmpty(prepares))
                                 reasons.Add(prepares);
                         }
