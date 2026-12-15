@@ -79,9 +79,14 @@ namespace ChessDroid.Modes
         /// <summary>Empties the cache: another game, another engine or depth.</summary>
         public void ClearCache()
         {
+            _autoPlayCts?.Cancel();
+            _autoPlayed.Clear();
             _finishCts?.Cancel();
+            _unfinished.Clear();
             Cache.Clear();
+            _cacheVersion++;
         }
+        private int _cacheVersion;   // a search started before the cache was emptied has no place in it
 
         /// <summary>Keeps a position's analysis from an engine match, unless a deeper one is known.</summary>
         public void Keep(string fen, CachedAnalysis analysis)
@@ -123,6 +128,13 @@ namespace ChessDroid.Modes
         /// </summary>
         public async Task TriggerAsync(bool clearHash = false)
         {
+            _autoPlayCts?.Cancel();
+            if (_autoPlayed.Count > 0)   // auto-play has stopped
+            {
+                Finish(_autoPlayed);
+                _autoPlayed.Clear();
+            }
+
             // Classification is a long-running GetBestMoveAsync loop holding the engine's
             // analysis semaphore. GetBestMoveAsync sends "stop" to whatever is currently
             // analyzing BEFORE it waits for that semaphore — so if navigation fired another
@@ -150,6 +162,63 @@ namespace ChessDroid.Modes
             if (!token.IsCancellationRequested)
             {
                 await AnalyzeCurrentPosition(clearHash, token);
+            }
+        }
+
+        // Auto-play's search of the step on the board; the next step (or any analysis) ends it.
+        private CancellationTokenSource? _autoPlayCts;
+        private Task _autoPlaySearch = Task.CompletedTask;
+        private readonly List<MoveNode> _autoPlayed = new();   // the steps it searched, until it stops
+
+        /// <summary>
+        /// The eval bar for a step of auto-play: the eval already known for it, or else the
+        /// engine's as it searches until the next step (which the eval graph gets too).
+        /// </summary>
+        public async Task ShowAutoPlayEvalAsync()
+        {
+            _autoPlayCts?.Cancel();
+            if (_host.ChallengeMode) return;   // no hints
+
+            var node = _host.Tree.CurrentNode;
+            string key = PositionKey(node.FEN);
+            string? known = Cache.TryGetValue(key, out var cached) ? cached.Evaluation
+                : ReviewLookup != null && ReviewLookup.TryGetValue(node, out var review) && review.EvalAfterText != "" ? review.EvalAfterText
+                : node.Evaluation is double pawns ? Score.FromCentipawns(pawns * 100).ToString()
+                : null;
+            // The game's last position, mated or stalemated, is shown when auto-play stops on it.
+            if (_host.Board.GetAllLegalMovesUci().Count == 0) return;
+            if (!string.IsNullOrEmpty(known)) { _host.ShowEval(known); return; }
+
+            if (_reviewCts != null || _host.Engine is not { } engine || engine.State == EngineState.Uninitialized) return;
+            var cts = _autoPlayCts = new CancellationTokenSource();
+            if (_autoPlayed.Count == 0 && node.Parent != null) _autoPlayed.Add(node.Parent);   // where it started
+            _autoPlayed.Add(node);
+            var previous = _autoPlaySearch;
+            _autoPlaySearch = SearchAutoPlayStepAsync(engine, node, previous, cts.Token);
+            await _autoPlaySearch;
+        }
+
+        private async Task SearchAutoPlayStepAsync(ChessEngineService engine, MoveNode node, Task previous, CancellationToken ct)
+        {
+            try
+            {
+                await previous;   // the step before: its search was told to stop, the engine is still answering
+                if (ct.IsCancellationRequested) return;
+                int depth = _host.Config?.EngineDepth ?? 15, cacheVersion = _cacheVersion;
+                await engine.StreamPositionEvalAsync(node.FEN, depth,
+                    eval => _host.PostToUi(() => { if (!ct.IsCancellationRequested) _host.ShowEval(eval); }), ct,
+                    lines: 3, onAnalysis: analysis => _host.PostToUi(() =>
+                    {
+                        if (cacheVersion != _cacheVersion) return;   // another game, engine or depth by now
+                        analysis.Provisional = analysis.Depth < depth;
+                        Keep(node.FEN, analysis);
+                        node.Evaluation ??= MovesExplanation.ParseEvaluation(analysis.Evaluation);
+                        _host.RefreshEvalGraph();
+                    }));
+            }
+            catch (Exception ex)
+            {
+                if (!ct.IsCancellationRequested) CrashLogger.LogHandled(ex, "Auto-play eval", node.FEN);
             }
         }
 
@@ -301,7 +370,11 @@ namespace ChessDroid.Modes
             if (Cache.TryGetValue(cacheKey, out var cached) &&
                 (cached.Depth >= depth || cached.Provisional))
             {
-                if (cached.Provisional) _provisionalShown = cacheKey;
+                if (cached.Provisional)
+                {
+                    _provisionalShown = cacheKey;
+                    if (PositionKey(_host.Tree.CurrentNode.FEN) == cacheKey) Finish(new[] { _host.Tree.CurrentNode });
+                }
                 await DisplayAnalysisResult(fen, cached.BestMove, cached.Evaluation,
                     cached.PVs, cached.Evaluations, cached.WDL, cached.Depth, fromCache: true, ct);
                 return;
@@ -547,46 +620,64 @@ namespace ChessDroid.Modes
 
         private ChessEngineService? _sideEngine960;   // the side engine last told it plays Chess960
 
-        // ── After an engine match: its positions to the full depth ──────────
+        // ── Positions searched short of the full depth ──────────────────────
 
+        // Moves of an engine match or of auto-play: the search had only until the next move.
+        private readonly List<MoveNode> _unfinished = new();
+        private bool _finishing;
         private CancellationTokenSource? _finishCts;
         private string? _provisionalShown;   // the position on screen, when its lines are provisional
 
         /// <summary>
-        /// The match's judge has only as long as the engines think, so after quick moves it
-        /// stopped short of the analysis depth. Searches those positions (and the opening's) to
-        /// the full depth on the side engine, the last move first, as the viewer steps back from
-        /// it; the one on the board goes before the rest. Live analysis searches for itself.
+        /// An engine match is over: its positions (and its opening's) get the full analysis depth
+        /// where the judge, with only as long as the engines think, stopped short of it.
         /// </summary>
-        public void FinishMatch(MoveTree tree)
+        public void FinishMatch(MoveTree tree) => Finish(tree.GetMainLine().Prepend(tree.Root));
+
+        /// <summary>
+        /// Searches <paramref name="nodes"/> to the full depth on the side engine, in the
+        /// background: the one on the board first, then the last ones, as the viewer steps back
+        /// from them. Live analysis searches for itself.
+        /// </summary>
+        private void Finish(IEnumerable<MoveNode> nodes)
         {
-            _finishCts?.Cancel();
-            if (_host.Config is not { ContinuousAnalysis: false } config || _host.Engine == null ||
+            if (_sideEngineClosed || _host.Config is not { ContinuousAnalysis: false } config || _host.Engine == null ||
                 _host.Engine.State == EngineState.Uninitialized) return;
-            _finishCts = new CancellationTokenSource();
-            var positions = new List<MoveNode> { tree.Root };
-            positions.AddRange(tree.GetMainLine());
-            _ = FinishAsync(tree, positions, config.EngineDepth, _finishCts.Token);
+            _unfinished.AddRange(nodes.Where(n => !Known(n, config.EngineDepth)).Except(_unfinished).ToList());
+            if (!_finishing && _unfinished.Count > 0) _ = FinishAsync();
         }
 
-        private async Task FinishAsync(MoveTree tree, List<MoveNode> positions, int depth, CancellationToken ct)
+        private bool Known(MoveNode node, int depth)
+            => Cache.TryGetValue(PositionKey(node.FEN), out var known) && known.Depth >= depth;
+
+        private async Task FinishAsync()
         {
+            _finishing = true;
+            _finishCts = new CancellationTokenSource();
+            var ct = _finishCts.Token;
             try
             {
-                positions.RemoveAll(p => Cache.TryGetValue(PositionKey(p.FEN), out var known) && known.Depth >= depth);
-                if (positions.Count == 0) return;
                 var engine = await GetSideEngineAsync();
-                while (engine != null && positions.Count > 0 && !ct.IsCancellationRequested)
+                while (_unfinished.Count > 0 && !ct.IsCancellationRequested)
                 {
-                    var node = positions.Contains(tree.CurrentNode) ? tree.CurrentNode : positions[^1];
-                    positions.Remove(node);
-                    string key = PositionKey(node.FEN);
-                    if (Cache.TryGetValue(key, out var known) && known.Depth >= depth) continue;   // visited or repeated
+                    if (engine == null)
+                    {
+                        // Nothing will finish them: each is analysed as usual when visited.
+                        foreach (var entry in Cache.Where(e => e.Value.Provisional).ToList()) Cache.TryRemove(entry);
+                        _unfinished.Clear();
+                        return;
+                    }
+                    int depth = _host.Config?.EngineDepth ?? 15;
+                    var current = _host.Tree.CurrentNode;
+                    var node = _unfinished.Contains(current) ? current : _unfinished[^1];
+                    _unfinished.Remove(node);
+                    if (Known(node, depth)) continue;   // visited or repeated meanwhile
 
                     var (bestMove, evaluation, pvs, evals, wdl) = await engine.GetBestMoveAsync(node.FEN, depth, 3, ct: ct);
                     if (ct.IsCancellationRequested) return;
                     if (string.IsNullOrEmpty(bestMove)) continue;   // the game's last position: mate or stalemate
 
+                    string key = PositionKey(node.FEN);
                     Cache[key] = new CachedAnalysis
                     {
                         BestMove = bestMove, Evaluation = evaluation, PVs = pvs, Evaluations = evals, WDL = wdl, Depth = depth,
@@ -604,7 +695,13 @@ namespace ChessDroid.Modes
             }
             catch (Exception ex)
             {
-                if (!ct.IsCancellationRequested) CrashLogger.LogHandled(ex, "Finishing the match's analysis");
+                if (!ct.IsCancellationRequested) CrashLogger.LogHandled(ex, "Finishing the analysis of played moves");
+            }
+            finally
+            {
+                _finishing = false;
+                // The cache was emptied and another game's moves came in while this one wound down.
+                if (ct.IsCancellationRequested && _unfinished.Count > 0 && !_sideEngineClosed) _ = FinishAsync();
             }
         }
 
@@ -832,6 +929,8 @@ namespace ChessDroid.Modes
             _reviewCts = new CancellationTokenSource();
             var ct = _reviewCts.Token;
 
+            _autoPlayCts?.Cancel();
+
             // The review's first search stops the position's analysis. Cancel it too: a live
             // ("go infinite") search would otherwise still post its last lines and arrows,
             // landing on whatever position the user has stepped to by then.
@@ -874,7 +973,9 @@ namespace ChessDroid.Modes
         public void Dispose()
         {
             _sideEngineClosed = true;
+            _unfinished.Clear();
             _finishCts?.Cancel();
+            _autoPlayCts?.Cancel();
             _sideEngine?.Dispose();
         }
     }

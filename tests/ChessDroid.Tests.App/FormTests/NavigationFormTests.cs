@@ -169,6 +169,55 @@ public class NavigationFormTests
         Assert.Equal(KingsGambitMainLine.Take(5), d.MainLine());
     });
 
+    // The eval graph's point moved with auto-play while the eval bar stood still.
+    [Fact]
+    public void AutoPlayMovesTheEvalBarWithWhatIsKnownOfEachMove() => FormTestHost.Run(async d =>
+    {
+        d.ClickImportPgn("[Result \"*\"]\n\n1. e4 { [%cda d=12;b=e7e5;e=+0.35] } e5 { [%cda d=12;b=g1f3;e=+0.40] } " +
+                         "2. Qh5 { [%cda d=12;b=b8c6;e=-0.25] } Ke7 { [%cda d=12;b=h5e5;e=Mate in +1] } 3. d3 Nf6 4. Qh4 *\n");
+        d.SetMoveEval(5, -1.5);                                // only the graph's number
+        var bar = await d.EvalBarDuringAutoPlayAsync(200);
+        Assert.Equal(("35", "40", "-25", "M1", "-150"), (bar["e4"], bar["e5"], bar["Qh5"], bar["Ke7"], bar["d3"]));
+    });
+
+    // A game nobody analysed: the engine has the time between two steps.
+    [EngineFact]
+    public void AutoPlayEvaluatesMovesNotAnalysedYet() => FormTestHost.Run(async d =>
+    {
+        await d.StartAnalysisEngineAsync(14);
+        d.ImportPgn("[Result \"*\"]\n\n1. e4 e5 2. Qh5 Nf6 3. Qxe5+ Be7 4. a3 a6 *\n");   // 2...Nf6 drops a pawn
+        var bar = await d.EvalBarDuringAutoPlayAsync(400);
+        Assert.True(double.Parse(bar["Qxe5+"], System.Globalization.CultureInfo.InvariantCulture) >
+                    double.Parse(bar["Qh5"], System.Globalization.CultureInfo.InvariantCulture), string.Join(" ", bar));
+        for (int ply = 1; ply <= 7; ply++) Assert.NotNull(d.MoveEval(ply));   // and the graph has them
+        // The move it stopped on ends up with the full depth.
+        await FormDriver.WaitUntil(() => d.Status.StartsWith("Analysis complete (depth 14)", StringComparison.Ordinal), "the full depth", 30);
+    });
+
+    // Going back over a game after auto-play, only the moves whose search had reached the full
+    // depth before the next step were known; the others were searched again.
+    [EngineFact]
+    public void AfterAutoPlayEveryMoveShowsAtOnceAndReachesTheFullDepth() => FormTestHost.Run(async d =>
+    {
+        const int Full = 18;
+        await d.StartAnalysisEngineAsync(Full);
+        d.ImportPgn(KingsGambit);
+        await d.EvalBarDuringAutoPlayAsync(200);               // the shortest pause Settings allows
+        Assert.True(d.ProvisionalCount >= 4, "too few were cut short: " + d.ProvisionalCount);
+
+        for (int i = 0; i < 6; i++)
+        {
+            await d.AnalyseAfter(() => d.Click("Previous"));
+            Assert.Matches(@"^Analysis complete \(depth \d+\) \(cached\)$", d.Status);
+        }
+        await FormDriver.WaitUntil(() => d.ProvisionalCount == 0, "the background search", 50);
+        for (int i = 0; i < 6; i++)
+        {
+            await d.AnalyseAfter(() => d.Click("Next"));
+            Assert.Equal($"Analysis complete (depth {Full}) (cached)", d.Status);
+        }
+    });
+
     [Fact]
     public void AutoPlayWalksToTheEndAndAnArrowKeyStopsIt() => FormTestHost.Run(async d =>
     {

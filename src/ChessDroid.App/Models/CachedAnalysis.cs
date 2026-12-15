@@ -12,8 +12,8 @@ namespace ChessDroid.Models
         public int Depth { get; set; }
 
         /// <summary>
-        /// An engine match's judge was cut short by the next move: shown as it is, at its own
-        /// depth, until the background search replaces it (AnalysisController.FinishMatch).
+        /// The search was cut short by the next move of an engine match or of auto-play: shown as
+        /// it is, at its own depth, until the background search replaces it (AnalysisController.Finish).
         /// </summary>
         public bool Provisional { get; set; }
     }

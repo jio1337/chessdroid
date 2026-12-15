@@ -502,7 +502,6 @@ namespace ChessDroid
 
         internal async Task TriggerAutoAnalysis(bool clearHash = false)
         {
-            if (_nav.AutoPlaying) return;
             if (_training.RoundActive) return;
             // A round only covers an actual training round/puzzle/drill in
             // progress — it's false while just browsing the Training/Drills panel (e.g.
@@ -512,6 +511,8 @@ namespace ChessDroid
             // running inside Training (drill-vs-bot, drill-watch) — those still want live
             // analysis assistance even though the panel stays visible throughout.
             if (_training.IsOpen && !BotActive && !matchRunning) return;
+            // Auto-play: no analysis per step, only the eval bar; the move it stops on is analysed.
+            if (_nav.AutoPlaying) { await _analysis.ShowAutoPlayEvalAsync(); return; }
             // A running game review suspends it (Modes/AnalysisController.TriggerAsync).
             await _analysis.TriggerAsync(clearHash);
         }

@@ -933,6 +933,24 @@ internal sealed class FormDriver
         var list = Get<ChessDroid.Views.MoveListView>("moveListBox");
         return AnalysisBoardForm.ReviewSymbolFor(list.ReviewProvider(), node);
     }
+    /// <summary>The eval graph's point for the main line's move <paramref name="ply"/> (1-based).</summary>
+    public double? MoveEval(int ply) => Tree.GetMainLine()[ply - 1].Evaluation;
+    public void SetMoveEval(int ply, double pawns) => Tree.GetMainLine()[ply - 1].Evaluation = pawns;
+
+    /// <summary>Runs auto-play to its end; the eval bar as it stood when each move gave way to the next.</summary>
+    public async Task<Dictionary<string, string>> EvalBarDuringAutoPlayAsync(int intervalMs)
+    {
+        Config.AutoPlayInterval = intervalMs;
+        var seen = new Dictionary<string, string>();
+        Click("Auto Play");
+        while (AutoPlayButton == "||")
+        {
+            if (CurrentSan != "") seen[CurrentSan] = EvalBar;
+            await Task.Delay(10);
+        }
+        return seen;
+    }
+
     /// <summary>What the eval bar heads for: centipawns (White's view), or "M3" / "M-2" for a mate.</summary>
     public string EvalBar
     {
