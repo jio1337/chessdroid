@@ -42,7 +42,8 @@ public class PuzzleAuditHarness
         ("epauletteMate", new(@"epaulette mate", RegexOptions.IgnoreCase)),
         ("cornerMate", new(@"corner mate", RegexOptions.IgnoreCase)),
         ("morphysMate", new(@"Morphy's mate", RegexOptions.IgnoreCase)),
-        ("interference", new(@"interference", RegexOptions.IgnoreCase)),
+        ("interference", new(@"interference|\bcuts\b", RegexOptions.IgnoreCase)),
+        ("clearance", new(@"\bclears\b", RegexOptions.IgnoreCase)),
         ("sacrifice", new(@"sacrific|gives up", RegexOptions.IgnoreCase)),
         ("enPassant", new(@"en passant", RegexOptions.IgnoreCase)),
         ("xRayAttack", new(@"x-ray", RegexOptions.IgnoreCase)),
@@ -86,7 +87,8 @@ public class PuzzleAuditHarness
         ("epaulette mate", new(@"epaulette mate", RegexOptions.IgnoreCase), new[] { "epauletteMate" }),
         ("corner mate", new(@"corner mate", RegexOptions.IgnoreCase), new[] { "cornerMate" }),
         ("Morphy's mate", new(@"Morphy's mate", RegexOptions.IgnoreCase), new[] { "morphysMate" }),
-        ("interference", new(@"interference", RegexOptions.IgnoreCase), new[] { "interference" }),
+        ("interference", new(@"interference|\bcuts\b", RegexOptions.IgnoreCase), new[] { "interference" }),
+        ("clears", new(@"\bclears\b", RegexOptions.IgnoreCase), new[] { "clearance", "discoveredAttack", "discoveredCheck" }),
         ("forced checkmate", new(@"forced checkmate", RegexOptions.IgnoreCase), new[] { "mate" }),
     };
 

@@ -666,7 +666,7 @@ namespace ChessDroid.Services
 
         private static readonly System.Text.RegularExpressions.Regex AttackClaim = new(
             // Not "decoy sacrifice": a decoy is meant to be taken.
-            @"^(attacks |creates threat on |threatens |traps |forks |forking |skewers |pins |double attack|x-ray|overloads |wins \w+ on |\w+ on [a-h][1-8] is trapped)",
+            @"^(attacks |creates threat on |threatens |traps |forks |forking |skewers |pins |double attack|x-ray attack|overloads |wins \w+ on |\w+ on [a-h][1-8] is trapped)",
             System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static bool IsAttackClaim(string part) => AttackClaim.IsMatch(part);

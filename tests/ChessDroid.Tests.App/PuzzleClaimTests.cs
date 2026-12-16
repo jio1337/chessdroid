@@ -678,4 +678,43 @@ public class PuzzleClaimTests
         Assert.Contains("recapturing pawn", back);
         Assert.DoesNotContain("removes defender", back);
     }
+
+    // X-ray support: their piece takes back from between our second attacker and the square, and ours
+    // takes through it. Qxc8+ Rxc8 Rxc8+ (Lichess 060KH), …Rxc2 Rxc2 Rxc2 (05qZH), and in a mate,
+    // …Qxf1+ Rxf1 Rxf1# (0BKEZ).
+    [Theory]
+    [InlineData("2r3k1/2r1q1p1/Q3p2p/1p1pNp2/3Pb3/P1P1P1PP/1R4P1/2R3K1 b - - 0 34", "c7c3", "a6c8 c3c8 c1c8", "+4.00", "x-ray support through rook")]
+    [InlineData("2r1q1k1/3b1p1p/p4Qp1/3P4/P3P3/2p2R2/1rB3PP/R5K1 w - - 4 34", "f3c3", "b2c2 c3c2 c8c2", "-2.00", "x-ray support through rook")]
+    [InlineData("2kr1r2/pp3pQ1/2p1p2p/3pP3/6P1/5R1P/PPP1q3/1K3R2 w - - 4 24", "f3f7", "e2f1 f7f1 f8f1", "Mate in -2", "forced checkmate (back-rank mate in 2), x-ray support through rook")]
+    public void XRaySupportIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // Rxd8+ Rxd8 Rxd8+ with the other rook on a8: it takes back from the side, so this is just two
+    // attackers against one defender.
+    [Fact]
+    public void AnOrdinaryExchangeIsNoXRay()
+        => Assert.DoesNotContain("x-ray", ConsoleOutputFormatter.ComposeMoveLine("d2d8", "r2r2k1/5ppp/8/8/8/8/3R1PPP/3R2K1 w - - 0 1",
+            new List<string> { "d2d8 a8d8 d1d8" }, "+5.00", "+5.00", includeThreats: true).explanation);
+
+    // Our piece lands on the line between a piece and the queen that guards it: …Re4 Nd4 Rxh4 (Lichess
+    // 01mvq), Be4+ Kh8 Rxe6 (01GCT).
+    [Theory]
+    [InlineData("4r1k1/pp3ppp/1q4b1/1Nb3B1/2Q5/2P4P/PP3PP1/R5K1 w - - 1 24", "g5h4", "e8e4 b5d4 e4h4", "-4.00", "forks queen and bishop, cuts queen off from bishop")]
+    [InlineData("5r1k/6p1/R3bn1p/8/1P6/P2PqB2/1B2P2P/6RK b - - 0 30", "h8h7", "f3e4 h7h8 a6e6", "+2.00", "cuts queen off from bishop")]
+    public void CuttingADefendersLineIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // Clearance: the move leaves a square its own queen or rook needs next. …Ng3+ hxg3 Qh5# (Lichess
+    // 00Yy4), Qxc5 dxc5 Rxd8 (08Eu6), …Qh3+ Ke2 Rg2 (04Az3).
+    [Theory]
+    [InlineData("r7/pp4kp/6p1/2P2q1n/1PBb1p2/P4P2/3B2PP/2Q1R1K1 w - - 1 28", "g1h1", "h5g3 h2g3 f5h5", "Mate in -2", "sacrifices knight, clears h5 for queen, forced checkmate")]
+    [InlineData("3r4/1p3kp1/p2p1p2/2q4p/3Q4/P1P2P1P/1P3K2/3R4 b - - 4 34", "f7e6", "d4c5 d6c5 d1d8", "+4.00", "trades queen, clears d-file for rook")]
+    [InlineData("4r1k1/1p3pp1/p5r1/2P4p/4P3/P2PQNq1/8/R3RK2 w - - 2 32", "e3f2", "g3h3 f1e2 g6g2 e2e3 g2f2", "-4.00", "sets up pin (wins queen), clears g-file for rook")]
+    public void ClearingTheWayIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // Rh8+ Kxh8 Qh7# is a decoy: the rook leaving h7 is part of it. (Lichess 03iZt)
+    [Fact]
+    public void ADecoyIsNotAlsoAClearance()
+        => Assert.DoesNotContain("clears", Explain("r2q1rk1/ppp3pR/2np2Q1/8/8/2P2NB1/PP3KP1/1Bb5 b - - 0 18", "d8f6", "h7h8 g8h8 g6h7", "Mate in +2"));
 }

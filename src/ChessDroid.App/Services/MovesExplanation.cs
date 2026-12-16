@@ -60,6 +60,14 @@ namespace ChessDroid.Services
                         // What the first move does for the mate: Qxf7+ Rxf7 Rd8# takes the rook off d8.
                         if (DeflectionAt(fen, plies, 0, mates: true) is { } deflection)
                             mate = $"{deflection.Text}, {mate}";
+                        // …or out of whose way it gets: Nf3+ gxf3 Qh2#.
+                        // A decoy or a double check says enough.
+                        else if (!mate.StartsWith("decoy", StringComparison.Ordinal) && !mate.StartsWith("double check", StringComparison.Ordinal) &&
+                                 !mate.StartsWith("discovered check", StringComparison.Ordinal) && ClearanceInLine(fen, plies, mates: true) is string clearance)
+                            mate = $"{clearance}, {mate}";
+                        // …or what backs it up through their piece: Rxb1+ Rxb1 Rxb1#.
+                        if (Math.Abs(mateIn) <= 4 && Enumerable.Range(0, 3).Select(i => XRayAt(fen, plies, 2 * i, mates: true)).FirstOrDefault(x => x != null) is string xray)
+                            mate += $", {xray}";
                         // A pawn that promotes on the way, or mates by it: Qh7+ Kxh7 g8=Q#.
                         if (Math.Abs(mateIn) <= 4 && PromotionInMate(fen, plies) is string promotes)
                             mate += $", {promotes}";
@@ -586,6 +594,24 @@ namespace ChessDroid.Services
                         "^((captures|wins) (queen|rook|bishop|knight)|zwischenzug|promotes|sacrific|gives up|decoy|exchange sacrifice)");
                     reasons.Insert(second ? 1 : 0, setup);
                     promotionAdded = true; // like a promotion, it takes no slot from the others
+                }
+
+                // A capture backed up through the piece that takes back (Nxc1+ Rxc1 Rxc1), our piece cutting
+                // a defender's line (Re4 Nd4 Rxh4), or the way opened for the next move: they explain why the
+                // move works, so they take no slot.
+                string[]? linePv = pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                foreach (string? why in new[] { XRayAt(fen, linePv, 0), CutsDefence(fen, linePv),
+                             // these say it already, or say more
+                             reasons.Any(r => System.Text.RegularExpressions.Regex.IsMatch(r, "^clears |discovered |decoy")) ? null : ClearanceInLine(fen, linePv) })
+                {
+                    if (why == null) continue;
+                    reasons.RemoveAll(r => r == evalFiller);
+                    // After the move's own tactic; "creates threat on queen" before it may still go (a fork says it).
+                    int main = reasons.Count > 1 && reasons[0].StartsWith("creates threat on ", StringComparison.Ordinal) ? 2 : 1;
+                    main = Math.Max(main, reasons.FindIndex(r => r.StartsWith("sets up ", StringComparison.Ordinal)) + 1);
+                    reasons.Insert(Math.Min(reasons.Count, main), why);
+                    promotionAdded = true;
+                    break;
                 }
 
                 // Why the move is safe: the piece that would take it is pinned to its king (Qxg6, the
@@ -3381,6 +3407,105 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// X-ray support: the move at ply <paramref name="at"/> goes to a square, their queen, rook or bishop
+        /// takes there, and ours takes back along the same line, through where that piece stood:
+        /// Rxb1+ Rxb1 Rxb1. "x-ray support through rook". Only when it wins something, or mates.
+        /// </summary>
+        private static string? XRayAt(string fen, string[]? plies, int at, bool mates = false)
+        {
+            try
+            {
+                if (plies == null || plies.Length < at + 3 || plies.Take(at + 3).Any(m => m.Length < 4)) return null;
+                string square = plies[at].Substring(2, 2), reply = plies[at + 1], back = plies[at + 2];
+                if (reply.Substring(2, 2) != square || back.Substring(2, 2) != square) return null;
+                if (!IsSquareOnLineBetween('8' - back[1], back[0] - 'a', '8' - square[1], square[0] - 'a', '8' - reply[1], reply[0] - 'a')) return null;
+                var before = BoardAfter(fen, plies, at + 1);
+                PieceType through = PieceHelper.GetPieceType(before.GetPiece('8' - reply[1], reply[0] - 'a'));
+                PieceType ours = PieceHelper.GetPieceType(before.GetPiece('8' - back[1], back[0] - 'a'));
+                // A pawn that takes back leaves a diagonal open: worth saying only in a mate (Bxc6+ bxc6 Qxc6#).
+                if (through is PieceType.King || (through is PieceType.Pawn && !mates) || ours is not (PieceType.Queen or PieceType.Rook or PieceType.Bishop)) return null;
+                if (!mates && GainAt(fen, plies, at + 2, at, through, ours) == null) return null;
+                return $"x-ray support through {ChessUtilities.GetPieceName(through)}";
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.XRayAt"); return null; }
+        }
+
+        /// <summary>
+        /// The move gets out of the way of our queen, rook or bishop, which next goes through the square it
+        /// left, or to it: "clears h-file for queen", "clears e4 for queen". Only when that next move mates,
+        /// starts a tactic, or wins material, and it needed the way open.
+        /// </summary>
+        private static string? ClearanceInLine(string fen, string[]? plies, bool mates = false)
+        {
+            try
+            {
+                if (plies == null || plies.Length < 3 || plies.Take(3).Any(m => m.Length < 4) || plies[0].Length != 4) return null;
+                string left = plies[0].Substring(0, 2), next = plies[2];
+                string from = next.Substring(0, 2), to = next.Substring(2, 2);
+                if (from == plies[0].Substring(2, 2) || to == plies[0].Substring(2, 2) || to == plies[1].Substring(2, 2)) return null;
+                int lr = '8' - left[1], lc = left[0] - 'a', fr = '8' - from[1], fc = from[0] - 'a', tr = '8' - to[1], tc = to[0] - 'a';
+                bool landsThere = to == left;
+                if (!landsThere && !IsSquareOnLineBetween(fr, fc, tr, tc, lr, lc)) return null;
+
+                var start = ChessBoard.FromFEN(fen);
+                bool white = fen.Split(' ').ElementAtOrDefault(1) == "w";
+                PieceType slider = PieceHelper.GetPieceType(start.GetPiece(fr, fc));
+                if (slider is not (PieceType.Queen or PieceType.Rook or PieceType.Bishop)) return null;
+                if (PieceHelper.GetPieceType(start.GetPiece(lr, lc)) == PieceType.King) return null; // castling, king walks
+                // A capture that gains by itself isn't made to clear anything.
+                var line = new List<string> { string.Join(' ', plies) };
+                if (LineMaterialOutcome.NetAfter(plies[0], fen, line, 2) is > 0) return null;
+
+                var after = BoardAfter(fen, plies, 3);
+                bool mate = mates && plies.Length == 3 && ChessUtilities.IsKingInCheck(after, !white);
+                bool wins = BoardAfter(fen, plies, 2).GetPiece(tr, tc) is var target && target != '.' &&
+                            ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(target)) >= 3 &&
+                            GainAt(fen, plies, 2, 0, PieceHelper.GetPieceType(target), slider) != null;
+                if (!mate && !wins && TacticAt(fen, plies, 2) == null) return null;
+
+                string way = landsThere ? left
+                    : fr == tr ? $"rank {8 - fr}"
+                    : fc == tc ? $"{(char)('a' + fc)}-file"
+                    : $"{(tr < fr == tc > fc ? (fr < tr ? to : from) : (fc < tc ? from : to))}-{(tr < fr == tc > fc ? (fr < tr ? from : to) : (fc < tc ? to : from))} diagonal";
+                return $"clears {way} for {ChessUtilities.GetPieceName(slider)}";
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.ClearanceInLine"); return null; }
+        }
+
+        /// <summary>
+        /// Our move lands between a piece of theirs and the queen, rook or bishop that guards it, and the
+        /// next move takes that piece: Re4 Nd4 Rxh4 "cuts queen off from bishop".
+        /// </summary>
+        private static string? CutsDefence(string fen, string[]? plies)
+        {
+            try
+            {
+                if (plies == null || plies.Length < 3 || plies.Take(3).Any(m => m.Length < 4)) return null;
+                bool white = fen.Split(' ').ElementAtOrDefault(1) == "w";
+                int mr = '8' - plies[0][3], mc = plies[0][2] - 'a', tr = '8' - plies[2][3], tc = plies[2][2] - 'a';
+                if (plies[2].Substring(2, 2) == plies[1].Substring(2, 2) || plies[1].Substring(2, 2) == plies[0].Substring(2, 2)) return null;
+                var before = ChessBoard.FromFEN(fen);
+                var board = BoardAfter(fen, plies, 1);
+                char target = before.GetPiece(tr, tc);
+                if (target == '.' || char.IsUpper(target) == white || board.GetPiece(tr, tc) != target) return null;
+                PieceType won = PieceHelper.GetPieceType(target);
+                if (ChessUtilities.GetPieceValue(won) < 3) return null;
+                foreach (var d in ChessUtilities.FindAttackers(before, tr, tc, !white))
+                {
+                    PieceType defender = PieceHelper.GetPieceType(before.GetPiece(d.row, d.col));
+                    if (defender is not (PieceType.Queen or PieceType.Rook or PieceType.Bishop) ||
+                        !IsSquareOnLineBetween(d.row, d.col, tr, tc, mr, mc) ||
+                        ChessUtilities.IsSquareDefended(board, tr, tc, !white)) continue;
+                    PieceType ours = PieceHelper.GetPieceType(BoardAfter(fen, plies, 2).GetPiece('8' - plies[2][1], plies[2][0] - 'a'));
+                    return GainAt(fen, plies, 2, 0, won, ours) != null
+                        ? $"cuts {ChessUtilities.GetPieceName(defender)} off from {ChessUtilities.GetPieceName(won)}" : null;
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.CutsDefence"); return null; }
         }
 
         /// <summary>
