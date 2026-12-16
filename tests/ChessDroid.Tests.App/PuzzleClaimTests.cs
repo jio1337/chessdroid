@@ -635,4 +635,47 @@ public class PuzzleClaimTests
     [InlineData("Q7/5R2/8/8/5p2/7p/5kp1/7K w - - 0 46", "h1h2", "g2g1q h2h3 g1g3", "Mate in -2", "forced checkmate (mate in 2), g-pawn promotes")]
     public void APromotionInAMateIsNamed(string fen, string setup, string solution, string eval, string expected)
         => Assert.Equal(expected, Explain(fen, setup, solution, eval));
+
+    // A trap is judged from the line, wherever the trapped piece stands: …Bc2 Qa2 Rxa2 (Lichess 07HLm)
+    // was too far from the bishop's square to be looked at. …Bc5 Qxc5 Qxc5 (02A3t) also pins the f2-pawn,
+    // which hid the queen.
+    [Theory]
+    [InlineData("1q4k1/n3bpp1/P1n1p2p/2NpPb2/Q2P1N2/2P1BP2/1r4PP/R4BK1 w - - 7 37", "c5b7", "f5c2 a4a2 b2a2", "-2.00", "traps queen")]
+    [InlineData("2q2bk1/4Q2p/p5p1/1p3pB1/8/5N1P/PP3PP1/6K1 w - - 1 30", "e7a7", "f8c5 a7c5 c8c5", "-2.00", "traps queen")]
+    public void ATrappedPieceTheLineWinsIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // A trap one move later: …Nxe4 dxe4 c4 Bxc4 bxc4 (Lichess 01zU8), or a chase, Bg5 Qg6 Nh4 h6 Nxg6:
+    // the queen is hit, and trapped where it goes (00YeV).
+    [Theory]
+    [InlineData("6k1/3bnppp/p4n2/1pp5/8/1BNP1N2/PPP2PPP/6K1 w - - 0 19", "c3e4", "f6e4 d3e4 c5c4 b3c4 b5c4", "-2.00", "sets up trap (wins bishop)")]
+    [InlineData("r2qr1k1/ppp2ppp/2nbp3/5b2/3P4/2P1BN2/P1PQBPPP/3R1RK1 b - - 7 11", "d8f6", "e3g5 f6g6 f3h4 h7h6 h4g6", "+4.00", "sets up trap (wins queen)")]
+    public void ATrapLaterInTheLineIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // …Bxf3 gxf3 Nxe5 takes the knight that guarded e5: it only read "trades knight". (Lichess 04iGH)
+    [Fact]
+    public void TakingThePawnsDefenderIsNamed()
+        => Assert.Contains("removes defender of pawn on e5", Explain("5rk1/rpp1qpp1/p1n1n2p/4P2b/P1B5/2P2N1P/1PQN1PP1/3RR1K1 w - - 5 18", "d2e4", "h5f3 g2f3 c6e5", "-2.00"));
+
+    // The pawn isn't the point when the line has something better: Rxd6+ Rxd6 Bxe5+ decoys the rook into
+    // a fork (Lichess 0CCUd), …Nxf1+ already wins a rook, and Qxb6 axb6 exd4 only takes a pawn back.
+    [Fact]
+    public void ADefendedPawnDoesntHideTheRealPoint()
+    {
+        string decoy = Explain("7r/2r2p2/pR1b1k1p/2pPpPpQ/6P1/2B1P3/q6P/3R2K1 b - - 2 26", "c7d7", "b6d6 d7d6 c3e5 f6e7 e5d6", "+4.00");
+        Assert.Contains("decoys rook to d6", decoy);
+        Assert.DoesNotContain("removes defender", decoy);
+
+        string Line(string fen, string line, string eval, PreviousMove? previous = null) => ConsoleOutputFormatter.ComposeMoveLine(
+            line.Split(' ')[0], fen, new List<string> { line }, eval, eval, includeThreats: true, previous: previous).explanation;
+        string rook = Line("5r2/1p4kp/8/p1p3p1/P1P1p1P1/1PR1n2B/3r1P1K/4NR2 b - - 0 1", "e3f1 h3f1 d2f2 f1g2 f2e2 c3c2 e2e1", "-6.02");
+        Assert.Contains("wins rook", rook);
+        Assert.DoesNotContain("removes defender", rook);
+
+        string back = Line("r3kb1r/pp1b1ppp/1qn1pn2/3p2B1/3p4/1QP1PN2/PP1NBPPP/R3K2R w KQkq - 0 1", "b3b6 a7b6 e3d4 f8d6 g5f6 g7f6 g2g3 e8e7", "+0.06",
+            PreviousMove.Of("r3kb1r/pp1b1ppp/1qn1pn2/2pp2B1/3P4/1QP1PN2/PP1NBPPP/R3K2R b KQkq - 0 1", "c5d4"));
+        Assert.Contains("recapturing pawn", back);
+        Assert.DoesNotContain("removes defender", back);
+    }
 }

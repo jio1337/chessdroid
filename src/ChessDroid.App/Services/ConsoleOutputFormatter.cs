@@ -407,7 +407,12 @@ namespace ChessDroid.Services
             if (showExplanation && string.IsNullOrEmpty(overrideExplanation) &&
                 !explanation.Contains("zwischenzug", StringComparison.Ordinal) &&
                 IntermezzoInLine(firstMove, completeFen, pvs, previous) is string intermezzo)
+            {
+                // "removes defender of pawn on d4" is that same recapture.
+                if (intermezzo.EndsWith(" pawn)", StringComparison.Ordinal))
+                    explanation = DropParts(explanation, p => p.StartsWith("removes defender of pawn", StringComparison.Ordinal));
                 explanation = string.IsNullOrEmpty(explanation) ? intermezzo : $"{intermezzo}, {explanation}";
+            }
 
             // A brilliant sacrifice that forces mate: "sacrifices queen for decisive advantage"
             // undersells it and hides what the move does. Keep the piece, but say what it leads

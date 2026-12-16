@@ -577,7 +577,7 @@ namespace ChessDroid.Services
                        setup.StartsWith("sets up fork", StringComparison.Ordinal)) && reasons.Any(r => r.Contains("fork", StringComparison.Ordinal))) &&
                     !(setup.StartsWith("sets up pin", StringComparison.Ordinal) && reasons.Any(r => r.StartsWith("pins ", StringComparison.Ordinal))) &&
                     // A later deflection is only worth saying when this move has no tactic of its own.
-                    !(setup.StartsWith("sets up deflection", StringComparison.Ordinal) && reasons.Any(r =>
+                    !((setup.StartsWith("sets up deflection", StringComparison.Ordinal) || setup.StartsWith("sets up trap", StringComparison.Ordinal)) && reasons.Any(r =>
                         System.Text.RegularExpressions.Regex.IsMatch(r, "fork|deflect|decoy|overload|removes defender|trap|^wins (pinned|queen|rook|bishop|knight)"))))
                 {
                     reasons.RemoveAll(r => r == evalFiller);
@@ -637,7 +637,7 @@ namespace ChessDroid.Services
                 // "creates threat on rook, forks king and rook".
                 reasons.RemoveAll(r => r.StartsWith("creates threat on ", StringComparison.Ordinal) &&
                     reasons.Any(o => System.Text.RegularExpressions.Regex.IsMatch(o,
-                        $@"^(?:forks .*\b|(?:royal|family) fork \(.*\b|skewers |pins ){r["creates threat on ".Length..]}\b")));
+                        $@"^(?:forks .*\b|(?:royal|family) fork \(.*\b|skewers |pins |traps ){r["creates threat on ".Length..]}\b")));
 
                 // "prepares c5, prepares fianchetto Bb7" → "prepares c5 and fianchetto Bb7"
                 int push = reasons.FindIndex(r => System.Text.RegularExpressions.Regex.IsMatch(r, "^prepares [a-h][1-8]$"));
@@ -881,7 +881,9 @@ namespace ChessDroid.Services
                     LineMaterialOutcome.NetOnceSettled(movePlies[0], fen, new List<string> { string.Join(' ', movePlies) }) is > 0;
                 foreach (var pin in FindPins(board, pieceRow, pieceCol, piece, isWhite))
                     if ((!pieceWillBeRecaptured || pinnedTakesAtALoss(pin.Row, pin.Col)) && !AlreadyPinned(originalBoard, pin.Row, pin.Col, isWhite))
-                        return pin.Text;
+                        // …Bc5 Qxc5 Qxc5 pins the f2-pawn too, but the queen is the point.
+                        return pin.Text.StartsWith("pins pawn", StringComparison.Ordinal) && TrapAt(fen, movePlies, 0) is { } won
+                            ? $"traps {won.Piece}" : pin.Text;
 
                 // Zwischenzug detection - intermediate forcing move instead of "obvious" recapture
                 var zwischenzugInfo = DetectZwischenzug(originalBoard, board, srcRow, srcCol, pieceRow, pieceCol, piece, isWhite);
@@ -991,7 +993,9 @@ namespace ChessDroid.Services
                     return pinnedInfo;
 
                 var removalInfo = DetectRemovalOfDefender(originalBoard, board, pieceRow, pieceCol, isWhite, movePlies, fen);
-                if (!string.IsNullOrEmpty(removalInfo))
+                // A pawn won that way is the last resort, below.
+                bool pawnRemoval = removalInfo != null && removalInfo.StartsWith("removes defender of pawn", StringComparison.Ordinal);
+                if (!string.IsNullOrEmpty(removalInfo) && !pawnRemoval)
                     return removalInfo;
 
                 // A trap counts when the line wins the piece, even if the trapped piece takes our
@@ -999,6 +1003,10 @@ namespace ChessDroid.Services
                 if (DetectTrappedPiece(board, pieceRow, pieceCol, isWhite, originalBoard, movePlies) is { } trapped &&
                     (!pieceWillBeRecaptured || pinnedTakesAtALoss(trapped.Row, trapped.Col)))
                     return trapped.Text;
+
+                // …or one the line shows, wherever the trapped piece stands: …Bd4 Qxa1+ Bxa1.
+                if (TrapAt(fen, movePlies, 0) is { } lineTrap)
+                    return $"traps {lineTrap.Piece}";
 
                 // A deflection the line plays out (h6+ Kxh6 Rxf8) is certain: it goes before the guesses
                 // below. A decoy or a lure that is one too says both: where the piece went, and from what
@@ -1048,6 +1056,9 @@ namespace ChessDroid.Services
                 var lureInfo = DetectLure(fen, movePlies, isWhite);
                 if (!string.IsNullOrEmpty(lureInfo))
                     return lureInfo;
+
+                if (pawnRemoval)
+                    return removalInfo;
 
                 // Check detection - only return specific tactical patterns, not generic "gives check"
                 // ThreatDetection already handles "gives check" and "attacks X" in the threats section
@@ -1891,7 +1902,7 @@ namespace ChessDroid.Services
                 bool moverWhite = parts.Length > 1 && parts[1] == "w";
                 var board = ChessBoard.FromFEN(fen);
                 string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
-                // A deflection is the least telling of them: Rxe7+ Kxe7 Nxc6+ is a fork first.
+                // A deflection or a trap is the least telling of them: Rxe7+ Kxe7 Nxc6+ is a fork first.
                 string? deflection = null;
                 for (int at = 2; at <= 4; at += 2)
                 {
@@ -1907,12 +1918,23 @@ namespace ChessDroid.Services
                     bool replyTakes = board.GetPiece('8' - plies[at - 1][3], plies[at - 1][2] - 'a') != '.';
                     ChessRulesService.ApplyUciMove(board, plies[at - 1], ref castling, ref ep);
                     if (!forcing)
-                        return !replyTakes && TacticAt(fen, plies, at) is string quietTactic
-                            && !WorksWithoutQuietMove(board, plies, moverWhite) ? quietTactic : null;
+                    {
+                        if (!replyTakes && TacticAt(fen, plies, at) is string quietTactic
+                            && !WorksWithoutQuietMove(board, plies, moverWhite)) return quietTactic;
+                        // A chase: the move hits a piece and the next one traps it where it went (Bg5 Qg6
+                        // Nh4 h6 Nxg6).
+                        var hit = BoardAfter(fen, plies, 1);
+                        int mr = '8' - plies[0][3], mc = plies[0][2] - 'a';
+                        return !replyTakes && TrapAt(fen, plies, at) is { } chased && chased.Square == plies[1].Substring(2, 2) &&
+                               ChessUtilities.CanAttackSquare(hit, mr, mc, hit.GetPiece(mr, mc), '8' - plies[1][1], plies[1][0] - 'a')
+                            ? $"sets up trap (wins {chased.Won})" : null;
+                    }
                     if (TacticAt(fen, plies, at) is string tactic) return tactic;
                     // Not when the move only takes back: the opponent began that exchange.
                     bool takesBack = replyTakes && plies.Length > at && plies[at].Length >= 4 &&
                                      plies[at].Substring(2, 2) == plies[at - 1].Substring(2, 2);
+                    if (deflection == null && TrapAt(fen, plies, at) is { } trap)
+                        deflection = $"sets up trap (wins {trap.Won})";
                     if (deflection == null && !takesBack &&
                         DeflectionAt(fen, plies, at) is { Won: { } wins } && wins != "pawn")
                         deflection = $"sets up deflection (wins {wins})";
@@ -2199,6 +2221,7 @@ namespace ChessDroid.Services
                 if (targetPiece == '.') return null;
                 if (char.IsUpper(targetPiece) == isWhite) return null; // Can't capture own piece
 
+                string? pawn = null;
                 bool capturerSafe = !ChessUtilities.IsSquareAttackedBy(board, pieceRow, pieceCol, !isWhite);
 
                 // Check what this enemy piece is defending
@@ -2258,6 +2281,17 @@ namespace ChessDroid.Services
                                 return $"removes defender of {ChessUtilities.GetPieceName(PieceHelper.GetPieceType(defendedPiece))}";
                             }
 
+                            // A pawn too, when the line takes it at once and keeps it: …Bxf3 gxf3 Nxe5.
+                            if (PieceHelper.GetPieceType(defendedPiece) == PieceType.Pawn && fen != null && plies is { Length: >= 3 } &&
+                                ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(targetPiece)) >= 3 &&
+                                plies[1].Length >= 4 && plies[1].Substring(2, 2) == plies[0].Substring(2, 2) &&
+                                plies[2].Length >= 4 && plies[2].Substring(2, 2) == ChessUtilities.GetSquareName(r, c) &&
+                                FollowUpWins(plies, fen) &&
+                                // the first exchange was even: next to a rook won, the pawn isn't the point
+                                LineMaterialOutcome.NetAfter(plies[0], fen, new List<string> { string.Join(' ', plies) }, 2) is <= 0 &&
+                                LineMaterialOutcome.LineNet(plies[0], fen, new List<string> { string.Join(' ', plies) }) is > 0)
+                                pawn ??= $"removes defender of pawn on {ChessUtilities.GetSquareName(r, c)}";
+
                             if (defenderCount == 0) // Would be undefended
                             {
                                 PieceType defendedType = PieceHelper.GetPieceType(defendedPiece);
@@ -2273,7 +2307,7 @@ namespace ChessDroid.Services
                     }
                 }
 
-                return null;
+                return pawn;
             }
             catch
             {
@@ -2479,6 +2513,68 @@ namespace ChessDroid.Services
             {
                 return null;
             }
+        }
+
+        /// <summary>
+        /// The move at ply <paramref name="at"/> traps a piece (not a pawn): it's attacked, has no way out
+        /// that doesn't lose it, wasn't in that state before the move, and one of our next two moves takes
+        /// it, wherever it goes, coming out ahead: …Bd4 Qxa1+ Bxa1, c4 Bxc4 bxc4. Not a check: the piece
+        /// falls because the check comes first. Won names the gain, Square is where the piece stood when trapped.
+        /// </summary>
+        private static (string Piece, string Won, string Square)? TrapAt(string fen, string[]? plies, int at)
+        {
+            try
+            {
+                if (plies == null || plies.Length < at + 3 || plies.Take(at + 3).Any(m => m.Length < 4)) return null;
+                var before = BoardAfter(fen, plies, at);
+                var board = BoardAfter(fen, plies, at + 1);
+                bool white = char.IsUpper(board.GetPiece('8' - plies[at][3], plies[at][2] - 'a'));
+                if (ChessUtilities.IsKingInCheck(board, !white) || ChessUtilities.IsKingInCheck(before, white)) return null;
+                for (int k = at + 2; k <= at + 4 && k < plies.Length; k += 2)
+                {
+                    if (plies.Take(k + 1).Any(m => m.Length < 4)) return null;
+                    // Where the piece we take stood right after the move.
+                    string square = plies[k].Substring(2, 2);
+                    var pre = BoardAfter(fen, plies, k);
+                    char piece = pre.GetPiece('8' - square[1], square[0] - 'a');
+                    if (piece == '.') continue;
+                    for (int i = k - 1; i > at; i -= 2)
+                        if (plies[i].Substring(2, 2) == square) square = plies[i].Substring(0, 2);
+                    int r = '8' - square[1], c = square[0] - 'a';
+                    PieceType type = PieceHelper.GetPieceType(piece);
+                    if (board.GetPiece(r, c) != piece || ChessUtilities.GetPieceValue(type) < 3 || type == PieceType.King) continue;
+                    if (!IsTrapped(board, r, c, white) || (before.GetPiece(r, c) == piece && IsTrapped(before, r, c, white))) continue;
+                    PieceType ours = PieceHelper.GetPieceType(pre.GetPiece('8' - plies[k][1], plies[k][0] - 'a'));
+                    if (GainAt(fen, plies, k, at, type, ours) is string gain) return (ChessUtilities.GetPieceName(type), gain, square);
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.TrapAt"); return null; }
+        }
+
+        /// <summary>
+        /// The enemy piece on (row, col) would be lost where it stands (a cheaper attacker, or more attackers
+        /// than defenders) and every move it has loses it too, or takes less than it's worth.
+        /// </summary>
+        private static bool IsTrapped(ChessBoard board, int row, int col, bool byWhite)
+        {
+            char piece = board.GetPiece(row, col);
+            int value = ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(piece));
+            var attackers = ChessUtilities.FindAttackers(board, row, col, byWhite).ToList();
+            if (attackers.Count == 0) return false;
+            int defenders = CountDefenders(board, row, col, !byWhite);
+            if (defenders > 0 && attackers.Count <= defenders && !attackers.Any(a =>
+                    ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(board.GetPiece(a.row, a.col))) < value)) return false;
+            for (int r = 0; r < 8; r++)
+                for (int c = 0; c < 8; c++)
+                {
+                    if ((r, c) == (row, col) || !ChessUtilities.CanAttackSquare(board, row, col, piece, r, c)) continue;
+                    char there = board.GetPiece(r, c);
+                    if (there != '.' && char.IsUpper(there) != byWhite) continue;
+                    if (there != '.' && ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(there)) >= value) return false;
+                    if (ChessUtilities.IsSafeEscapeSquare(board, row, col, r, c, piece, !byWhite)) return false;
+                }
+            return true;
         }
 
         /// <summary>
