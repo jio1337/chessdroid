@@ -60,8 +60,11 @@ namespace ChessDroid.Services
                         // What the first move does for the mate: Qxf7+ Rxf7 Rd8# takes the rook off d8.
                         if (DeflectionAt(fen, plies, 0, mates: true) is { } deflection)
                             mate = $"{deflection.Text}, {mate}";
+                        // A pawn that promotes on the way, or mates by it: Qh7+ Kxh7 g8=Q#.
+                        if (Math.Abs(mateIn) <= 4 && PromotionInMate(fen, plies) is string promotes)
+                            mate += $", {promotes}";
                         // …or why it can't be taken.
-                        else if (Math.Abs(mateIn) <= 3 && PinnedCantTake(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove), mates: true) is { } cantTakeIt)
+                        else if (!mate.StartsWith("deflects", StringComparison.Ordinal) && Math.Abs(mateIn) <= 3 && PinnedCantTake(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove), mates: true) is { } cantTakeIt)
                             mate += $", {cantTakeIt.Text}";
                     }
                     return mate;
@@ -551,6 +554,7 @@ namespace ChessDroid.Services
                     if (!promotion.StartsWith("lets ", StringComparison.Ordinal))
                         reasons.RemoveAll(r => r == $"{f}-pawn break" || r == $"advances {f}-pawn" ||
                                                r == $"advances passed {f}-pawn" || r == "advances passed pawn");
+                    reasons.RemoveAll(r => r == evalFiller);
                     reasons.Insert(0, promotion);
                     promotionAdded = true;
                 }
@@ -601,6 +605,17 @@ namespace ChessDroid.Services
                 {
                     reasons.RemoveAll(r => r == evalFiller);
                     reasons.Add(later);
+                    promotionAdded = true; // takes no slot from the others
+                }
+
+                // A promotion the line gets to that isn't this move's doing: Kxf5 Kc2 h7 b3 h8=Q. Not when
+                // the mover is worse: there it only softens a losing line.
+                if ((isWhite ? 1 : -1) * (ParseEvaluation(evaluation) ?? 0) > -0.5 &&
+                    !reasons.Any(r => r.Contains("promot", StringComparison.Ordinal)) &&
+                    LaterPromotion(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string laterPromotion)
+                {
+                    reasons.RemoveAll(r => r == evalFiller);
+                    reasons.Insert(Math.Min(reasons.Count, 2), laterPromotion);
                     promotionAdded = true; // takes no slot from the others
                 }
 
@@ -3323,7 +3338,7 @@ namespace ChessDroid.Services
         /// <summary>
         /// The mover promotes on one of its next moves in the line and the new piece isn't taken at
         /// once (f8=Q Bxf8 is no promotion): "h-pawn promotes in 3" for the pawn this move pushed
-        /// (plies 2-6), "lets e-pawn promote" when this forcing move — a check or a capture — makes
+        /// (plies 2-10), "lets e-pawn promote" when this forcing move — a check or a capture — makes
         /// way for it on the very next move (Rxg7 Kxg7 e1=Q). A king stepping aside while a pawn
         /// promotes later anyway causes nothing.
         /// </summary>
@@ -3340,9 +3355,11 @@ namespace ChessDroid.Services
                 string pawnSquare = plies[0].Substring(2, 2); // where the pushed pawn stands
                 bool moverWhite = parts.Length > 1 && parts[1] == "w";
                 bool forcing = board.GetPiece('8' - plies[0][3], plies[0][2] - 'a') != '.';
-                for (int i = 0; i < plies.Length && i <= 6; i++)
+                for (int i = 0; i < plies.Length && i <= 10; i++)
                 {
                     if (plies[i].Length < 4) return null;
+                    // A race both sides win, or the opponent wins, isn't worth announcing that far ahead.
+                    if (i % 2 == 1 && plies[i].Length == 5 && i > 5) return null;
                     if (i % 2 == 0 && i > 0)
                     {
                         bool ours = pushedPawn && plies[i].Substring(0, 2) == pawnSquare;
@@ -3351,7 +3368,8 @@ namespace ChessDroid.Services
                         {
                             bool taken = i + 1 < plies.Length && plies[i + 1].Length >= 4 && plies[i + 1].Substring(2, 2) == plies[i].Substring(2, 2);
                             if (taken) return null;
-                            if (ours) return $"{plies[i][0]}-pawn promotes in {i / 2 + 1}";
+                            if (ours)
+                                return i <= 6 || PromotionStands(fen, plies, i) ? $"{plies[i][0]}-pawn promotes in {i / 2 + 1}" : null;
                             return i == 2 && forcing ? $"lets {plies[i][0]}-pawn promote" : null;
                         }
                         if (ours) pawnSquare = plies[i].Substring(2, 2);
@@ -3362,6 +3380,76 @@ namespace ChessDroid.Services
                 return null;
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.PromotionInLine"); return null; }
+        }
+
+        /// <summary>
+        /// The promotion at ply <paramref name="at"/> decides something: the opponent hasn't promoted by the
+        /// next ply, and the line is ahead once the new piece stands there.
+        /// </summary>
+        private static bool PromotionStands(string fen, string[] plies, int at)
+            => !plies.Take(at + 2).Where((m, i) => i % 2 == 1 && m.Length == 5).Any() &&
+               LineMaterialOutcome.NetAfter(plies[0], fen, new List<string> { string.Join(' ', plies) }, Math.Min(plies.Length, at + 2)) is > 0;
+
+        /// <summary>
+        /// "then h-pawn promotes (h8=Q)" when the line promotes a pawn on one of our next three moves,
+        /// whatever this move does: Kxf5 Kc2 h7 b3 h8=Q; or on the fourth, when the line has kept pushing
+        /// it. Further off, the moves between are the engine's guess. Within two moves, "then promotion wins rook (h8=Q)" when the
+        /// new piece is taken by a piece that is taken in turn: Rf8+ Kb7 h8=Q Rxh8 Rxh8.
+        /// </summary>
+        private static string? LaterPromotion(string fen, string? pv)
+        {
+            try
+            {
+                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (plies == null) return null;
+                for (int i = 2; i < plies.Length && i <= 8; i += 2)
+                {
+                    if (plies.Take(i + 1).Any(m => m.Length < 4)) return null;
+                    if (plies[i].Length != 5) continue;
+                    string square = plies[i].Substring(2, 2), san = LineMaterialOutcome.SanAt(pv!, fen, i);
+                    string shown = san != "" ? $" ({san})" : "";
+                    bool taken = i + 1 < plies.Length && plies[i + 1].Length >= 4 && plies[i + 1].Substring(2, 2) == square;
+                    if (!taken)
+                    {
+                        // Back along the pawn's own moves: the squares it came from.
+                        string from = plies[i].Substring(0, 2);
+                        int pushes = 0;
+                        for (int k = i - 2; k > 0; k -= 2)
+                            if (plies[k].Substring(2, 2) == from) { from = plies[k].Substring(0, 2); pushes++; }
+                        if (i > 6 && pushes < 2) return null;
+                        return PromotionStands(fen, plies, i) ? $"then {plies[i][0]}-pawn promotes{shown}" : null;
+                    }
+                    if (i > 4 || i + 2 >= plies.Length || plies[i + 2].Length < 4 || plies[i + 2].Substring(2, 2) != square) return null;
+                    PieceType taker = PieceHelper.GetPieceType(BoardAfter(fen, plies, i + 1).GetPiece('8' - plies[i + 1][1], plies[i + 1][0] - 'a'));
+                    PieceType ours = PieceHelper.GetPieceType(BoardAfter(fen, plies, i + 2).GetPiece('8' - plies[i + 2][1], plies[i + 2][0] - 'a'));
+                    return ChessUtilities.GetPieceValue(taker) >= 3 && GainAt(fen, plies, i + 2, i, taker, ours) is string gain
+                        ? $"then promotion wins {gain}{shown}" : null;
+                }
+                return null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.LaterPromotion"); return null; }
+        }
+
+        /// <summary>
+        /// "g-pawn promotes with mate" when the mating move is a promotion, "f-pawn promotes" when one
+        /// comes earlier in the mating line and the new piece isn't taken at once.
+        /// </summary>
+        private static string? PromotionInMate(string fen, string[]? plies)
+        {
+            if (plies == null) return null;
+            for (int i = 0; i < plies.Length; i += 2)
+            {
+                if (plies[i].Length != 5) continue;
+                if (i + 1 < plies.Length)
+                {
+                    if (plies[i + 1].Length >= 4 && plies[i + 1].Substring(2, 2) == plies[i].Substring(2, 2)) continue;
+                    return $"{plies[i][0]}-pawn promotes";
+                }
+                bool white = fen.Split(' ').ElementAtOrDefault(1) == "w";
+                var board = BoardAfter(fen, plies, i + 1);
+                return ChessUtilities.IsKingInCheck(board, !white) ? $"{plies[i][0]}-pawn promotes with mate" : null;
+            }
+            return null;
         }
 
         /// <summary>

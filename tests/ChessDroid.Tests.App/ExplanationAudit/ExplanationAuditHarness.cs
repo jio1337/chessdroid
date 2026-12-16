@@ -180,6 +180,8 @@ public class ExplanationAuditHarness
     {
         // "sets up fork (wins rook)" is about a later move; its gain is measured there, not here.
         exp = Regex.Replace(exp, @"sets up [^(]*\([^)]*\)(, )?", "");
+        // "then promotion wins rook (c8=Q)" too.
+        exp = Regex.Replace(exp, @"then promotion wins [^(]*\([^)]*\)(, )?", "");
         string all = $"{exp} | {def} | {thr}".ToLowerInvariant();
         var moves = pv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool moverWhite = fen.Split(' ')[1] == "w";

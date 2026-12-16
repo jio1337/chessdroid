@@ -234,14 +234,24 @@ public class PuzzleClaimTests
         => Assert.Contains(claim, Explain(fen, setup, solution, eval));
 
     // Master-game lines: a promoted piece taken at once is no promotion (Carlsen–Aronian, e6 …
-    // e8=R Qxe8), and a king move while the pawn promotes later anyway lets nothing
-    // (Belkadi–Petrosian, …Kh3 … g1=Q+).
-    [Theory]
-    [InlineData("3r1bk1/q4p1n/6p1/3NP2p/1p1P4/1P4PP/P1rB2Q1/3R1R1K w - - 0 33", "e5e6 a7a8 e6e7 d8d5 e7e8r a8e8 g2d5 f8e7", "+2.51")]
-    [InlineData("8/7p/p6P/4B3/P5kn/6p1/8/5K2 b - - 0 67", "g4h3 e5c3 g3g2 f1f2 h3h2 f2e3 g2g1q e3e4", "-12.09")]
-    public void NoPromotionClaimForALostPieceOrAMoveThatDoesntCauseIt(string fen, string line, string eval)
-        => Assert.DoesNotContain("promot", ConsoleOutputFormatter.ComposeMoveLine(line.Split(' ')[0], fen,
-            new List<string> { line }, eval, eval, includeThreats: true).explanation);
+    // e8=R Qxe8).
+    [Fact]
+    public void NoPromotionClaimForALostPiece()
+        => Assert.DoesNotContain("promot", ConsoleOutputFormatter.ComposeMoveLine("e5e6",
+            "3r1bk1/q4p1n/6p1/3NP2p/1p1P4/1P4PP/P1rB2Q1/3R1R1K w - - 0 33",
+            new List<string> { "e5e6 a7a8 e6e7 d8d5 e7e8r a8e8 g2d5 f8e7" }, "+2.51", "+2.51", includeThreats: true).explanation);
+
+    // A king move while the pawn promotes later anyway doesn't cause it (Belkadi–Petrosian, …Kh3 …
+    // g1=Q+): "then g-pawn promotes" says what follows, not "lets" or "promotes in".
+    [Fact]
+    public void AMoveThatDoesntCauseThePromotionGetsNoCreditForIt()
+    {
+        string exp = ConsoleOutputFormatter.ComposeMoveLine("g4h3", "8/7p/p6P/4B3/P5kn/6p1/8/5K2 b - - 0 67",
+            new List<string> { "g4h3 e5c3 g3g2 f1f2 h3h2 f2e3 g2g1q e3e4" }, "-12.09", "-12.09", includeThreats: true).explanation;
+        Assert.Contains("then g-pawn promotes (g1=Q", exp);
+        Assert.DoesNotContain("lets", exp);
+        Assert.DoesNotContain("promotes in", exp);
+    }
 
     // Interference was never named: a check drives a piece onto the line between its own
     // defender and what it guards, and the next move takes there. Rh5+ Ke6 Rxh6+ (Lichess
@@ -582,4 +592,47 @@ public class PuzzleClaimTests
         Assert.Contains("pins queen to king", exp);
         Assert.DoesNotContain("sets up pin", exp);
     }
+
+    // A promotion the line gets to with another pawn than the one just moved: Bh5 Nc6 h8=Q (Lichess
+    // 0948g), Kxf5 Kc2 h7 b3 h8=Q (05eon). The move isn't what promotes it, so "then".
+    [Theory]
+    [InlineData("1n2B3/p6P/3kp3/8/5PK1/8/8/4r3 b - - 0 39", "e1h1", "e8h5 b8c6 h7h8q", "then h-pawn promotes (h8=Q)")]
+    [InlineData("8/5p2/7P/5PK1/1p6/2k5/8/1b6 b - - 0 57", "b1f5", "g5f5 c3c2 h6h7 b4b3 h7h8q", "wins bishop, then h-pawn promotes (h8=Q)")]
+    public void APromotionLaterInTheLineIsNamed(string fen, string setup, string solution, string expected)
+    {
+        string exp = Explain(fen, setup, solution, "+4.00");
+        Assert.Contains(expected, exp);
+        Assert.DoesNotContain("winning position", exp);
+    }
+
+    // The same line on a move the engine rates losing: a promotion doesn't make it good.
+    [Fact]
+    public void NoLaterPromotionOnALosingMove()
+        => Assert.DoesNotContain("promot", Explain("1n2B3/p6P/3kp3/8/5PK1/8/8/4r3 b - - 0 39", "e1h1", "e8h5 b8c6 h7h8q", "-4.00"));
+
+    // Rf8+ Kb7 h8=Q Rxh8 Rxh8: the new queen is taken, for a rook. (Lichess 09Xyb)
+    [Fact]
+    public void APromotionThatCostsThemAPieceSaysWhatItWins()
+        => Assert.Contains("then promotion wins rook (h8=Q)",
+            Explain("8/pkb2R1P/1p2K3/1P5r/2P5/8/8/8 b - - 2 42", "b7c8", "f7f8 c8b7 h7h8q h5h8 f8h8", "+4.00"));
+
+    // …b5 runs all the way, five moves. (Lichess 0Bfet)
+    [Fact]
+    public void APawnThatRunsThroughIsFollowedToTheEnd()
+        => Assert.Contains("b-pawn promotes in 5",
+            Explain("8/8/1p6/8/2k1K3/4P3/8/8 w - - 1 51", "e4f5", "b6b5 e3e4 b5b4 e4e5 b4b3 e5e6 b3b2 e6e7 b2b1q", "-4.00"));
+
+    // …Kxd3 e5 … e8=Q d1=Q: both promote, so it decides nothing. (Lichess 03Gtc)
+    [Fact]
+    public void ARaceBothSidesWinIsNotAnnounced()
+        => Assert.DoesNotContain("promot",
+            Explain("8/8/8/2p5/2PpP2P/1PbPkP2/6K1/8 w - - 1 60", "h4h5", "e3d3 e4e5 d3c2 e5e6 d4d3 e6e7 d3d2 e7e8q d2d1q", "-2.00"));
+
+    // Mates: by the promotion itself (Rg8+ Rxg8 hxg8=Q#, Lichess 06mur) or with a pawn that
+    // promotes on the way (…g1=Q+ Kxh3 Qg3#, 08yCD).
+    [Theory]
+    [InlineData("5r1k/2p4P/8/8/3P4/3BPr2/pqP1KPR1/6R1 b - - 5 41", "a2a1q", "g2g8 f8g8 h7g8q", "Mate in +2", "forced checkmate (mate in 2), h-pawn promotes with mate")]
+    [InlineData("Q7/5R2/8/8/5p2/7p/5kp1/7K w - - 0 46", "h1h2", "g2g1q h2h3 g1g3", "Mate in -2", "forced checkmate (mate in 2), g-pawn promotes")]
+    public void APromotionInAMateIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Equal(expected, Explain(fen, setup, solution, eval));
 }
