@@ -3,20 +3,13 @@ using System.Diagnostics;
 namespace ChessDroid.Services
 {
     /// <summary>
-    /// CHESSDROID_AUDIT.md §3.4 flagged repeated SVG parsing across piece-image consumers.
-    /// Checked first: ChessBoardControl.SetTemplateSet already early-returns when the
-    /// requested set matches the current one, and MaterialStripControl never parses SVG at
-    /// all (PNG-only, falling back to another set's PNG when the chosen set has none) — so
-    /// the specific "re-parses 12 SVGs per set change, three times over" perf claim doesn't
-    /// reproduce against the current code. What *is* real: ChessBoardControl and
-    /// PositionEditorForm each had their own copy of the PNG/SVG-with-fallback loading logic
-    /// (including the same filter-attribute-stripping regex) — pure code duplication, not a
-    /// perf bug. Consolidated here; each caller still owns and disposes its own Image
-    /// instances at its own render size (256px for the board, 128px for the position editor's
-    /// palette), so this is not a shared cache — just one implementation instead of two.
+    /// Reads one piece image, PNG or SVG. Boards get theirs through <see cref="PieceImageCache"/>; the
+    /// position editor's palette reads its own, at its own size.
     /// </summary>
     internal static class PieceImageLoader
     {
+        private static readonly object SvgGate = new();
+
         private static readonly System.Text.RegularExpressions.Regex SvgFilterAttr =
             new(@"\s+filter=""url\([^)]+\)""", System.Text.RegularExpressions.RegexOptions.Compiled);
 
@@ -55,8 +48,13 @@ namespace ChessDroid.Services
                 // produces garbage output. Pieces render correctly without the drop-shadow filters.
                 string xml = File.ReadAllText(path);
                 xml = SvgFilterAttr.Replace(xml, "");
-                var doc = Svg.SvgDocument.FromSvg<Svg.SvgDocument>(xml);
-                return doc.Draw(renderSize, renderSize);
+                // One at a time: the preload thread and the window may both be here, and the Svg library
+                // makes no promise about threads.
+                lock (SvgGate)
+                {
+                    var doc = Svg.SvgDocument.FromSvg<Svg.SvgDocument>(xml);
+                    return doc.Draw(renderSize, renderSize);
+                }
             }
             catch (Exception ex)
             {

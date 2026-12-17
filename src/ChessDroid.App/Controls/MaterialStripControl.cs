@@ -7,6 +7,7 @@ namespace ChessDroid.Controls
     {
         private Dictionary<char, Image?> _images = new();
         private string _templateSet = "";
+        private List<(char Piece, string Path)> _loadedPaths = new();
         private char[] _pieces = Array.Empty<char>();
         private int _advantage;
         private bool _isDarkMode = true;
@@ -48,27 +49,23 @@ namespace ChessDroid.Controls
 
         private void LoadImages()
         {
+            string templates = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Templates");
+            var paths = string.IsNullOrEmpty(_templateSet) ? new List<(char Piece, string Path)>()
+                : PieceSources.Stems.Where(s => char.ToLowerInvariant(s.Piece) != 'k').Select(s =>
+                {
+                    // SVG sets have no PNGs — fall back to the Lichess (cburnett) PNGs
+                    string path = Path.Combine(templates, _templateSet, s.Stem + ".png");
+                    return (s.Piece, File.Exists(path) ? path : Path.Combine(templates, "Lichess", s.Stem + ".png"));
+                }).ToList();
+            if (paths.SequenceEqual(_loadedPaths)) return;   // from one SVG set to another: the same PNGs
+            _loadedPaths = paths;
+
             foreach (var img in _images.Values) img?.Dispose();
             _images.Clear();
-
-            if (string.IsNullOrEmpty(_templateSet)) return;
-
-            string basePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Templates", _templateSet);
-            string lichessPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Templates", "Lichess");
-
-            var map = new Dictionary<char, string>
+            foreach (var (piece, path) in paths)
             {
-                { 'P', "wP.png" }, { 'N', "wN.png" }, { 'B', "wB.png" }, { 'R', "wR.png" }, { 'Q', "wQ.png" },
-                { 'p', "bP.png" }, { 'n', "bN.png" }, { 'b', "bB.png" }, { 'r', "bR.png" }, { 'q', "bQ.png" },
-            };
-            foreach (var kvp in map)
-            {
-                // SVG sets have no PNGs — fall back to the Lichess (cburnett) PNGs
-                string path = Path.Combine(basePath, kvp.Value);
-                if (!File.Exists(path))
-                    path = Path.Combine(lichessPath, kvp.Value);
-                try { _images[kvp.Key] = File.Exists(path) ? Image.FromFile(path) : null; }
-                catch (Exception ex) { CrashLogger.LogHandled(ex, "Material strip image", path); _images[kvp.Key] = null; }
+                try { _images[piece] = File.Exists(path) ? Image.FromFile(path) : null; }
+                catch (Exception ex) { CrashLogger.LogHandled(ex, "Material strip image", path); _images[piece] = null; }
             }
         }
 

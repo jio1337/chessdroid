@@ -134,7 +134,7 @@ namespace ChessDroid.Controls
         private int _annotationCol = -1;
 
         // Piece images — source bitmaps + pre-scaled cache for fast drag painting
-        private Dictionary<char, Image?> pieceImages = new Dictionary<char, Image?>();
+        private PieceSources? _pieceSources;   // loaded only when the cache hasn't the size asked for
         private Dictionary<char, Bitmap?> _scaledImages = new();
         private int _lastScaledSquareSize;
         private string currentTemplateSet = "Lichess";
@@ -272,7 +272,6 @@ namespace ChessDroid.Controls
         {
             if (templateSet != currentTemplateSet)
             {
-                currentTemplateSet = templateSet;
                 LoadPieceImages(templateSet);
                 Invalidate();
             }
@@ -280,48 +279,38 @@ namespace ChessDroid.Controls
 
         private void LoadPieceImages(string templateSet)
         {
-            foreach (var img in pieceImages.Values)
-                img?.Dispose();
-            pieceImages.Clear();
+            _pieceSources?.Dispose();
+            _pieceSources = null;
             foreach (var bmp in _scaledImages.Values) bmp?.Dispose();
             _scaledImages.Clear();
-            _lastScaledSquareSize = 0;
-
-            string basePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Templates", templateSet);
-
-            // stem = color prefix + uppercase piece letter (e.g. "wK", "bP")
-            var pieceStems = new Dictionary<char, string>
-            {
-                { 'K', "wK" }, { 'Q', "wQ" }, { 'R', "wR" },
-                { 'B', "wB" }, { 'N', "wN" }, { 'P', "wP" },
-                { 'k', "bK" }, { 'q', "bQ" }, { 'r', "bR" },
-                { 'b', "bB" }, { 'n', "bN" }, { 'p', "bP" }
-            };
-
-            foreach (var kvp in pieceStems)
-                pieceImages[kvp.Key] = Services.PieceImageLoader.LoadPieceImage(basePath, kvp.Value, renderSize: 256);
+            _lastScaledSquareSize = 0;   // drawn again at the next paint, when the size is known
+            currentTemplateSet = templateSet;
         }
 
-        // Pre-scales all piece images to the actual draw size so DrawImage is a 1:1 copy every frame.
-        // Called once per squareSize change — bicubic quality here, zero cost at paint time.
+        /// <summary>The size pieces are drawn at on squares of <paramref name="squareSize"/> (DrawPiece's padding taken off).</summary>
+        private static int PieceSize(int squareSize) => squareSize - 2 * (squareSize / 16);
+
+        /// <summary>
+        /// Gets <paramref name="sets"/> ready at the board's current size in the background, so that picking
+        /// or hovering one shows it at once.
+        /// </summary>
+        public void PreloadTemplateSets(IEnumerable<string> sets)
+        {
+            if (_lastScaledSquareSize > 0)
+                PieceImageCache.Preload(sets, PieceSize(_lastScaledSquareSize));
+        }
+
+        // The pieces at the actual draw size, so DrawImage is a 1:1 copy every frame. Called once per
+        // set and square size; the cache has them when that pair was drawn before.
         private void RescaleImages(int squareSize)
         {
             foreach (var bmp in _scaledImages.Values) bmp?.Dispose();
             _scaledImages.Clear();
 
-            int sz = squareSize - 2 * (squareSize / 16); // mirrors DrawPiece padding
+            int sz = PieceSize(squareSize);
             if (sz <= 0) { _lastScaledSquareSize = squareSize; return; }
 
-            foreach (var kvp in pieceImages)
-            {
-                if (kvp.Value == null) { _scaledImages[kvp.Key] = null; continue; }
-                var bmp = new Bitmap(sz, sz, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
-                using var gfx = Graphics.FromImage(bmp);
-                gfx.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                gfx.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                gfx.DrawImage(kvp.Value, 0, 0, sz, sz);
-                _scaledImages[kvp.Key] = bmp;
-            }
+            _scaledImages = PieceImageCache.Get(currentTemplateSet, sz, ref _pieceSources);
             _lastScaledSquareSize = squareSize;
 
             if (_gradientBoard)    RegenerateGradientBitmaps(squareSize);
@@ -1834,8 +1823,7 @@ namespace ChessDroid.Controls
                 _vignetteBitmap?.Dispose();
                 _glowWhiteBitmap?.Dispose();
                 _glowBlackBitmap?.Dispose();
-                foreach (var img in pieceImages.Values) img?.Dispose();
-                pieceImages.Clear();
+                _pieceSources?.Dispose();
                 foreach (var bmp in _scaledImages.Values) bmp?.Dispose();
                 _scaledImages.Clear();
                 StopAnimation();

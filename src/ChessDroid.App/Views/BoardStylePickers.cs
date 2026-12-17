@@ -126,6 +126,7 @@ namespace ChessDroid.Views
         {
             _hoverPreviewSaved = cmbPieces.SelectedItem?.ToString() ?? "";
             _pieceSavedIndex   = cmbPieces.SelectedIndex;
+            boardControl.PreloadTemplateSets(cmbPieces.Items.Cast<object>().Select(i => i.ToString() ?? "").Where(s => s != ""));
             _hoverPreviewTimer?.Start();
         }
 
