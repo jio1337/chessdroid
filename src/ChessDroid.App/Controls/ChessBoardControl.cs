@@ -117,14 +117,15 @@ namespace ChessDroid.Controls
         private bool _animating;
         private char _animPiece = '.';
         private int _animFromRow, _animFromCol, _animToRow, _animToCol;
-        private float _animProgress;
-        private float _animProgressPerTick;
         private float _animDurationMs = 150f;
+        private readonly Stopwatch _animClock = new();
+        private readonly FrameClock _animFrames;
         public int AnimationDurationMs
         {
             get => (int)_animDurationMs;
             set => _animDurationMs = Math.Max(50, Math.Min(500, value));
         }
+        // Backstop: ends the animation when no frames come (no window handle yet, a hidden board).
         private readonly System.Windows.Forms.Timer _animTimer;
 
         // Move annotation badge (e.g. "!!", "?", "??")
@@ -254,7 +255,8 @@ namespace ChessDroid.Controls
             LoadPieceImages("Lichess");
 
             _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
-            _animTimer.Tick += AnimTimer_Tick;
+            _animTimer.Tick += (_, _) => AnimationFrame();
+            _animFrames = new FrameClock(this, AnimationFrame);
 
             _rainbowTimer = new System.Windows.Forms.Timer { Interval = 16 };
             _rainbowTimer.Tick += RainbowTimer_Tick;
@@ -509,8 +511,7 @@ namespace ChessDroid.Controls
         /// </summary>
         public void LoadFEN(string fen)
         {
-            _animating = false;
-            _animTimer?.Stop();
+            StopAnimation();
             try
             {
                 userArrows.Clear();
@@ -686,23 +687,32 @@ namespace ChessDroid.Controls
             }
 
             if (_animPiece == '.') return;
-            _animProgress = 0f;
-            _animProgressPerTick = 16f / _animDurationMs;
             _animating = true;
+            _animClock.Restart();
             _animTimer.Start();
+            _animFrames.Start();
         }
 
-        private void AnimTimer_Tick(object? sender, EventArgs e)
+        // The piece is where the clock says, however many frames get drawn. It used to move a fixed
+        // step per 16 ms timer tick, and Windows delivers those every 16 to 31 ms: 150 ms took 260.
+        private float AnimationProgress => Math.Min(1f, (float)_animClock.Elapsed.TotalMilliseconds / _animDurationMs);
+
+        private void AnimationFrame()
         {
-            _animProgress += _animProgressPerTick;
-            if (_animProgress >= 1f)
+            if (!_animating) return;
+            if (AnimationProgress >= 1f)
             {
-                _animProgress = 1f;
-                _animating = false;
-                _animTimer.Stop();
+                StopAnimation();
                 AnimationCompleted?.Invoke(this, EventArgs.Empty);
             }
             Invalidate();
+        }
+
+        private void StopAnimation()
+        {
+            _animating = false;
+            _animTimer.Stop();
+            _animFrames.Stop();
         }
 
         private void RainbowTimer_Tick(object? sender, EventArgs e)
@@ -989,8 +999,9 @@ namespace ChessDroid.Controls
                 float fy = topOff  + (isFlipped ? 7 - _animFromRow : _animFromRow) * squareSize;
                 float tx = leftOff + (isFlipped ? 7 - _animToCol   : _animToCol)   * squareSize;
                 float ty = topOff  + (isFlipped ? 7 - _animToRow   : _animToRow)   * squareSize;
-                float cx = fx + (tx - fx) * _animProgress;
-                float cy = fy + (ty - fy) * _animProgress;
+                float progress = AnimationProgress;
+                float cx = fx + (tx - fx) * progress;
+                float cy = fy + (ty - fy) * progress;
                 DrawPiece(g, _animPiece, new Rectangle((int)cx, (int)cy, squareSize, squareSize), squareSize);
             }
 
@@ -1827,8 +1838,9 @@ namespace ChessDroid.Controls
                 pieceImages.Clear();
                 foreach (var bmp in _scaledImages.Values) bmp?.Dispose();
                 _scaledImages.Clear();
-                _animTimer.Stop();
+                StopAnimation();
                 _animTimer.Dispose();
+                _animFrames.Dispose();
                 _rainbowTimer.Stop();
                 _rainbowTimer.Dispose();
                 _particleTimer.Stop();
