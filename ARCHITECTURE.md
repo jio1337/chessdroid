@@ -242,6 +242,10 @@ makes, comparing the position before and after so only new ones are reported.
 up to three facts worked out from the board (king and pawn against king is solved exactly by
 `KpkTable`). It leaves out a claim about who wins when the engine disagrees.
 
+`Zugzwang` can't be seen on the board: in endings with at most four pieces, once the lines are on
+screen, the engine searches the position again with the turn passed. A side that loses and wouldn't
+by passing is in zugzwang.
+
 ### Game review
 
 `AnalysisController.ReviewAsync` searches every move of the main line, and

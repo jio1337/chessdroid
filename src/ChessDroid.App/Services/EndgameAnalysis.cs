@@ -335,9 +335,10 @@ namespace ChessDroid.Services
             if (!((w.c == b.c && Math.Abs(w.r - b.r) == 2) || (w.r == b.r && Math.Abs(w.c - b.c) == 2))) return null;
             if (pos.Board.GetPiece((w.r + b.r) / 2, (w.c + b.c) / 2) != '.') return null;
             Side mover = pos.WhiteToMove ? pos.White : pos.Black, holder = pos.Other(mover);
-            // A pawn move would pass the turn back.
+            // A pawn move would pass the turn back; one that just drops the pawn doesn't count.
+            bool Taken(int r, int c) => holder.Pawns.Any(q => q.r + holder.Forward == r && Math.Abs(q.c - c) == 1);
             bool tempo = mover.Pawns.Any(p =>
-                (p.r + mover.Forward is >= 0 and < 8 && pos.Board.GetPiece(p.r + mover.Forward, p.c) == '.') ||
+                (p.r + mover.Forward is >= 0 and < 8 && pos.Board.GetPiece(p.r + mover.Forward, p.c) == '.' && !Taken(p.r + mover.Forward, p.c)) ||
                 holder.Pawns.Any(q => q.r == p.r + mover.Forward && Math.Abs(q.c - p.c) == 1));
             return tempo ? $"{holder.Name} has the opposition, but {mover.Name} still has a pawn move to hand it back"
                 : $"{holder.Name} has the opposition: {mover.Name}'s king has to give way";

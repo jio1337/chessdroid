@@ -168,13 +168,15 @@ namespace ChessDroid.Services
         }
 
         /// <summary>"Endgame: rook ending, White a pawn up" and up to three facts about the position.</summary>
-        private void DisplayEndgame(string fen, string? evaluation)
+        private void DisplayEndgame(string fen, string? evaluation, Zugzwang.Info? zugzwang = null)
         {
             if (config is not { ShowEndgameAnalysis: true, ShowExplanations: true }) return;
             if (EndgameAnalysis.Describe(fen, evaluation) is not { } report) return;
             AppendTextWithFormat($"Endgame: {report.Title}{Environment.NewLine}", richTextBox.BackColor,
                 GetThemeColor(Color.FromArgb(152, 144, 128), Color.FromArgb(64, 54, 40)), FontStyle.Regular);
-            foreach (string note in report.Notes)
+            var notes = report.Notes;
+            if (Zugzwang.Note(zugzwang) is string squeezed) notes = notes.Prepend(squeezed).ToList();
+            foreach (string note in notes)
                 AppendTextWithFormat($"  • {note}{Environment.NewLine}", richTextBox.BackColor,
                     GetThemeColor(Color.FromArgb(158, 178, 200), Color.FromArgb(60, 82, 108)), FontStyle.Regular);
             ResetFormatting();
@@ -705,6 +707,9 @@ namespace ChessDroid.Services
         private static readonly System.Text.RegularExpressions.Regex Standing = new(
             "^((winning|losing|equal) position|slight edge|clear advantage|(slight|clear) disadvantage|improves (endgame )?position)$",
             System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        /// <summary>Only the evaluation in words ("winning position"): nothing about the move.</summary>
+        internal static bool IsStanding(string explanation) => Standing.IsMatch(explanation);
 
         private static readonly System.Text.RegularExpressions.Regex PlainLabel = new(
             "^((winning|losing|equal) position|slight edge|clear advantage|(slight|clear) disadvantage|improves (endgame )?position|controls center|" +
@@ -3118,7 +3123,7 @@ namespace ChessDroid.Services
         /// Pure RichTextBox rendering of an already-built AnalysisReportData — no
         /// MovesExplanation/ThreatDetection/DefenseDetection calls happen in here.
         /// </summary>
-        private void RenderAnalysisReport(AnalysisReportData report, string fen, WDLInfo? wdl, List<BookMove>? bookMoves)
+        private void RenderAnalysisReport(AnalysisReportData report, string fen, WDLInfo? wdl, List<BookMove>? bookMoves, Zugzwang.Info? zugzwang = null)
         {
             SuspendDrawing();
             try
@@ -3134,7 +3139,7 @@ namespace ChessDroid.Services
                     DisplayWDLInfo(wdl, whiteToMoveForWdl, report.Best?.Eval);
 
                 AppendOpeningAndBook(fen, bookMoves);
-                DisplayEndgame(fen, report.Best?.Eval);
+                DisplayEndgame(fen, report.Best?.Eval, zugzwang);
 
                 bool isDarkMode = ThemeService.IsDarkTheme(config?.Theme);
                 Color pvExplanationColor = isDarkMode ? Color.FromArgb(158, 178, 200) : Color.FromArgb(60, 82, 108);
@@ -3231,6 +3236,7 @@ namespace ChessDroid.Services
             WDLInfo? wdl = null,
             List<BookMove>? bookMoves = null,
             IReadOnlyList<ExtraMoveLine>? extraMoves = null,
+            Zugzwang.Info? zugzwang = null,
             CancellationToken ct = default)
         {
             string fen = completeFen ?? throw new ArgumentNullException(nameof(completeFen));
@@ -3241,7 +3247,11 @@ namespace ChessDroid.Services
 
             if (ct.IsCancellationRequested) return;
 
-            RenderAnalysisReport(report, fen, wdl, bookMoves);
+            // Found by a search of its own, after the lines (see Zugzwang).
+            if (zugzwang != null && report.Best is { } best)
+                report = report with { Best = best with { Explanation = Zugzwang.Explain(best.Explanation, zugzwang) } };
+
+            RenderAnalysisReport(report, fen, wdl, bookMoves, zugzwang);
         }
 
 

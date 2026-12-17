@@ -84,6 +84,7 @@ namespace ChessDroid.Modes
             _finishCts?.Cancel();
             _unfinished.Clear();
             Cache.Clear();
+            _zugzwangCache.Clear();
             _cacheVersion++;
         }
         private int _cacheVersion;   // a search started before the cache was emptied has no place in it
@@ -528,6 +529,7 @@ namespace ChessDroid.Modes
             bool showBest   = config?.ShowBestLine   ?? true;
             bool showSecond = config?.ShowSecondLine ?? true;
             bool showThird  = config?.ShowThirdLine  ?? true;
+            var gameMove = new List<ConsoleOutputFormatter.ExtraMoveLine>();
 
             if (config?.ShowExplanations == false)
             {
@@ -554,13 +556,13 @@ namespace ChessDroid.Modes
                 // The game's next move isn't among the top lines (2.f4 in a King's Gambit), or
                 // the user added variations here: search each on its own and show them as extra,
                 // graded lines. Rendered after the top lines so they never wait on these searches.
-                var gameMove = await GetExtraMoveLinesAsync(fen, pvs, depth, ct);
+                gameMove = await GetExtraMoveLinesAsync(fen, pvs, depth, ct);
                 if (gameMove.Count > 0 && !ct.IsCancellationRequested &&
                     PositionKey(_host.Board.GetFEN()) == PositionKey(fen))
                 {
                     await consoleFormatter.DisplayAnalysisResultsAsync(
                         recommendedMove, evaluation, pvs, evals, fen,
-                        showBest, showSecond, showThird, wdl, bookMoves, gameMove, ct);
+                        showBest, showSecond, showThird, wdl, bookMoves, gameMove, ct: ct);
                 }
             }
 
@@ -591,6 +593,39 @@ namespace ChessDroid.Modes
 
             string cacheIndicator = fromCache ? " (cached)" : "";
             _host.SetStatus($"Analysis complete (depth {depth}){cacheIndicator}");
+
+            // Last, since it takes searches of its own: everything else is on screen already.
+            if (consoleFormatter != null && config is { ShowExplanations: true, ShowEndgameAnalysis: true } &&
+                await FindZugzwangAsync(fen, pvs, evaluation, depth, ct) is { } zugzwang &&
+                !ct.IsCancellationRequested && PositionKey(_host.Board.GetFEN()) == PositionKey(fen))
+            {
+                await consoleFormatter.DisplayAnalysisResultsAsync(
+                    recommendedMove, evaluation, pvs, evals, fen,
+                    showBest, showSecond, showThird, wdl, bookMoves, gameMove, zugzwang, ct);
+            }
+        }
+
+        // Zugzwang answers (null = none) by position, best line's start and depth.
+        private readonly Dictionary<string, Zugzwang.Info?> _zugzwangCache = new();
+
+        /// <summary>Who is in zugzwang here or within the best line's first moves: at most three short searches, in endings only.</summary>
+        private async Task<Zugzwang.Info?> FindZugzwangAsync(string fen, List<string> pvs, string evaluation, int depth, CancellationToken ct)
+        {
+            if (_host.Engine == null || pvs.Count == 0) return null;
+            string key = $"{PositionKey(fen)}|{depth}|{string.Join(' ', pvs[0].Split(' ').Take(5))}";
+            if (_zugzwangCache.TryGetValue(key, out var known)) return known;
+            int version = _cacheVersion;
+            try
+            {
+                var found = await Zugzwang.FindAsync(_host.Engine, fen, pvs[0], evaluation, depth, ct);
+                if (!ct.IsCancellationRequested && version == _cacheVersion) _zugzwangCache[key] = found;
+                return found;
+            }
+            catch (Exception ex)
+            {
+                if (!ct.IsCancellationRequested) CrashLogger.LogHandled(ex, "Zugzwang search", fen);
+                return null;
+            }
         }
 
         // Game-move lines already searched, keyed by position + move + depth.

@@ -61,6 +61,7 @@ public class EndgameAnalysisTests
     [Theory]
     [InlineData("7K/8/k1P5/7p/8/8/8/8 w - - 0 1", "Black's h-pawn can't be caught: it promotes in 4 moves")]
     [InlineData("8/8/6k1/pp1p4/2p2PKp/P1P4P/1P6/8 b - - 4 45", "White has the opposition, but Black still has a pawn move to hand it back")]
+    [InlineData("8/8/2p1p3/1p2P3/pPpPK1k1/P1P5/8/8 w - - 0 1", "Black has the opposition: White's king has to give way")] // d5 only drops the pawn
     [InlineData("8/b7/B3k3/4pp2/8/5K2/8/8 w - - 0 1", "two pawns up may not be enough: White blocks on the light squares, which Black's bishop can't touch")]
     [InlineData("8/8/R7/6p1/6k1/p7/r7/6K1 w - - 0 68", "Black has an outside passed a-pawn, 2 steps from promotion, its rook stuck in front of it and White's behind it")]
     [InlineData("8/2prrk2/1pR3p1/p7/P2Pp1KP/4P3/5P2/2R5 b - - 0 37", "pawn majority: White 3–2 on the kingside, Black 3–2 on the queenside")]
