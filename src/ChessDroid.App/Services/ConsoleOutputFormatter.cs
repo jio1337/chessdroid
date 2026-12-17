@@ -657,6 +657,9 @@ namespace ChessDroid.Services
             if (!string.IsNullOrEmpty(threatsText))
                 threatsText = FilterRedundantThreats(threatsText, cleanedExplanation);
 
+            // Whatever came before it was dropped: "sets up discovered check (Bd4+)", not "then …".
+            cleanedExplanation = System.Text.RegularExpressions.Regex.Replace(cleanedExplanation, "^then (?=(discovered|double) check)", "sets up ");
+
             // Say what is given: "decoy sacrifice (bishop)", as in the mating lines.
             if (firstMove.Length >= 4 &&
                 System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"(^|, )decoy sacrifice(,|$)"))
@@ -1098,9 +1101,9 @@ namespace ChessDroid.Services
         {
             // "gives check" / "gives checkmate" — redundant if explanation already mentions check
             if (threat.Contains("check", StringComparison.OrdinalIgnoreCase))
-                // (not "sets up discovered check": that one comes later).
+                // (not "sets up discovered check" or "then double check (Nxf8+)": that one comes later).
                 // A fork of the king is a check too ("forks king and rook").
-                return explanation.Replace("sets up discovered check", "").Contains("check", StringComparison.OrdinalIgnoreCase) ||
+                return System.Text.RegularExpressions.Regex.Replace(explanation, "(sets up|then|en passant with) (discovered|double) check", "").Contains("check", StringComparison.OrdinalIgnoreCase) ||
                        (threat == "gives check" && NamedInTactic(explanation, "king") &&
                         System.Text.RegularExpressions.Regex.IsMatch(explanation, @"(?:forks|fork \().*\bking\b"));
 

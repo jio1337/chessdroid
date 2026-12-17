@@ -46,7 +46,7 @@ namespace ChessDroid.Services
                             mate = $"forced checkmate ({pattern} in {Math.Abs(mateIn)})";
                         // A mating line returned here before the double/discovered check below ran:
                         // Nf6# read only "forced checkmate (mate in 1)".
-                        if (RevealedCheck(fen, bestMove, moverWhite) is string checkKind)
+                        if (RevealedCheck(fen, bestMove) is string checkKind)
                             mate = $"{checkKind}, {mate}";
                         if (DetectDecoy(fen, plies, '8' - bestMove[3], bestMove[2] - 'a', moverWhite, forcedMate: true) != null)
                         {
@@ -81,6 +81,12 @@ namespace ChessDroid.Services
                         // …or why it can't be taken.
                         else if (!mate.StartsWith("deflects", StringComparison.Ordinal) && Math.Abs(mateIn) <= 3 && PinnedCantTake(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove), mates: true) is { } cantTakeIt)
                             mate += $", {cantTakeIt.Text}";
+                        // An en passant capture, a double check or a discovered one on the way: Qh7+ Kf8 Nf6#.
+                        if (Math.Abs(mateIn) <= 5 && EnPassantInLine(fen, plies, mates: true) is string takesPassing)
+                            mate += $", {takesPassing}";
+                        if (Math.Abs(mateIn) <= 5 && !mate.Contains("discovered check", StringComparison.Ordinal) &&
+                            !mate.Contains("double check", StringComparison.Ordinal) && RevealedCheckInLine(fen, plies, mates: true) is string revealed)
+                            mate += $", {revealed}";
                     }
                     return mate;
                 }
@@ -589,6 +595,7 @@ namespace ChessDroid.Services
                     SetupInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string setup &&
                     // Ng6+ Kxh7 Nxf8+ is a fork that happens to uncover a check.
                     !((setup.StartsWith("sets up discovered check", StringComparison.Ordinal) ||
+                       setup.StartsWith("sets up double check", StringComparison.Ordinal) ||
                        setup.StartsWith("sets up fork", StringComparison.Ordinal)) && reasons.Any(r => r.Contains("fork", StringComparison.Ordinal))) &&
                     !(setup.StartsWith("sets up pin", StringComparison.Ordinal) && reasons.Any(r => r.StartsWith("pins ", StringComparison.Ordinal))) &&
                     // A later deflection is only worth saying when this move has no tactic of its own.
@@ -634,10 +641,23 @@ namespace ChessDroid.Services
 
                 // An en passant capture a move or two later: the move text never shows it (Rf3 f5 exf6).
                 if (!reasons.Any(r => r.Contains("en passant", StringComparison.Ordinal)) &&
-                    EnPassantInLine(fen, pvs?.FirstOrDefault(p => p.Split(' ')[0] == bestMove)) is string later)
+                    EnPassantInLine(fen, linePv) is string later)
                 {
                     reasons.RemoveAll(r => r == evalFiller);
                     reasons.Add(later);
+                    promotionAdded = true; // takes no slot from the others
+                }
+
+                // A double or discovered check a move or two later, when nothing above names it: Nf7+ Kg8 Nxg5+.
+                // Not when the mover is worse: there it only softens a losing line.
+                if ((isWhite ? 1 : -1) * (ParseEvaluation(evaluation) ?? 0) > -0.5 &&
+                    !reasons.Any(r => r.Contains("discovered check", StringComparison.Ordinal) || r.Contains("double check", StringComparison.Ordinal)) &&
+                    RevealedCheckInLine(fen, linePv) is string revealedLater)
+                {
+                    reasons.RemoveAll(r => r == evalFiller);
+                    // On its own, it's what the move is for.
+                    if (reasons.Count == 0) revealedLater = "sets up" + revealedLater["then".Length..];
+                    reasons.Add(revealedLater);
                     promotionAdded = true; // takes no slot from the others
                 }
 
@@ -895,6 +915,10 @@ namespace ChessDroid.Services
                              LineMaterialOutcome.NetOnceSettled(movePlies[0], fen, new List<string> { string.Join(' ', movePlies) }) is <= 0)
                         discoveredAttackInfo = null;
                 }
+                // The opened line may reach the king and a piece both: e3+ Kg5 Bxh1 is a check first.
+                if (discoveredAttackInfo?.StartsWith("discovered check", StringComparison.Ordinal) != true && movePlies is { Length: > 0 } &&
+                    RevealedCheckAt(fen, movePlies, 0) == "discovered check")
+                    discoveredAttackInfo = DiscoveredCheckAt(fen, movePlies, 0) is string checkWins ? $"discovered check, wins {checkWins}" : "discovered check";
                 if (!string.IsNullOrEmpty(discoveredAttackInfo))
                 {
                     return discoveredAttackInfo;
@@ -1835,18 +1859,17 @@ namespace ChessDroid.Services
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.ForkAt"); return null; }
         }
 
-        /// <summary>
         /// "then takes en passant (exf6+)" when one of our next two moves in the line takes en passant
-        /// and it's part of the play: the pawn's double step answered our check (Bd3+ f5 exf6+), or the
-        /// capture gives check. Otherwise the double step was the opponent's own choice.
+        /// and it's part of the play: the pawn's double step answered our check (Bd3+ f5 exf6+) or gave
+        /// one, or the capture gives check. Otherwise the double step was the opponent's own choice.
+        /// A mating line is forced throughout.
         /// </summary>
-        private static string? EnPassantInLine(string fen, string? pv)
+        private static string? EnPassantInLine(string fen, string[]? plies, bool mates = false)
         {
             try
             {
-                string[]? plies = pv?.Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 if (plies == null) return null;
-                for (int at = 2; at <= 4 && at < plies.Length; at += 2)
+                for (int at = 2; at <= (mates ? 8 : 4) && at < plies.Length; at += 2)
                 {
                     if (plies.Take(at + 1).Any(m => m.Length < 4)) return null;
                     var board = BoardAfter(fen, plies, at);
@@ -1857,14 +1880,50 @@ namespace ChessDroid.Services
                         bool white = board.GetPiece('8' - m[1], m[0] - 'a') == 'P';
                         bool check = ChessUtilities.IsKingInCheck(BoardAfter(fen, plies, at + 1), !white);
                         bool forced = ChessUtilities.IsKingInCheck(BoardAfter(fen, plies, at - 1), !white);
-                        if (!check && !forced) return null;
-                        string san = LineMaterialOutcome.SanAt(pv!, fen, at);
-                        return san != "" ? $"then takes en passant ({san})" : "then takes en passant";
+                        bool checksUs = ChessUtilities.IsKingInCheck(board, white);
+                        if (!mates && !check && !forced && !checksUs) return null;
+                        string san = LineMaterialOutcome.SanAt(string.Join(' ', plies), fen, at);
+                        string with = RevealedCheckAt(fen, plies, at) is string kind ? $" with {kind}" : "";
+                        return $"then takes en passant{with}{(san != "" ? $" ({san})" : "")}";
                     }
                 }
                 return null;
             }
             catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.EnPassantInLine"); return null; }
+        }
+
+        /// <summary>
+        /// The double or discovered check one of our next moves gives, the double one first: "then double
+        /// check (Ne4+)", "mates with discovered check (Rg4#)". Outside a mating line only within two
+        /// moves, and only when forcing moves lead there or the line comes out ahead.
+        /// </summary>
+        private static string? RevealedCheckInLine(string fen, string[]? plies, bool mates = false)
+        {
+            try
+            {
+                if (plies == null) return null;
+                (int at, string kind)? found = null;
+                bool forcing = true;
+                for (int at = 2; at <= (mates ? 8 : 4) && at < plies.Length; at += 2)
+                {
+                    if (plies.Take(at + 1).Any(m => m.Length < 4)) break;
+                    if (!mates && forcing)
+                    {
+                        string ours = plies[at - 2];
+                        forcing = BoardAfter(fen, plies, at - 2).GetPiece('8' - ours[3], ours[2] - 'a') != '.' ||
+                                  ChessUtilities.IsKingInCheck(BoardAfter(fen, plies, at - 1), fen.Split(' ').ElementAtOrDefault(1) != "w");
+                    }
+                    if (!mates && !forcing &&
+                        LineMaterialOutcome.NetOnceSettled(plies[0], fen, new List<string> { string.Join(' ', plies) }) is not > 0) break;
+                    if (RevealedCheckAt(fen, plies, at) is not string kind) continue;
+                    if (found == null || kind == "double check") found = (at, kind);
+                    if (kind == "double check") break;
+                }
+                if (found is not { } f) return null;
+                string san = LineMaterialOutcome.SanAt(string.Join(' ', plies), fen, f.at);
+                return $"{(mates && f.at == plies.Length - 1 ? "mates with" : "then")} {f.kind}{(san != "" ? $" ({san})" : "")}";
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.RevealedCheckInLine"); return null; }
         }
 
         /// <summary>
@@ -1987,7 +2046,7 @@ namespace ChessDroid.Services
             if (SkewerAt(fen, plies, at) is { } skewer && skewer.Won != "pawn")
                 return $"sets up skewer (wins {skewer.Won})";
             if (DiscoveredCheckAt(fen, plies, at) is string won)
-                return $"sets up discovered check (wins {won})";
+                return $"sets up {RevealedCheckAt(fen, plies, at) ?? "discovered check"} (wins {won})";
             if (ForkAt(fen, plies, at) is { } fork)
                 return $"sets up fork (wins {fork.Won})";
             if (DiscoveryAt(fen, plies, at) is { } discovery)
@@ -3706,26 +3765,31 @@ namespace ChessDroid.Services
             return null;
         }
 
-        /// <summary>
         /// "double check" when the move checks with two pieces, "discovered check" when the check
         /// comes only from a piece behind the one that moved; otherwise null.
         /// </summary>
-        private static string? RevealedCheck(string fen, string move, bool moverWhite)
+        private static string? RevealedCheck(string fen, string move) => RevealedCheckAt(fen, new[] { move }, 0);
+
+        /// <summary>The same for the move at ply <paramref name="at"/> of the line. Castling reveals nothing.</summary>
+        private static string? RevealedCheckAt(string fen, string[] plies, int at)
         {
             try
             {
-                string[] parts = fen.Split(' ');
-                var board = ChessBoard.FromFEN(fen);
-                string castling = parts.Length > 2 ? parts[2] : "-", ep = parts.Length > 3 ? parts[3] : "-";
-                ChessRulesService.ApplyUciMove(board, move, ref castling, ref ep);
-                var (kingR, kingC) = board.GetKingPosition(!moverWhite);
+                string move = plies[at];
+                var before = BoardAfter(fen, plies, at);
+                char piece = before.GetPiece('8' - move[1], move[0] - 'a'), onto = before.GetPiece('8' - move[3], move[2] - 'a');
+                bool white = char.IsUpper(piece);
+                if (PieceHelper.GetPieceType(piece) == PieceType.King &&
+                    (Math.Abs(move[0] - move[2]) > 1 || (onto != '.' && char.IsUpper(onto) == white))) return null;
+                var board = BoardAfter(fen, plies, at + 1);
+                var (kingR, kingC) = board.GetKingPosition(!white);
                 if (kingR < 0) return null;
-                var checkers = ChessUtilities.FindAttackers(board, kingR, kingC, moverWhite).ToList();
+                var checkers = ChessUtilities.FindAttackers(board, kingR, kingC, white).ToList();
                 if (checkers.Count >= 2) return "double check";
                 int toRow = '8' - move[3], toCol = move[2] - 'a';
                 return checkers.Count == 1 && (checkers[0].row != toRow || checkers[0].col != toCol) ? "discovered check" : null;
             }
-            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.RevealedCheck"); return null; }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.RevealedCheckAt"); return null; }
         }
 
         /// <summary>

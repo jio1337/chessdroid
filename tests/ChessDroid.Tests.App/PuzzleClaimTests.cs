@@ -387,14 +387,13 @@ public class PuzzleClaimTests
     public void NoDiscoveredAttackWhenTheLineWinsNothingByIt(string fen, string setup, string solution, string eval)
         => Assert.DoesNotContain("discovered", Explain(fen, setup, solution, eval));
 
-    // Nf7+ Kg8 Nxg5+ forks king and rook; the check it uncovers later isn't the point. (00GBX)
+    // Nf7+ Kg8 Nxg5+ forks king and rook; the check it uncovers later comes after that. (00GBX)
     [Theory]
     [InlineData("r6k/pp2n1pp/2nN4/4p1Br/1PB5/2P4b/P3Nb1P/R2R3K b - - 1 22", "h5g5", "d6f7 h8g8 f7g5", "+2.00")]
     public void AForkStaysAForkWhenItUncoversACheckLater(string fen, string setup, string solution, string eval)
     {
         string exp = Explain(fen, setup, solution, eval);
-        Assert.Contains("forks king and rook", exp);
-        Assert.DoesNotContain("discovered", exp);
+        Assert.Equal("forks king and rook, then discovered check (Nxg5+)", exp);
     }
 
     // …Bxf4+ exf4 Rxd3 (Perrin–Mackenzie 1874): the rook on d3 was due to be retaken anyway.
@@ -458,8 +457,8 @@ public class PuzzleClaimTests
     // En passant later in the line is named when it's part of the play: the double step answered
     // our check (Bd3+ f5 exf6+), or the capture checks (Qe5+ f4 exf3+). (Lichess 01ZrS, 01MsO)
     [Theory]
-    [InlineData("3R4/1br1npp1/1p2p1k1/p3P1pN/P1B3P1/1P5P/5P2/6K1 b - - 2 31", "e7c6", "c4d3 f7f5 e5f6 g6f7 d8h8", "+2.00", "then takes en passant (exf6+)")]
-    [InlineData("5rk1/2p3b1/3pq3/P4rp1/1PP1p1Q1/4B2P/5P1K/2R2R2 w - - 0 36", "e3g5", "e6e5 f2f4 e4f3", "-4.00", "then takes en passant (exf3+)")]
+    [InlineData("3R4/1br1npp1/1p2p1k1/p3P1pN/P1B3P1/1P5P/5P2/6K1 b - - 2 31", "e7c6", "c4d3 f7f5 e5f6 g6f7 d8h8", "+2.00", "then takes en passant with discovered check (exf6+)")]
+    [InlineData("5rk1/2p3b1/3pq3/P4rp1/1PP1p1Q1/4B2P/5P1K/2R2R2 w - - 0 36", "e3g5", "e6e5 f2f4 e4f3", "-4.00", "then takes en passant with discovered check (exf3+)")]
     public void AForcedEnPassantLaterIsNamed(string fen, string setup, string solution, string eval, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, eval));
 
@@ -746,4 +745,50 @@ public class PuzzleClaimTests
     public void EnPassantIsNoDecoySacrifice()
         => Assert.DoesNotContain("decoy", ConsoleOutputFormatter.ComposeMoveLine("g5f6", "8/2p1k2p/1p4p1/1P1P1pP1/2P1B1b1/4Bp1r/4p3/4N1K1 w - f6 0 1",
             new List<string> { "g5f6 e7f6 e3d4 f6e7 c4c5 b6c5 d4c5 e7d7" }, "-1.25", "-1.25", includeThreats: true).explanation);
+
+    // A double or discovered check later in a mating line, or giving the mate, is named: Nh6+ in a
+    // smothered mate (Lichess 01bxA), …Qxh2+ Kxh2 hxg3# (0CKzc), …Rxg2+ Kh1 Rg7# (091zO), and the en
+    // passant capture that mates, Bxe4+ f5 exf6# (06udd).
+    [Theory]
+    [InlineData("5rk1/p5pp/8/6N1/2Q5/8/Pq3P1P/1b3RK1 b - - 3 30", "g8h8", "g5f7 h8g8 f7h6 g8h8 c4g8 f8g8 h6f7", "Mate in +4", "forced checkmate (smothered mate in 4), then double check (Nh6+)")]
+    [InlineData("2k3r1/1pp5/p3N2r/3P4/2P1p2p/P4pPq/1P3P1P/R3Q1RK w - - 4 34", "e6f4", "h3h2 h1h2 h4g3", "Mate in -2", "decoy sacrifice (queen), forced checkmate (mate in 2), mates with double check (hxg3#)")]
+    [InlineData("6r1/1k2B2p/p7/1p3B2/P7/5b2/1P3PPP/5RK1 w - - 0 28", "f5e6", "g8g2 g1h1 g2g7", "Mate in -2", "forced checkmate (Pillsbury's mate in 2), mates with discovered check (Rg7#)")]
+    [InlineData("R7/5pbk/4p2p/3pP1p1/4R3/3B2P1/1r3P1P/6K1 b - - 0 33", "d5e4", "d3e4 f7f5 e5f6", "Mate in +2", "forced checkmate (mate in 2), then takes en passant with discovered check (exf6#)")]
+    public void ARevealedCheckInAMatingLineIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Equal(expected, Explain(fen, setup, solution, eval));
+
+    // Outside a mate too. It used to say only "winning position" (Rd6+ f6 Rxf6+ Kg7 Rxc6+, Lichess 00vUf),
+    // and to call a double check a discovered one (fxg6+, 01A5W).
+    [Theory]
+    [InlineData("3R4/p4pkp/2p5/6p1/1P1B4/r3PP2/2r3PP/5K2 b - - 6 31", "g7g6", "d8d6 f7f6 d6f6 g6g7 f6c6", "+4.00", "sets up discovered check (Rxc6+)")]
+    [InlineData("4r1k1/pp3p2/3p1Ppq/5P2/4r3/6RP/PP3Q2/6RK b - - 2 39", "e4e2", "g3g6 f7g6 f6f7 g8f7 f5g6 f7e7 f2e2", "+4.00", "sets up double check (wins rook)")]
+    public void ARevealedCheckLaterIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // c5+ opens the bishop's line to the king and the queen on d6 is taken next: it read "discovered
+    // attack on knight" (Lichess 02zyG).
+    [Fact]
+    public void ADiscoveredCheckComesBeforeADiscoveredAttack()
+        => Assert.Contains("discovered check, wins queen", Explain("r4rk1/ppp3pp/1bnq1p2/1B2p3/2P5/1QP1nN2/PP3PPP/R4RK1 b - - 0 14", "e3f1", "c4c5 g8h8 c5d6", "+2.00"));
+
+    // A check that comes later doesn't cover what this move threatens: Qg4 g6 fxg6 … gxf7+ (Lichess 06VoP).
+    [Fact]
+    public void ALaterCheckKeepsThisMovesThreat()
+    {
+        var s = new GameSession();
+        s.LoadFen("2r2rk1/5pp1/p1qp3p/4pP1N/1p6/1P4PK/PP5P/R2Q4 b - - 4 31");
+        s.ExecuteMove("f8d8");
+        var line = ConsoleOutputFormatter.ComposeMoveLine("d1g4", s.GetFen(), new List<string> { "d1g4 g7g6 f5g6 d6d5 g6f7" }, "+2.00", "+2.00", includeThreats: true);
+        Assert.Contains("then double check (gxf7+)", line.explanation);
+        Assert.Contains("threatens checkmate on g7", line.threatsText);
+    }
+
+    // Castling with check reveals nothing (O-O-O+, Lichess 035YV), and a line the mover is losing isn't
+    // praised for a check on the way (…Qc6 Ng6 bxc4 b3 cxb3+).
+    [Fact]
+    public void NoRevealedCheckForCastlingOrALosingLine()
+    {
+        Assert.DoesNotContain("discovered", Explain("r1bk3r/1p3ppp/p7/2b5/P7/4Bp2/1P3PPP/R3KB1R b KQ - 1 14", "h8e8", "e1c1 c8d7 e3c5", "+2.00"));
+        Assert.DoesNotContain("discovered", ConsoleOutputFormatter.ComposeMoveLine("a8c6", "qr1k1rbN/2pp4/p3n2p/1p6/2P2p2/3P1N2/PP1BPP1P/QRK4B b B - 0 13", new List<string> { "a8c6 h8g6 b5c4 b2b3 c4b3 a1c3 f8e8 c3c6" }, "+2.66", "+2.66", includeThreats: true).explanation);
+    }
 }
