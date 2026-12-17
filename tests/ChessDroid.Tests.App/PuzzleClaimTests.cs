@@ -537,7 +537,7 @@ public class PuzzleClaimTests
     // (05qKk) takes the rook off the promotion square.
     [Theory]
     [InlineData("6r1/1pp3k1/3p4/p2Pp1pP/2P1n1P1/P7/1P4K1/5R2 b - - 0 36", "g8f8", "h5h6 g7h6 f1f8", "+2.00", "deflects king from defending rook")]
-    [InlineData("7Q/4kpp1/p1p1p3/P1q2b2/2B5/3PRPp1/1PP1K1P1/r7 w - - 0 29", "h8g7", "a1e1 e2e1 c5e3", "-4.00", "decoy sacrifice, deflects king from defending rook")]
+    [InlineData("7Q/4kpp1/p1p1p3/P1q2b2/2B5/3PRPp1/1PP1K1P1/r7 w - - 0 29", "h8g7", "a1e1 e2e1 c5e3", "-4.00", "decoy sacrifice (rook), deflects king from defending rook")]
     [InlineData("k7/b1p2p2/Qnn5/1R1r1N1p/8/3q1NP1/2p3PK/R7 w - - 4 33", "b5d5", "d3a6 a1a6 c2c1q", "-2.00", "deflects rook from guarding c1")]
     public void ADeflectionTheLinePlaysOutIsNamed(string fen, string setup, string solution, string eval, string expected)
         => Assert.Contains(expected, Explain(fen, setup, solution, eval));
@@ -717,4 +717,33 @@ public class PuzzleClaimTests
     [Fact]
     public void ADecoyIsNotAlsoAClearance()
         => Assert.DoesNotContain("clears", Explain("r2q1rk1/ppp3pR/2np2Q1/8/8/2P2NB1/PP3KP1/1Bb5 b - - 0 18", "d8f6", "h7h8 g8h8 g6h7", "Mate in +2"));
+
+    // In a mate the king is drawn onto a square even when the rook takes something there: Rxf8+ Kxf8 Qf7#
+    // (Lichess 05hMr) is no sacrifice, but still a decoy; one move later, Rc8+ Kh7 Rh8+ Kxh8 (09Ouj).
+    [Theory]
+    [InlineData("4r1k1/p2b2p1/1p1Np1Qp/3p4/3Pp3/P1P4P/3q2PK/5R2 b - - 0 38", "e8f8", "f1f8 g8f8 g6f7", "Mate in +2", "decoys king to f8, forced checkmate (mate in 2)")]
+    [InlineData("6k1/pp4p1/4p1p1/3p2q1/1P4r1/P7/1BR4P/5Q1K b - - 3 29", "g5e3", "c2c8 g8h7 c8h8 h7h8 f1f8 h8h7 f8g7", "Mate in +4", "forced checkmate (mate in 4), decoys king to h8")]
+    public void AKingDrawnIntoAMateIsADecoy(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Equal(expected, Explain(fen, setup, solution, eval));
+
+    // A guessed zwischenzug answered first and was thrown out afterwards, so these only read "sacrifices
+    // bishop" (Bg7+ Kxg7 Qg5+, Lichess 08BEi; …Bxh2+ Kxh2 Qh4+, 06gYP) or lost the decoy (…Rg5+ Qxg5
+    // Nf3+ … Nxg5, 0CIhX). The piece given is named.
+    [Theory]
+    [InlineData("r2q1rk1/pbp1bp2/1p1ppn1B/8/3P4/2PB4/P1PQ1PPP/R4RK1 b - - 2 14", "g8h8", "h6g7 h8g7 d2g5", "+2.00", "decoy sacrifice (bishop)")]
+    [InlineData("r2qk2r/pp3ppp/2nbp3/3pN3/Q2Pn3/2P5/PP2bPPP/RNB1R1K1 w kq - 0 11", "e5c6", "d6h2 g1h2 d8h4", "-4.00", "decoy sacrifice (bishop), captures pawn")]
+    [InlineData("rq2k3/1p3pp1/p3p3/2PNn2r/1P6/P5QP/2P2P2/3RR1K1 w q - 0 23", "g3g7", "h5g5 g7g5 e5f3 g1g2 f3g5", "-2.00", "decoys queen to g5")]
+    public void ADecoyTheLinePlaysOutBeatsAGuess(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // A king drawn into a skewer, the piece standing behind it: Qxf6+ Kxf6 Bh4+ Ke5 Bxe7 (Lichess 02YYe).
+    [Fact]
+    public void AKingDrawnIntoASkewerIsADecoy()
+        => Assert.Contains("decoys king to f6, sets up skewer (wins rook)", Explain("8/1p2rk2/p3q3/7p/5Q2/P5BP/1P4PK/8 b - - 1 38", "e6f6", "f4f6 f7f6 g3h4 f6e5 h4e7", "+4.00"));
+
+    // gxf6+ takes en passant: a pawn for a pawn, nothing is given.
+    [Fact]
+    public void EnPassantIsNoDecoySacrifice()
+        => Assert.DoesNotContain("decoy", ConsoleOutputFormatter.ComposeMoveLine("g5f6", "8/2p1k2p/1p4p1/1P1P1pP1/2P1B1b1/4Bp1r/4p3/4N1K1 w - f6 0 1",
+            new List<string> { "g5f6 e7f6 e3d4 f6e7 c4c5 b6c5 d4c5 e7d7" }, "-1.25", "-1.25", includeThreats: true).explanation);
 }

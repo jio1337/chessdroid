@@ -57,6 +57,9 @@ namespace ChessDroid.Services
                             };
                             mate = $"decoy sacrifice ({name}), {mate}";
                         }
+                        // Not given away, but the king is still drawn there to be mated: Rxf8+ Kxf8 Qf7#.
+                        else if (KingDrawnAt(fen, plies, 0) is string drawn)
+                            mate = $"decoys king to {drawn}, {mate}";
                         // What the first move does for the mate: Qxf7+ Rxf7 Rd8# takes the rook off d8.
                         if (DeflectionAt(fen, plies, 0, mates: true) is { } deflection)
                             mate = $"{deflection.Text}, {mate}";
@@ -65,6 +68,10 @@ namespace ChessDroid.Services
                         else if (!mate.StartsWith("decoy", StringComparison.Ordinal) && !mate.StartsWith("double check", StringComparison.Ordinal) &&
                                  !mate.StartsWith("discovered check", StringComparison.Ordinal) && ClearanceInLine(fen, plies, mates: true) is string clearance)
                             mate = $"{clearance}, {mate}";
+                        // …or the same a move or two later: Rc8+ Kh7 Rh8+ Kxh8 Qf8+.
+                        if (Math.Abs(mateIn) <= 5 && !mate.Contains("decoy", StringComparison.Ordinal) &&
+                            (KingDrawnAt(fen, plies, 2) ?? KingDrawnAt(fen, plies, 4)) is string drawnLater)
+                            mate += $", decoys king to {drawnLater}";
                         // …or what backs it up through their piece: Rxb1+ Rxb1 Rxb1#.
                         if (Math.Abs(mateIn) <= 4 && Enumerable.Range(0, 3).Select(i => XRayAt(fen, plies, 2 * i, mates: true)).FirstOrDefault(x => x != null) is string xray)
                             mate += $", {xray}";
@@ -913,7 +920,10 @@ namespace ChessDroid.Services
 
                 // Zwischenzug detection - intermediate forcing move instead of "obvious" recapture
                 var zwischenzugInfo = DetectZwischenzug(originalBoard, board, srcRow, srcCol, pieceRow, pieceCol, piece, isWhite);
-                if (!string.IsNullOrEmpty(zwischenzugInfo))
+                // Not over a decoy the line plays out: Bg7+ Kxg7 Qg5+ also leaves a capture for later, and the
+                // guess is thrown out afterwards (a real one is found again from the previous move).
+                if (!string.IsNullOrEmpty(zwischenzugInfo) &&
+                    DetectDecoy(fen, movePlies, pieceRow, pieceCol, isWhite) == null && DetectLure(fen, movePlies, isWhite) == null)
                 {
                     return zwischenzugInfo;
                 }
@@ -1042,6 +1052,17 @@ namespace ChessDroid.Services
                         ? deflectionInfo.EndsWith(" pawn", StringComparison.Ordinal) ? bait : $"{bait}, {deflectionInfo}"
                         : deflectionInfo;
 
+                // A decoy is meant to be taken (…Qxd4+ Kxd4 Bg7+): judged from the line itself,
+                // never skipped because the piece gets recaptured. Before the guesses too: Rg5+ Qxg5 Nf3+
+                // lost its decoy to a claim about the rook that gets taken.
+                var decoyInfo = DetectDecoy(fen, movePlies, pieceRow, pieceCol, isWhite);
+                if (!string.IsNullOrEmpty(decoyInfo))
+                    return decoyInfo;
+
+                var lureInfo = DetectLure(fen, movePlies, isWhite);
+                if (!string.IsNullOrEmpty(lureInfo))
+                    return lureInfo;
+
                 // Skip phantom threats if piece will be recaptured
                 if (!pieceWillBeRecaptured)
                 {
@@ -1072,16 +1093,6 @@ namespace ChessDroid.Services
                     if (!string.IsNullOrEmpty(xrayInfo))
                         return xrayInfo;
                 }
-
-                // A decoy is meant to be taken (…Qxd4+ Kxd4 Bg7+): judged from the line itself,
-                // never skipped because the piece gets recaptured.
-                var decoyInfo = DetectDecoy(fen, movePlies, pieceRow, pieceCol, isWhite);
-                if (!string.IsNullOrEmpty(decoyInfo))
-                    return decoyInfo;
-
-                var lureInfo = DetectLure(fen, movePlies, isWhite);
-                if (!string.IsNullOrEmpty(lureInfo))
-                    return lureInfo;
 
                 if (pawnRemoval)
                     return removalInfo;
@@ -3050,7 +3061,9 @@ namespace ChessDroid.Services
                 // It must give something away: a trade (Rxf8+ Kxf8, Qxd7+ Kxd7) is not a decoy.
                 int taken = ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(board.GetPiece(pieceRow, pieceCol)));
                 ChessRulesService.ApplyUciMove(board, plies[0], ref castling, ref ep);
-                int bait = ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(board.GetPiece(pieceRow, pieceCol)));
+                PieceType baitType = PieceHelper.GetPieceType(board.GetPiece(pieceRow, pieceCol));
+                int bait = ChessUtilities.GetPieceValue(baitType);
+                if (taken == 0 && baitType == PieceType.Pawn && plies[0][0] != plies[0][2]) taken = 1; // en passant
                 if (bait <= taken) return null;
 
                 bool baitTaken = plies[1].Length >= 4 && plies[1].Substring(2, 2) == baitSquare;
@@ -3095,6 +3108,25 @@ namespace ChessDroid.Services
         }
 
         /// <summary>
+        /// In a mating line: their king takes our piece at ply <paramref name="at"/> + 1 and our next move
+        /// checks it on that square. Returns the square.
+        /// </summary>
+        private static string? KingDrawnAt(string fen, string[]? plies, int at)
+        {
+            try
+            {
+                if (plies == null || plies.Length < at + 3 || plies.Take(at + 3).Any(m => m.Length < 4)) return null;
+                string square = plies[at].Substring(2, 2);
+                if (plies[at + 1].Substring(2, 2) != square || plies[at + 2].Substring(2, 2) == square) return null;
+                var taken = BoardAfter(fen, plies, at + 2);
+                char king = taken.GetPiece('8' - square[1], square[0] - 'a');
+                if (PieceHelper.GetPieceType(king) != PieceType.King) return null;
+                return ChessUtilities.IsKingInCheck(BoardAfter(fen, plies, at + 3), char.IsUpper(king)) ? square : null;
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "MovesExplanation.KingDrawnAt"); return null; }
+        }
+
+        /// <summary>
         /// A decoy that needn't be a sacrifice (Lichess's "attraction"): a king, queen or rook takes our
         /// piece, the next move attacks it on that square, and the line comes out ahead by it: a king
         /// drawn into a fork (…Rxc2 Kxc2 Ne3+ … Nxd1), a queen or rook taken where it landed (…Qxg5 Qxg5
@@ -3131,7 +3163,8 @@ namespace ChessDroid.Services
                     char victim = board.GetPiece(vr, vc);
                     if (plies[4].Substring(0, 2) != plies[2].Substring(2, 2) || victim == '.' || char.IsUpper(victim) == isWhite ||
                         ChessUtilities.GetPieceValue(PieceHelper.GetPieceType(victim)) < 3 ||
-                        !ChessUtilities.CanAttackSquare(board, ar, ac, board.GetPiece(ar, ac), vr, vc)) return null;
+                        // …or a skewer, the piece standing behind the king: Qxf6+ Kxf6 Bh4+ Ke5 Bxe7.
+                        (!ChessUtilities.CanAttackSquare(board, ar, ac, board.GetPiece(ar, ac), vr, vc) && SkewerAt(fen, plies, 2) == null)) return null;
                 }
                 // …and a queen or rook is then taken on that square.
                 else if (plies[4].Substring(2, 2) != square) return null;

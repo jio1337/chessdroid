@@ -657,6 +657,15 @@ namespace ChessDroid.Services
             if (!string.IsNullOrEmpty(threatsText))
                 threatsText = FilterRedundantThreats(threatsText, cleanedExplanation);
 
+            // Say what is given: "decoy sacrifice (bishop)", as in the mating lines.
+            if (firstMove.Length >= 4 &&
+                System.Text.RegularExpressions.Regex.IsMatch(cleanedExplanation, @"(^|, )decoy sacrifice(,|$)"))
+            {
+                PieceType given = PieceHelper.GetPieceType(ChessBoard.FromFEN(completeFen).GetPiece('8' - firstMove[1], firstMove[0] - 'a'));
+                cleanedExplanation = System.Text.RegularExpressions.Regex.Replace(cleanedExplanation, @"(^|, )decoy sacrifice(?=,|$)",
+                    $"$1decoy sacrifice ({ChessUtilities.GetPieceName(given)})");
+            }
+
             return (cleanedExplanation, threatsText, defensesText);
         }
 
