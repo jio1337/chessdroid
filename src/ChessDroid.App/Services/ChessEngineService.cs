@@ -264,6 +264,24 @@ namespace ChessDroid.Services
         /// <summary>
         /// Safely write to engine, checking if process is alive first
         /// </summary>
+        /// <summary>Engine threads for continuous analysis on a machine with <paramref name="processors"/> logical processors.</summary>
+        internal static int ContinuousThreads(int processors) => Math.Max(1, processors - Math.Max(1, processors / 4));
+
+        // The window and everything else the person runs go first; the engine takes what is left, which is
+        // nearly everything. Timed games use engines of their own, on one thread, at normal priority.
+        private void LowerPriority()
+        {
+            try
+            {
+                if (engineProcess is { HasExited: false } p && p.PriorityClass == ProcessPriorityClass.Normal)
+                    p.PriorityClass = ProcessPriorityClass.BelowNormal;
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                Debug.WriteLine($"Engine priority unchanged: {ex.Message}");
+            }
+        }
+
         /// <summary>
         /// Sends "setoption name {name} value {value}" only if it differs from the last
         /// value sent for that option on this process. See _lastSetOptions for why this
@@ -822,8 +840,10 @@ namespace ChessDroid.Services
 
                 await SetOptionCachedAsync("MultiPV", multiPV.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
 
-                // Restore all available threads for continuous analysis (go infinite benefits from parallelism)
-                int threadCount = Math.Max(1, Environment.ProcessorCount);
+                // Many threads for continuous analysis (go infinite benefits from parallelism), but not all,
+                // and behind the window: with every one taken at normal priority the window stuttered.
+                int threadCount = ContinuousThreads(Environment.ProcessorCount);
+                LowerPriority();
                 await SetOptionCachedAsync("Threads", threadCount.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
 
                 if (!preserveHashTables)
