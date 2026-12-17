@@ -174,7 +174,7 @@ public class PuzzleClaimTests
     // A mating line returned "forced checkmate" before the double/discovered check ran, so
     // Nf6# never said "double check" (Lichess 01z4c), nor f7# "discovered check" (02THe).
     [Theory]
-    [InlineData("3QN1k1/1p3pb1/2r1p1p1/3pP3/3P3p/1B5P/PP3KP1/2r2n2 b - - 5 31", "c6c8", "e8f6", "double check, forced checkmate (corner mate in 1)")]
+    [InlineData("3QN1k1/1p3pb1/2r1p1p1/3pP3/3P3p/1B5P/PP3KP1/2r2n2 b - - 5 31", "c6c8", "e8f6", "double check, forced checkmate (mate in 1)")]
     [InlineData("3rrR1k/8/p4P1p/1p2BB1b/1P3P2/2PP4/p1NK4/8 b - - 1 36", "e8f8", "f6f7", "discovered check, forced checkmate (mate in 1)")]
     public void AMatingDoubleOrDiscoveredCheckIsNamed(string fen, string setup, string solution, string claim)
         => Assert.Contains(claim, Explain(fen, setup, solution, "Mate in +1"));
@@ -791,4 +791,23 @@ public class PuzzleClaimTests
         Assert.DoesNotContain("discovered", Explain("r1bk3r/1p3ppp/p7/2b5/P7/4Bp2/1P3PPP/R3KB1R b KQ - 1 14", "h8e8", "e1c1 c8d7 e3c5", "+2.00"));
         Assert.DoesNotContain("discovered", ConsoleOutputFormatter.ComposeMoveLine("a8c6", "qr1k1rbN/2pp4/p3n2p/1p6/2P2p2/3P1N2/PP1BPP1P/QRK4B b B - 0 13", new List<string> { "a8c6 h8g6 b5c4 b2b3 c4b3 a1c3 f8e8 c3c6" }, "+2.66", "+2.66", includeThreats: true).explanation);
     }
+
+    // Mates Lichess names by where the pieces stand: 00qX2, 01VvX, 034yb, 01DhL (the queen mates),
+    // 02tYt, 0AG5m. Corner (03TE2) and Morphy's (0CFPo) no longer need the king in the corner.
+    [Theory]
+    [InlineData("1r2r2k/Q1R4p/4q1p1/4Bb2/8/8/PP3PPP/3R2K1 b - - 0 28", "e6e5", "c7h7 h8g8 a7f7", "Mate in +2", "forced checkmate (triangle mate in 2)")]
+    [InlineData("5rk1/pp1b1Npp/3p2r1/8/PnN5/8/5RP1/5RK1 b - - 1 26", "d7a4", "f7h6 g7h6 f2f8 g8g7 f1f7", "Mate in +3", "forced checkmate (blind swine mate in 3)")]
+    [InlineData("3r1r1k/p1p2p1P/4p1p1/4P3/2n4Q/P3BK2/q5P1/nR6 b - - 2 26", "c4e3", "h4f6 h8h7 b1h1 h7g8 h1h8", "Mate in +3", "forced checkmate (kill box mate in 3)")]
+    [InlineData("1r4k1/2q3p1/p3R2p/b2p4/1rpP3N/6P1/1PQ1RPP1/6K1 b - - 0 31", "b4b2", "e6e8 b8e8 e2e8 g8f7 c2g6", "Mate in +3", "forced checkmate (kill box mate in 3)")]
+    [InlineData("2k5/1RR3pp/2p5/p1N1p2n/P7/1P5P/2nr4/3r1NK1 b - - 6 28", "c8d8", "c5e6 d8e8 c7e7", "Mate in +2", "forced checkmate (Vuković mate in 2)")]
+    [InlineData("5rk1/2p3pp/Q3b3/4p3/P7/2P1q2P/4B1P1/R2R1K2 w - - 0 26", "e2f3", "f8f3 g2f3 e6h3", "Mate in -2", "forced checkmate (Balestra mate in 2)")]
+    [InlineData("r4br1/pp1kp3/2p1N2n/3n4/7q/5Q2/P4PP1/3RRK2 b - - 1 30", "h6g4", "d1d5 c6d5 f3d5 d7e8 e6c7", "Mate in +3", "forced checkmate (corner mate in 3)")]
+    [InlineData("r3kb1r/1b3ppp/2N1pn2/1N6/8/4B3/PPP2PPP/3RK2R b Kkq - 0 12", "b7c6", "b5c7 e8e7 e3c5", "Mate in +2", "forced checkmate (Morphy's mate in 2)")]
+    public void AMateWithANameIsNamed(string fen, string setup, string solution, string eval, string expected)
+        => Assert.Contains(expected, Explain(fen, setup, solution, eval));
+
+    // Nf6# with nothing confining the king along a file or rank was called a corner mate (Lichess 00SMl).
+    [Fact]
+    public void AKnightMateWithoutAConfiningRookIsNoCornerMate()
+        => Assert.Equal("forced checkmate (mate in 1)", Explain("r4rk1/ppp2pn1/2np4/q2N4/3PP3/5P2/PPP5/1K1R1B1R b - - 2 18", "c6b4", "d5f6", "Mate in +1"));
 }
