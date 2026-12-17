@@ -3,1377 +3,426 @@ using ChessDroid.Models;
 namespace ChessDroid.Services
 {
     /// <summary>
-    /// Endgame analysis and special position detection
-    /// Inspired by Stockfish, Ethereal, and Lc0 endgame evaluation techniques
-    /// Implements heuristic-based evaluation without requiring tablebases
+    /// The "Endgame:" section of the analysis: which ending it is, and up to three facts about this very
+    /// position. Nothing general ("rook endgame (technical)", removed in 2026-05 for teaching nothing):
+    /// each line is worked out from the board, and one that says who wins or draws is left out when the
+    /// engine disagrees.
     /// </summary>
-    public class EndgameAnalysis
+    public static class EndgameAnalysis
     {
-        // King centralization table (center = highest value)
-        // Used for mop-up evaluation and king activity scoring
-        private static readonly int[,] KingCentralizationTable = new int[8, 8]
-        {
-            { 0, 1, 2, 3, 3, 2, 1, 0 },
-            { 1, 2, 3, 4, 4, 3, 2, 1 },
-            { 2, 3, 4, 5, 5, 4, 3, 2 },
-            { 3, 4, 5, 6, 6, 5, 4, 3 },
-            { 3, 4, 5, 6, 6, 5, 4, 3 },
-            { 2, 3, 4, 5, 5, 4, 3, 2 },
-            { 1, 2, 3, 4, 4, 3, 2, 1 },
-            { 0, 1, 2, 3, 3, 2, 1, 0 }
-        };
+        public sealed record Report(string Title, IReadOnlyList<string> Notes);
 
-        // Corner proximity table (corners = highest value)
-        // Used for mop-up evaluation when pushing king to corner
-        private static readonly int[,] CornerProximityTable = new int[8, 8]
-        {
-            { 6, 5, 4, 3, 3, 4, 5, 6 },
-            { 5, 4, 3, 2, 2, 3, 4, 5 },
-            { 4, 3, 2, 1, 1, 2, 3, 4 },
-            { 3, 2, 1, 0, 0, 1, 2, 3 },
-            { 3, 2, 1, 0, 0, 1, 2, 3 },
-            { 4, 3, 2, 1, 1, 2, 3, 4 },
-            { 5, 4, 3, 2, 2, 3, 4, 5 },
-            { 6, 5, 4, 3, 3, 4, 5, 6 }
-        };
+        private const int MaxNotes = 3;
 
-        // =============================
-        // ENDGAME DETECTION
-        // Inspired by Ethereal's tablebase integration
-        // =============================
-
-        /// <summary>
-        /// Count total pieces on the board (excluding kings)
-        /// </summary>
+        /// <summary>Count total pieces on the board (excluding kings).</summary>
         public static int CountTotalPieces(ChessBoard board)
         {
             int count = 0;
             for (int r = 0; r < 8; r++)
-            {
                 for (int c = 0; c < 8; c++)
-                {
-                    char piece = board.GetPiece(r, c);
-                    if (piece != '.' && char.ToUpperInvariant(piece) != 'K')
+                    if (board.GetPiece(r, c) is var p && p != '.' && char.ToUpperInvariant(p) != 'K')
                         count++;
-                }
-            }
             return count;
         }
 
-        /// <summary>
-        /// Detect if position is in endgame phase
-        /// Endgame: 6 or fewer pieces (excluding kings)
-        /// </summary>
-        public static bool IsEndgame(ChessBoard board) => CountTotalPieces(board) <= 6;
+        /// <summary>Six pieces or fewer besides the kings.</summary>
         public static bool IsEndgame(int pieceCount) => pieceCount <= 6;
 
         /// <summary>
-        /// Detect if position is in late endgame (tablebase territory)
-        /// Late endgame: 5 or fewer pieces (excluding kings)
+        /// The ending on the board, or null when it isn't one yet: at most four pieces besides kings and
+        /// pawns, and no queen next to other pieces. <paramref name="evaluation"/> is the engine's, White's view.
         /// </summary>
-        public static bool IsLateEndgame(ChessBoard board) => CountTotalPieces(board) <= 5;
-        public static bool IsLateEndgame(int pieceCount) => pieceCount <= 5;
-
-        /// <summary>
-        /// Detect if position is in middlegame
-        /// </summary>
-        public static bool IsMiddlegame(ChessBoard board) => CountTotalPieces(board) >= 12;
-        public static bool IsMiddlegame(int pieceCount) => pieceCount >= 12;
-
-        /// <summary>
-        /// Get game phase description
-        /// </summary>
-        public static string GetGamePhase(ChessBoard board) => GetGamePhase(CountTotalPieces(board));
-        public static string GetGamePhase(int pieceCount)
-        {
-            if (pieceCount <= 5) return "late endgame";
-            if (pieceCount <= 6) return "endgame";
-            if (pieceCount <= 11) return "transition";
-            return "middlegame";
-        }
-
-        // =============================
-        // SPECIFIC ENDGAME PATTERNS
-        // =============================
-
-        /// <summary>
-        /// Detect King and Pawn vs King endgame
-        /// Critical endgame: requires precise technique
-        /// </summary>
-        public static string? DetectKPvK(ChessBoard board, bool isWhite)
+        public static Report? Describe(string fen, string? evaluation)
         {
             try
             {
-                int whitePawns = 0, blackPawns = 0;
-                int whiteOthers = 0, blackOthers = 0;
-                int pawnRow = -1, pawnCol = -1;
-                bool pawnIsWhite = false;
+                string[] parts = fen.Split(' ');
+                var pos = new Position(ChessBoard.FromFEN(fen), parts.ElementAtOrDefault(1) != "b", MovesExplanation.ParseEvaluation(evaluation ?? ""));
+                if (pos.White.King.r < 0 || pos.Black.King.r < 0 || !pos.IsEnding) return null;
+                return new Report(Title(pos), Notes(pos).Take(MaxNotes).ToList());
+            }
+            catch (Exception ex) { CrashLogger.LogHandled(ex, "EndgameAnalysis.Describe"); return null; }
+        }
 
+        private sealed class Side
+        {
+            public bool IsWhite;
+            public (int r, int c) King = (-1, -1);
+            public readonly List<(int r, int c)> Pawns = new(), Passed = new();
+            public readonly List<(PieceType type, int r, int c)> Officers = new();
+            public string Name => IsWhite ? "White" : "Black";
+            public int Forward => IsWhite ? -1 : 1;
+            public int QueeningRow => IsWhite ? 0 : 7;
+            public int Steps((int r, int c) pawn) => Math.Abs(pawn.r - QueeningRow);
+            public int Count(PieceType t) => Officers.Count(o => o.type == t);
+            public int Value => Officers.Sum(o => ChessUtilities.GetMaterialValue(o.type));
+            public bool Only(PieceType t, int count) => Officers.Count == count && Count(t) == count;
+        }
+
+        private sealed class Position
+        {
+            public readonly ChessBoard Board;
+            public readonly Side White = new() { IsWhite = true }, Black = new();
+            public readonly bool WhiteToMove;
+            public readonly double? Eval;
+
+            public Position(ChessBoard board, bool whiteToMove, double? eval)
+            {
+                Board = board; WhiteToMove = whiteToMove; Eval = eval;
                 for (int r = 0; r < 8; r++)
-                {
                     for (int c = 0; c < 8; c++)
                     {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (char.IsUpper(piece))
-                        {
-                            if (piece == 'P') { whitePawns++; pawnRow = r; pawnCol = c; pawnIsWhite = true; }
-                            else if (piece != 'K') whiteOthers++;
-                        }
-                        else
-                        {
-                            if (piece == 'p') { blackPawns++; pawnRow = r; pawnCol = c; pawnIsWhite = false; }
-                            else if (piece != 'k') blackOthers++;
-                        }
+                        char p = board.GetPiece(r, c);
+                        if (p == '.') continue;
+                        Side side = char.IsUpper(p) ? White : Black;
+                        var type = PieceHelper.GetPieceType(p);
+                        if (type == PieceType.King) side.King = (r, c);
+                        else if (type == PieceType.Pawn) side.Pawns.Add((r, c));
+                        else side.Officers.Add((type, r, c));
                     }
-                }
-
-                // K+P vs K — fires regardless of who is to move
-                bool whiteAttacks = whitePawns == 1 && whiteOthers == 0 && blackPawns == 0 && blackOthers == 0;
-                bool blackAttacks = blackPawns == 1 && blackOthers == 0 && whitePawns == 0 && whiteOthers == 0;
-
-                if (!whiteAttacks && !blackAttacks) return null;
-
-                // Rook pawn — corner draw is available to the defender
-                if (pawnCol == 0 || pawnCol == 7)
-                {
-                    string corner = pawnIsWhite ? "a8/h8" : "a1/h1";
-                    return $"K+P vs K (rook pawn) — draw if defending king reaches the {corner} corner; the attacking king cannot force it out";
-                }
-
-                return "K+P vs K — win by reaching the 6th-rank square directly in front of the pawn; use king opposition to push the defending king aside";
+                foreach (var s in new[] { White, Black })
+                    s.Passed.AddRange(s.Pawns.Where(p => PositionalEvaluation.DetectPassedPawn(board, p.r, p.c, s.IsWhite) != null &&
+                                                         !s.Pawns.Any(q => q.c == p.c && s.Steps(q) < s.Steps(p)))); // the front one of doubled pawns
             }
-            catch
+
+            public Side Other(Side s) => s.IsWhite ? Black : White;
+            public bool ToMove(Side s) => s.IsWhite == WhiteToMove;
+            public IEnumerable<Side> Sides => new[] { White, Black };
+
+            public bool IsEnding
             {
-                return null;
+                get
+                {
+                    if (White.Officers.Count + Black.Officers.Count > 4 || White.Officers.Count + White.Pawns.Count + Black.Officers.Count + Black.Pawns.Count == 0) return false;
+                    return Sides.All(s => s.Count(PieceType.Queen) == 0 || s.Officers.Count == 1);
+                }
             }
+
+            /// <summary>The engine doesn't contradict a win for this side.</summary>
+            public bool MayWin(Side s) => Eval is not double e || (s.IsWhite ? e : -e) >= 1.5;
+            /// <summary>The engine doesn't contradict a draw.</summary>
+            public bool MayDraw => Eval is not double e || Math.Abs(e) < 1.5;
         }
 
-        /// <summary>
-        /// Detect opposite-colored bishops endgame
-        /// Often drawn even with material advantage
-        /// </summary>
-        public static string? DetectOppositeBishops(ChessBoard board)
+        private static int Distance((int r, int c) a, (int r, int c) b) => Math.Max(Math.Abs(a.r - b.r), Math.Abs(a.c - b.c));
+        private static char File(int c) => (char)('a' + c);
+        private static string Name((int r, int c) s) => ChessUtilities.GetSquareName(s.r, s.c);
+        private static bool IsLight(int r, int c) => (r + c) % 2 == 0; // a8 (0,0) is light
+        private static string Count(int n, string what) => $"{n} {what}{(n == 1 ? "" : "s")}";
+        private static string Word(int n) => n switch { 1 => "a pawn", 2 => "two pawns", 3 => "three pawns", 4 => "four pawns", _ => $"{n} pawns" };
+
+        // ── The ending's name ────────────────────────────────────────────────
+
+        private static string Title(Position pos)
         {
-            try
+            Side w = pos.White, b = pos.Black;
+            string pawns = w.Pawns.Count == b.Pawns.Count
+                ? w.Pawns.Count == 0 ? "" : $", {Count(w.Pawns.Count, "pawn")} each"
+                : $", {(w.Pawns.Count > b.Pawns.Count ? w : b).Name} {Word(Math.Abs(w.Pawns.Count - b.Pawns.Count))} up";
+            string unequal = w.Pawns.Count + b.Pawns.Count == 0 ? "" : $", pawns {w.Pawns.Count}–{b.Pawns.Count}";
+
+            string Pieces(Side s) => s.Officers.Count == 0
+                ? s.Pawns.Count switch { 0 => "king", 1 => "pawn", var n => Count(n, "pawn") }
+                : string.Join(" and ", s.Officers.GroupBy(o => o.type).OrderByDescending(g => ChessUtilities.GetMaterialValue(g.Key)).ThenBy(g => g.Key)
+                    .Select(g => g.Count() == 1 ? ChessUtilities.GetPieceName(g.Key) : $"two {ChessUtilities.GetPieceName(g.Key)}s"));
+
+            if (w.Officers.Count == 0 && b.Officers.Count == 0) return $"pawn ending{pawns}";
+            string ws = Pieces(w), bs = Pieces(b);
+            if (ws == bs)
             {
-                int whiteBishopSquareColor = -1; // -1 = none, 0 = dark, 1 = light
-                int blackBishopSquareColor = -1;
-                int whiteBishopCount = 0, blackBishopCount = 0;
-                int otherPieces = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (piece == 'B')
-                        {
-                            whiteBishopCount++;
-                            whiteBishopSquareColor = (r + c) % 2; // 0 = dark, 1 = light
-                        }
-                        else if (piece == 'b')
-                        {
-                            blackBishopCount++;
-                            blackBishopSquareColor = (r + c) % 2;
-                        }
-                        else if (piece != 'K' && piece != 'k' && piece != 'P' && piece != 'p')
-                        {
-                            otherPieces++; // Non-pawn, non-bishop piece
-                        }
-                    }
-                }
-
-                // Exactly one bishop per side, opposite colors, no other pieces
-                if (whiteBishopCount == 1 && blackBishopCount == 1 && otherPieces == 0 &&
-                    whiteBishopSquareColor != blackBishopSquareColor && whiteBishopSquareColor != -1)
-                {
-                    return "opposite-colored bishops — neither side can control the promotion square color; an extra pawn is often impossible to convert";
-                }
-
-                return null;
+                if (w.Only(PieceType.Bishop, 1))
+                    return (SameBishops(w, b) ? "same-coloured bishops" : "opposite-coloured bishops") + pawns;
+                string name = w.Officers.Count == 1 ? $"{ws} ending"
+                    : w.Only(PieceType.Rook, 2) ? "double-rook ending" : $"{ws} each";
+                return name + pawns;
             }
-            catch
-            {
-                return null;
-            }
+            // The stronger side first: "rook against bishop, pawns 2–3".
+            bool whiteFirst = w.Value != b.Value ? w.Value > b.Value : true;
+            string first = whiteFirst ? ws : bs, second = whiteFirst ? bs : ws;
+            Side strong = whiteFirst ? w : b, weak = whiteFirst ? b : w;
+            if (weak.Officers.Count == 0)
+                return strong.Pawns.Count == 0 ? $"{first} against {second}" : $"{first} and {(strong.Pawns.Count == 1 ? "pawn" : Count(strong.Pawns.Count, "pawn"))} against {(weak.Pawns.Count == 0 ? "king" : second)}";
+            return $"{first} against {second}{(w.Value == b.Value ? pawns : unequal)}";
         }
 
-        /// <summary>
-        /// Detect rook endgame
-        /// One of the most common and complex endgames
-        /// </summary>
-        public static string? DetectRookEndgame(ChessBoard board)
+        private static bool SameBishops(Side w, Side b)
         {
-            try
-            {
-                int whiteRooks = 0, blackRooks = 0;
-                int otherWhitePieces = 0, otherBlackPieces = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (char.IsUpper(piece))
-                        {
-                            if (piece == 'R') whiteRooks++;
-                            else if (piece != 'K' && piece != 'P') otherWhitePieces++;
-                        }
-                        else
-                        {
-                            if (piece == 'r') blackRooks++;
-                            else if (piece != 'k' && piece != 'p') otherBlackPieces++;
-                        }
-                    }
-                }
-
-                // Both sides have rooks, no other pieces (except pawns and kings)
-                if (whiteRooks >= 1 && blackRooks >= 1 && otherWhitePieces == 0 && otherBlackPieces == 0)
-                {
-                    if (whiteRooks == 1 && blackRooks == 1)
-                        return "rook endgame (technical)";
-                    else
-                        return "rook endgame";
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
+            var (x, y) = (w.Officers.First(o => o.type == PieceType.Bishop), b.Officers.First(o => o.type == PieceType.Bishop));
+            return IsLight(x.r, x.c) == IsLight(y.r, y.c);
         }
 
-        /// <summary>
-        /// Detect queen endgame
-        /// Highly tactical, often decided by checks
-        /// </summary>
-        public static string? DetectQueenEndgame(ChessBoard board)
+        // ── Facts about the position, the most telling first ─────────────────
+
+        private static IEnumerable<string> Notes(Position pos)
         {
-            try
-            {
-                int whiteQueens = 0, blackQueens = 0;
-                int otherWhitePieces = 0, otherBlackPieces = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (char.IsUpper(piece))
-                        {
-                            if (piece == 'Q') whiteQueens++;
-                            else if (piece != 'K' && piece != 'P') otherWhitePieces++;
-                        }
-                        else
-                        {
-                            if (piece == 'q') blackQueens++;
-                            else if (piece != 'k' && piece != 'p') otherBlackPieces++;
-                        }
-                    }
-                }
-
-                // Both sides have queens, no other pieces (except pawns)
-                if (whiteQueens >= 1 && blackQueens >= 1 && otherWhitePieces == 0 && otherBlackPieces == 0)
-                    return "queen endgame (tactical)";
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
+            if (KingAndPawn(pos) is { } kpk) { foreach (string n in kpk) yield return n; yield break; }
+            if (BareKing(pos) is string mate) { yield return mate; yield break; }
+            if ((WrongBishop(pos) ?? RookAndPawn(pos) ?? QueenAgainstPawn(pos)) is string known) { yield return known; yield break; }
+            foreach (var note in new[] { PawnRace(pos), Opposition(pos), OppositeBishops(pos) })
+                if (note != null) yield return note;
+            if (pos.White.Pawns.Count + pos.Black.Pawns.Count == 1) yield break; // the only pawn: everyone sees it
+            foreach (string n in PassedPawns(pos)) yield return n;
+            if (Majority(pos) is string majority) yield return majority;
+            if (BishopPawns(pos) is string bad) yield return bad;
         }
 
-        /// <summary>
-        /// Detect bare king (checkmate is inevitable)
-        /// </summary>
-        public static string? DetectBareKing(ChessBoard board, bool checkForWhite)
+        /// <summary>King and pawn against king, from the solved table; and whether the result hangs on the move.</summary>
+        private static List<string>? KingAndPawn(Position pos)
         {
-            try
+            if (pos.White.Officers.Count + pos.Black.Officers.Count > 0 || pos.White.Pawns.Count + pos.Black.Pawns.Count != 1) return null;
+            Side s = pos.White.Pawns.Count == 1 ? pos.White : pos.Black, d = pos.Other(s);
+            var pawn = s.Pawns[0];
+            int Square((int r, int c) x) => (s.IsWhite ? 7 - x.r : x.r) * 8 + x.c;
+            bool? now = KpkTable.Wins(pos.ToMove(s), Square(s.King), Square(d.King), Square(pawn));
+            bool? other = KpkTable.Wins(!pos.ToMove(s), Square(s.King), Square(d.King), Square(pawn));
+            if (now is not bool wins) return null;
+
+            var notes = new List<string>();
+            bool rookPawn = pawn.c is 0 or 7;
+            string corner = Name((s.QueeningRow, pawn.c));
+            if (wins)
             {
-                int whiteNonKing = 0, blackNonKing = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (char.IsUpper(piece) && piece != 'K')
-                            whiteNonKing++;
-                        else if (char.IsLower(piece) && piece != 'k')
-                            blackNonKing++;
-                    }
-                }
-
-                if (checkForWhite && blackNonKing == 0 && whiteNonKing > 0)
-                    return "bare king (forced checkmate)";
-
-                if (!checkForWhite && whiteNonKing == 0 && blackNonKing > 0)
-                    return "bare king (forced checkmate)";
-
-                return null;
+                string why = PawnCantBeCaught(pos, s, pawn) ? $"the pawn can't be caught, it promotes in {Count(s.Steps(pawn) - (DoubleStep(pos, s, pawn) ? 1 : 0), "move")}"
+                    : rookPawn ? $"{d.Name}'s king can't hold {corner}"
+                    : KeySquares(s, pawn).Contains(s.King) ? $"the king is on a key square ({string.Join(", ", KeySquares(s, pawn).OrderBy(k => k.r * (s.IsWhite ? 1 : -1)).ThenBy(k => k.c).Select(Name).Take(6))})"
+                    : "the king gets in front of the pawn";
+                notes.Add($"{s.Name} wins: {why}");
             }
-            catch
-            {
-                return null;
-            }
+            else
+                notes.Add("draw: " + (rookPawn ? $"{d.Name}'s king holds {corner}, or shuts {s.Name}'s in front of the pawn"
+                    : Distance(d.King, pawn) == 1 && pos.ToMove(d) && Distance(s.King, pawn) > 1 ? "the pawn falls"
+                    : $"{d.Name}'s king stays in front of the pawn"));
+            if (other is bool turned && turned != wins)
+                notes.Add($"the move decides: with {(pos.ToMove(s) ? d : s).Name} to move, {(turned ? $"{s.Name} would win" : "it would be a draw")}");
+            return notes;
         }
 
-        // =============================
-        // ZUGZWANG DETECTION
-        // Position where the side to move is at a disadvantage
-        // because they MUST move (passing would be better)
-        // =============================
-
-        /// <summary>
-        /// Detect potential zugzwang characteristics and return description
-        /// Zugzwang: the obligation to move is a disadvantage
-        /// </summary>
-        public static string? DetectZugzwangPotential(ChessBoard board, bool whiteToMove)
+        /// <summary>The squares from which the king forces the pawn home: two ranks ahead of it on three files; from the fifth rank on, one rank ahead too.</summary>
+        private static List<(int r, int c)> KeySquares(Side s, (int r, int c) pawn)
         {
-            try
-            {
-                // Zugzwang is only relevant in endgames
-                if (!IsEndgame(board))
-                    return null;
-
-                int totalPieces = CountTotalPieces(board);
-                int blockedPawns = CountBlockedPawns(board);
-                int totalPawns = CountPawns(board);
-
-                // Pure pawn endgames with blocked structures are zugzwang-prone
-                bool isPureKingPawnEndgame = true;
-                for (int r = 0; r < 8; r++)
+            var squares = new List<(int r, int c)>();
+            int advanced = 7 - s.Steps(pawn); // 1 on its home rank, 6 a step from promoting
+            foreach (int ahead in advanced >= 4 ? new[] { 1, 2 } : new[] { 2 })
+                for (int c = pawn.c - 1; c <= pawn.c + 1; c++)
                 {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece != '.' && piece != 'K' && piece != 'k' && piece != 'P' && piece != 'p')
-                        {
-                            isPureKingPawnEndgame = false;
-                            break;
-                        }
-                    }
-                    if (!isPureKingPawnEndgame) break;
+                    int r = pawn.r + ahead * s.Forward;
+                    if (r is >= 0 and < 8 && c is >= 0 and < 8) squares.Add((r, c));
                 }
-
-                // King + Pawn endgames with blocked pawns are classic zugzwang territory
-                if (isPureKingPawnEndgame && totalPawns > 0 && blockedPawns >= totalPawns / 2)
-                {
-                    string sideToMove = whiteToMove ? "White" : "Black";
-                    return $"critical position - {sideToMove} to move (move carefully, tempo matters)";
-                }
-
-                // Very few pieces (2-3) = likely zugzwang territory
-                if (totalPieces <= 3 && isPureKingPawnEndgame)
-                {
-                    string sideToMove = whiteToMove ? "White" : "Black";
-                    return $"zugzwang-prone position - {sideToMove} must find the only good move";
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
+            return squares;
         }
 
-        /// <summary>
-        /// Legacy method for compatibility - returns bool
-        /// </summary>
-        public static bool IsPotentialZugzwang(ChessBoard board, bool isWhite)
+        /// <summary>One side has nothing but its king, the other no pawns: whether mate can be forced.</summary>
+        private static string? BareKing(Position pos)
         {
-            return DetectZugzwangPotential(board, isWhite) != null;
-        }
-
-        private static int CountBlockedPawns(ChessBoard board)
-        {
-            int blocked = 0;
-
-            for (int r = 1; r < 7; r++) // Skip first and last ranks
+            foreach (var s in pos.Sides)
             {
-                for (int c = 0; c < 8; c++)
-                {
-                    char piece = board.GetPiece(r, c);
-                    if (piece == 'P') // White pawn
-                    {
-                        char ahead = board.GetPiece(r - 1, c);
-                        if (ahead != '.')
-                            blocked++;
-                    }
-                    else if (piece == 'p') // Black pawn
-                    {
-                        char ahead = board.GetPiece(r + 1, c);
-                        if (ahead != '.')
-                            blocked++;
-                    }
-                }
+                Side d = pos.Other(s);
+                if (d.Officers.Count + d.Pawns.Count > 0 || s.Pawns.Count > 0 || s.Officers.Count == 0) continue;
+                // A piece left hanging changes everything.
+                if (pos.ToMove(d) && s.Officers.Any(o => Distance(d.King, (o.r, o.c)) == 1 && !ChessUtilities.IsSquareDefended(pos.Board, o.r, o.c, s.IsWhite))) return null;
+                if (s.Count(PieceType.Queen) + s.Count(PieceType.Rook) > 0)
+                    return !pos.MayWin(s) ? null : s.Only(PieceType.Queen, 1) ? $"{s.Name} mates in 10 moves at most: drive the king to the edge, but always leave it a move"
+                        : s.Only(PieceType.Rook, 1) ? $"{s.Name} mates in 16 moves at most: the rook shuts the king in and the king helps drive it to the edge"
+                        : null;
+                if (s.Officers.Count == 1) return $"draw: a lone {ChessUtilities.GetPieceName(s.Officers[0].type)} can't mate";
+                if (s.Only(PieceType.Knight, 2)) return "draw: two knights can't force mate";
+                var bishops = s.Officers.Where(o => o.type == PieceType.Bishop).Select(o => IsLight(o.r, o.c)).ToList();
+                if (s.Count(PieceType.Knight) == 0 && bishops.Distinct().Count() == 1) return "draw: bishops on one colour can't mate";
+                if (!pos.MayWin(s)) return null;
+                if (s.Officers.Count == 2 && bishops.Count == 2) return $"{s.Name} mates in 19 moves at most: the bishops drive the king into a corner";
+                if (s.Officers.Count == 2 && bishops.Count == 1) return $"{s.Name} mates in 33 moves at most, only in a corner of the bishop's colour ({(bishops[0] ? "a8 or h1" : "a1 or h8")})";
             }
-
-            return blocked;
-        }
-
-        private static int CountPawns(ChessBoard board)
-        {
-            int count = 0;
-            for (int r = 0; r < 8; r++)
-            {
-                for (int c = 0; c < 8; c++)
-                {
-                    char piece = board.GetPiece(r, c);
-                    if (piece == 'P' || piece == 'p')
-                        count++;
-                }
-            }
-            return count;
-        }
-
-        // =============================
-        // MATERIAL IMBALANCE DETECTION
-        // =============================
-
-        /// <summary>
-        /// Calculate material balance (positive = White ahead, negative = Black ahead)
-        /// </summary>
-        public static int CalculateMaterialBalance(ChessBoard board)
-        {
-            int balance = 0;
-
-            for (int r = 0; r < 8; r++)
-            {
-                for (int c = 0; c < 8; c++)
-                {
-                    char piece = board.GetPiece(r, c);
-                    if (piece == '.') continue;
-
-                    int value = GetPieceValue(PieceHelper.GetPieceType(piece));
-
-                    if (char.IsUpper(piece))
-                        balance += value;
-                    else
-                        balance -= value;
-                }
-            }
-
-            return balance;
-        }
-
-        /// <summary>
-        /// Detect significant material imbalance
-        /// </summary>
-        public static string? DetectMaterialImbalance(ChessBoard board)
-        {
-            int balance = CalculateMaterialBalance(board);
-
-            if (Math.Abs(balance) >= 3)
-            {
-                if (balance > 0)
-                    return $"White is up {balance} points of material";
-                else
-                    return $"Black is up {Math.Abs(balance)} points of material";
-            }
-
             return null;
         }
 
-        /// <summary>
-        /// Detect quality vs quantity imbalances (e.g., rook and pawns vs bishop and knight)
-        /// </summary>
-        public static string? DetectQualityImbalance(ChessBoard board)
+        /// <summary>Rook pawns and a bishop that doesn't cover their queening square, against a lone king.</summary>
+        private static string? WrongBishop(Position pos)
         {
-            try
+            foreach (var s in pos.Sides)
             {
-                int whiteMinor = 0, blackMinor = 0; // Knights and bishops
-                int whiteRooks = 0, blackRooks = 0;
-                int whiteQueens = 0, blackQueens = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        PieceType type = PieceHelper.GetPieceType(piece);
-
-                        if (char.IsUpper(piece))
-                        {
-                            if (type == PieceType.Knight || type == PieceType.Bishop) whiteMinor++;
-                            if (type == PieceType.Rook) whiteRooks++;
-                            if (type == PieceType.Queen) whiteQueens++;
-                        }
-                        else
-                        {
-                            if (type == PieceType.Knight || type == PieceType.Bishop) blackMinor++;
-                            if (type == PieceType.Rook) blackRooks++;
-                            if (type == PieceType.Queen) blackQueens++;
-                        }
-                    }
-                }
-
-                // Rook vs two minors (roughly equal, but depends on position)
-                if (whiteRooks > blackRooks && blackMinor >= whiteMinor + 2)
-                    return "material imbalance: rooks vs minor pieces";
-
-                if (blackRooks > whiteRooks && whiteMinor >= blackMinor + 2)
-                    return "material imbalance: rooks vs minor pieces";
-
-                // Queen vs rook and minor
-                if (whiteQueens > blackQueens && (blackRooks + blackMinor) >= 2)
-                    return "material imbalance: queen vs rook and minor";
-
-                if (blackQueens > whiteQueens && (whiteRooks + whiteMinor) >= 2)
-                    return "material imbalance: queen vs rook and minor";
-
-                return null;
+                Side d = pos.Other(s);
+                if (d.Officers.Count + d.Pawns.Count > 0 || s.Pawns.Count == 0 || s.Officers.Count == 0 || s.Officers.Any(o => o.type != PieceType.Bishop)) continue;
+                int file = s.Pawns[0].c;
+                if (file is not (0 or 7) || s.Pawns.Any(p => p.c != file)) continue;
+                var corner = (s.QueeningRow, file);
+                if (s.Officers.Any(o => IsLight(o.r, o.c) == IsLight(corner.QueeningRow, file))) continue;
+                int away = Distance(d.King, corner);
+                string king = away == 0 ? $"{d.Name}'s king is there: draw" : away == 1 && pos.ToMove(d) ? $"{d.Name}'s king gets there: draw"
+                    : $"a draw once {d.Name}'s king gets there ({Count(away, "move")} away)";
+                return $"wrong bishop: it doesn't cover {Name(corner)}; {king}";
             }
-            catch
+            return null;
+        }
+
+        /// <summary>Rook and pawn against rook: Lucena, Philidor, or what stands between the king and the pawn.</summary>
+        private static string? RookAndPawn(Position pos)
+        {
+            if (!pos.White.Only(PieceType.Rook, 1) || !pos.Black.Only(PieceType.Rook, 1) || pos.White.Pawns.Count + pos.Black.Pawns.Count != 1) return null;
+            Side s = pos.White.Pawns.Count == 1 ? pos.White : pos.Black, d = pos.Other(s);
+            var pawn = s.Pawns[0];
+            var queening = (r: s.QueeningRow, pawn.c);
+            var (ours, theirs) = (s.Officers[0], d.Officers[0]);
+            int gap = d.King.c - pawn.c;
+            bool rookPawn = pawn.c is 0 or 7;
+            bool cutOff = Math.Abs(gap) >= 2 && Math.Sign(ours.c - pawn.c) == Math.Sign(gap) && Math.Abs(ours.c - pawn.c) < Math.Abs(gap);
+
+            if (!rookPawn && s.Steps(pawn) == 1 && s.King == queening && cutOff && pos.MayWin(s))
+                return $"Lucena position: {s.Name} wins with the bridge, the rook goes to the {(s.IsWhite ? "4th" : "5th")} rank to block the side checks";
+            int third = s.QueeningRow - 2 * s.Forward; // three ranks in from the defender's edge
+            bool Below((int r, int c) x) => (x.r - third) * -s.Forward > 0;
+            if (!rookPawn && Distance(d.King, queening) <= 1 && theirs.r == third && Below(pawn) && Below(s.King) && pos.MayDraw)
+                return $"Philidor position: {d.Name} draws, keeping the rook on the {(s.IsWhite ? "6th" : "3rd")} rank until the pawn gets there, then checking from behind";
+            if (cutOff) return $"{d.Name}'s king is cut off from the pawn by the rook on the {File(ours.c)}-file, {Count(Math.Abs(gap), "file")} away";
+            if (Math.Abs(gap) <= 1 && (d.King.r - pawn.r) * s.Forward > 0)
+                return $"{d.Name}'s king stands in the pawn's way";
+            return null;
+        }
+
+        /// <summary>Queen against a pawn a step from promoting: the file decides.</summary>
+        private static string? QueenAgainstPawn(Position pos)
+        {
+            foreach (var s in pos.Sides)
             {
-                return null;
+                Side d = pos.Other(s);
+                if (!s.Only(PieceType.Queen, 1) || s.Pawns.Count > 0 || d.Officers.Count > 0 || d.Pawns.Count != 1) continue;
+                var pawn = d.Pawns[0];
+                if (d.Steps(pawn) != 1 || Distance(d.King, pawn) > 1) continue;
+                if (pawn.c is 0 or 2 or 5 or 7)
+                    return pos.Eval == null ? null : pos.MayWin(s) ? $"{s.Name} wins: the king is close enough to help the queen" : pos.MayDraw
+                        ? $"draw: on the {File(pawn.c)}-file the pawn is saved by stalemate, and {s.Name}'s king is too far away" : null;
+                return pos.Eval != null && pos.MayWin(s) ? $"{s.Name} wins: checks force the king in front of the pawn, and each time {s.Name}'s king comes a step closer" : null;
+            }
+            return null;
+        }
+
+        private static bool DoubleStep(Position pos, Side s, (int r, int c) pawn) => pawn.r == (s.IsWhite ? 6 : 1);
+
+        /// <summary>
+        /// The rule of the square: no pieces against the pawn, its way free, and their king too far from the
+        /// queening square even with the move.
+        /// </summary>
+        private static bool PawnCantBeCaught(Position pos, Side s, (int r, int c) pawn)
+        {
+            Side d = pos.Other(s);
+            if (d.Officers.Count > 0) return false;
+            for (int r = pawn.r + s.Forward; r is >= 0 and < 8; r += s.Forward)
+                if (pos.Board.GetPiece(r, pawn.c) != '.') return false;
+            int moves = s.Steps(pawn) - (DoubleStep(pos, s, pawn) ? 1 : 0);
+            return Distance(d.King, (s.QueeningRow, pawn.c)) > moves + (pos.ToMove(d) ? 1 : 0);
+        }
+
+        /// <summary>"White's b-pawn can't be caught: it promotes in 3 moves"; with both sides running, who is first.</summary>
+        private static string? PawnRace(Position pos)
+        {
+            (Side s, int file, int moves)? Runner(Side s)
+            {
+                var best = s.Passed.Where(p => PawnCantBeCaught(pos, s, p)).Select(p => (p.c, n: s.Steps(p) - (DoubleStep(pos, s, p) ? 1 : 0))).OrderBy(x => x.n).ToList();
+                return best.Count == 0 ? null : (s, best[0].c, best[0].n);
+            }
+            var runners = pos.Sides.Select(Runner).Where(r => r != null).Select(r => r!.Value)
+                .OrderBy(r => 2 * r.moves - (pos.ToMove(r.s) ? 1 : 0)).ToList();
+            if (runners.Count == 0) return null;
+            var first = runners[0];
+            string text = $"{first.s.Name}'s {File(first.file)}-pawn can't be caught: it promotes in {Count(first.moves, "move")}";
+            return runners.Count == 1 ? text : $"{text}, {runners[1].s.Name}'s {File(runners[1].file)}-pawn in {runners[1].moves}";
+        }
+
+        /// <summary>Pawn ending, the kings face each other with one square between: the side not to move has the opposition.</summary>
+        private static string? Opposition(Position pos)
+        {
+            if (pos.White.Officers.Count + pos.Black.Officers.Count > 0) return null;
+            var (w, b) = (pos.White.King, pos.Black.King);
+            if (!((w.c == b.c && Math.Abs(w.r - b.r) == 2) || (w.r == b.r && Math.Abs(w.c - b.c) == 2))) return null;
+            if (pos.Board.GetPiece((w.r + b.r) / 2, (w.c + b.c) / 2) != '.') return null;
+            Side mover = pos.WhiteToMove ? pos.White : pos.Black, holder = pos.Other(mover);
+            // A pawn move would pass the turn back.
+            bool tempo = mover.Pawns.Any(p =>
+                (p.r + mover.Forward is >= 0 and < 8 && pos.Board.GetPiece(p.r + mover.Forward, p.c) == '.') ||
+                holder.Pawns.Any(q => q.r == p.r + mover.Forward && Math.Abs(q.c - p.c) == 1));
+            return tempo ? $"{holder.Name} has the opposition, but {mover.Name} still has a pawn move to hand it back"
+                : $"{holder.Name} has the opposition: {mover.Name}'s king has to give way";
+        }
+
+        private static string? OppositeBishops(Position pos)
+        {
+            if (!pos.White.Only(PieceType.Bishop, 1) || !pos.Black.Only(PieceType.Bishop, 1) || SameBishops(pos.White, pos.Black)) return null;
+            int up = pos.White.Pawns.Count - pos.Black.Pawns.Count;
+            if (up == 0 || Math.Abs(up) > 2 || !pos.MayDraw) return null;
+            Side s = up > 0 ? pos.White : pos.Black, d = pos.Other(s);
+            var bishop = d.Officers[0];
+            return $"{Word(Math.Abs(up))} up may not be enough: {d.Name} blocks on the {(IsLight(bishop.r, bishop.c) ? "light" : "dark")} squares, which {s.Name}'s bishop can't touch";
+        }
+
+        /// <summary>The most advanced passed pawn of each side, what kind it is, and who is behind or in front of it.</summary>
+        private static IEnumerable<string> PassedPawns(Position pos)
+        {
+            var sides = pos.Sides.Where(s => s.Passed.Count > 0).OrderBy(s => s.Passed.Min(s.Steps)).ToList();
+            foreach (var s in sides)
+            {
+                Side d = pos.Other(s);
+                if (PawnCantBeCaught(pos, s, s.Passed.OrderBy(s.Steps).First())) continue; // the race said it
+                var pawn = s.Passed.OrderBy(s.Steps).First();
+                bool guarded = s.Pawns.Any(p => p.r == pawn.r - s.Forward && Math.Abs(p.c - pawn.c) == 1);
+                bool connected = s.Passed.Any(p => Math.Abs(p.c - pawn.c) == 1 && Math.Abs(p.r - pawn.r) <= 1);
+                var others = s.Pawns.Concat(d.Pawns).Where(p => p.c != pawn.c).ToList();
+                bool outside = others.Count > 0 && others.All(p => Math.Abs(p.c - pawn.c) >= 3);
+                string around = Around(pos, s, d, pawn);
+                int steps = s.Steps(pawn);
+                // Just "a passed pawn", far from promotion: plain to see.
+                if (!connected && !guarded && !outside && around == "" && steps > 2) continue;
+                string kind = connected ? "connected passed pawns" : $"{(guarded ? "a protected" : outside ? "an outside" : "a")} passed {File(pawn.c)}-pawn";
+                string far = steps > 4 ? "" : connected ? $", the {File(pawn.c)}-pawn {Count(steps, "step")} from promotion" : $", {Count(steps, "step")} from promotion";
+                yield return $"{s.Name} has {kind}{far}{around}";
             }
         }
 
-        // King=0 (material-counting, not exchange eval) — see
-        // ChessUtilities.GetMaterialValue's doc comment for why this is a deliberately
-        // different value from ChessUtilities.GetPieceValue's King=100.
-        private static int GetPieceValue(PieceType pieceType) => ChessUtilities.GetMaterialValue(pieceType);
-
-        // =============================
-        // RULE OF THE SQUARE
-        // Inspired by Stockfish's unstoppable pawn evaluation
-        // =============================
-
-        /// <summary>
-        /// Determines if a passed pawn can queen without the enemy king catching it
-        /// Rule of the Square: If the defending king is outside the square formed
-        /// by the pawn and the promotion square, the pawn cannot be stopped
-        /// </summary>
-        public static bool CanPawnPromoteUnstoppable(ChessBoard board, int pawnRow, int pawnCol, bool pawnIsWhite, bool whiteToMove)
+        private static string Around(Position pos, Side s, Side d, (int r, int c) pawn)
         {
-            try
+            (bool ahead, bool behind) Rook(Side x)
             {
-                // Find the defending king
-                int defenderKingRow = -1, defenderKingCol = -1;
-                char defenderKing = pawnIsWhite ? 'k' : 'K';
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        if (board.GetPiece(r, c) == defenderKing)
-                        {
-                            defenderKingRow = r;
-                            defenderKingCol = c;
-                            break;
-                        }
-                    }
-                    if (defenderKingRow >= 0) break;
-                }
-
-                if (defenderKingRow < 0) return true; // No defending king found
-
-                // Calculate promotion rank and distance
-                int promotionRow = pawnIsWhite ? 0 : 7;
-                int distanceToPromotion = Math.Abs(pawnRow - promotionRow);
-
-                // Adjust for tempo (if it's defender's turn, they get one extra step)
-                bool defenderToMove = (pawnIsWhite && !whiteToMove) || (!pawnIsWhite && whiteToMove);
-                int defenderBonus = defenderToMove ? 1 : 0;
-
-                // Calculate the square
-                int squareSize = distanceToPromotion;
-
-                // King distance to the promotion square (using Chebyshev distance)
-                int kingDistToPromoSquare = Math.Max(
-                    Math.Abs(defenderKingRow - promotionRow),
-                    Math.Abs(defenderKingCol - pawnCol)
-                );
-
-                // If king can't reach the square in time, pawn promotes
-                return kingDistToPromoSquare > squareSize + defenderBonus;
+                foreach (var o in x.Officers.Where(o => o.type == PieceType.Rook && o.c == pawn.c))
+                    if (ChessUtilities.IsLineClear(pos.Board, o.r, o.c, pawn.r, pawn.c))
+                        return ((o.r - pawn.r) * s.Forward > 0, (o.r - pawn.r) * s.Forward < 0);
+                return (false, false);
             }
-            catch
-            {
-                return false;
-            }
+            var front = (r: pawn.r + s.Forward, pawn.c);
+            char blocker = front.r is >= 0 and < 8 ? pos.Board.GetPiece(front.r, front.c) : '.';
+            if (blocker != '.' && char.IsUpper(blocker) == d.IsWhite)
+                return $", blocked by {d.Name}'s {ChessUtilities.GetPieceName(PieceHelper.GetPieceType(blocker))} on {Name(front)}";
+            var (own, foe) = (Rook(s), Rook(d));
+            if (own.behind) return ", its rook behind it";
+            if (foe.behind) return own.ahead ? $", its rook stuck in front of it and {d.Name}'s behind it" : $", {d.Name}'s rook behind it";
+            int away = Distance(d.King, (s.QueeningRow, pawn.c));
+            return away > s.Steps(pawn) + 1 ? $"; {d.Name}'s king is {away} moves from {Name((s.QueeningRow, pawn.c))}" : "";
         }
 
-        /// <summary>
-        /// Detect unstoppable passed pawn for either side
-        /// Returns description if found
-        /// </summary>
-        public static string? DetectUnstoppablePawn(ChessBoard board, bool whiteToMove)
+        /// <summary>No passed pawn yet: the wing where one side can make one.</summary>
+        private static string? Majority(Position pos)
         {
-            try
-            {
-                var passedPawns = FindPassedPawns(board);
-
-                foreach (var (row, col, isWhite) in passedPawns)
+            if (pos.White.Passed.Count + pos.Black.Passed.Count > 0) return null;
+            var found = new List<string>();
+            foreach (var s in pos.Sides)
+                foreach (bool queenside in new[] { true, false })
                 {
-                    if (CanPawnPromoteUnstoppable(board, row, col, isWhite, whiteToMove))
-                    {
-                        string side = isWhite ? "White" : "Black";
-                        string square = $"{(char)('a' + col)}{8 - row}";
-                        return $"{side} has unstoppable passed pawn on {square}";
-                    }
+                    int mine = s.Pawns.Count(p => p.c < 4 == queenside), theirs = pos.Other(s).Pawns.Count(p => p.c < 4 == queenside);
+                    if (mine > theirs && mine - theirs == 1 && mine >= 2) found.Add($"{s.Name} {mine}–{theirs} on the {(queenside ? "queenside" : "kingside")}");
                 }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
+            return found.Count == 0 ? null : $"pawn majority: {string.Join(", ", found)}";
         }
 
-        // =============================
-        // KING CENTRALIZATION
-        // Inspired by Stockfish and Ethereal king activity evaluation
-        // =============================
-
-        /// <summary>
-        /// Calculate king centralization score (0-6, higher = more central)
-        /// In endgames, central king is usually stronger
-        /// </summary>
-        public static int GetKingCentralization(int kingRow, int kingCol)
+        /// <summary>A lone bishop whose own pawns nearly all stand on its colour.</summary>
+        private static string? BishopPawns(Position pos)
         {
-            if (kingRow < 0 || kingRow >= 8 || kingCol < 0 || kingCol >= 8)
-                return 0;
-            return KingCentralizationTable[kingRow, kingCol];
-        }
-
-        /// <summary>
-        /// Evaluate king activity advantage — context-aware.
-        /// When passed pawns exist, compares Chebyshev distances to the promotion square.
-        /// Falls back to centralization comparison in pawnless endgames.
-        /// </summary>
-        public static string? EvaluateKingActivity(ChessBoard board)
-        {
-            try
+            foreach (var s in pos.Sides)
             {
-                if (!IsEndgame(board)) return null;
-
-                int whiteKingRow = -1, whiteKingCol = -1;
-                int blackKingRow = -1, blackKingCol = -1;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == 'K') { whiteKingRow = r; whiteKingCol = c; }
-                        if (piece == 'k') { blackKingRow = r; blackKingCol = c; }
-                    }
-                }
-
-                if (whiteKingRow < 0 || blackKingRow < 0) return null;
-
-                // When passed pawns exist, king distance to the promotion square is
-                // more meaningful than board centralization
-                var passedPawns = FindPassedPawns(board);
-                if (passedPawns.Count > 0)
-                {
-                    // Focus on the most advanced passed pawn
-                    int bestBonus = -1;
-                    int bestPawnRow = -1, bestPawnCol = -1;
-                    bool bestIsWhite = false;
-
-                    foreach (var (row, col, isWhite) in passedPawns)
-                    {
-                        int bonus = GetPassedPawnBonus(row, isWhite);
-                        if (bonus > bestBonus)
-                        {
-                            bestBonus = bonus;
-                            bestPawnRow = row;
-                            bestPawnCol = col;
-                            bestIsWhite = isWhite;
-                        }
-                    }
-
-                    int promotionRow = bestIsWhite ? 0 : 7;
-                    string promoSquare = $"{(char)('a' + bestPawnCol)}{(bestIsWhite ? 8 : 1)}";
-
-                    int supporterKingRow = bestIsWhite ? whiteKingRow : blackKingRow;
-                    int supporterKingCol = bestIsWhite ? whiteKingCol : blackKingCol;
-                    int defenderKingRow = bestIsWhite ? blackKingRow : whiteKingRow;
-                    int defenderKingCol = bestIsWhite ? blackKingCol : whiteKingCol;
-
-                    // Chebyshev distance (king moves) to the promotion square
-                    int supporterDist = Math.Max(Math.Abs(supporterKingRow - promotionRow), Math.Abs(supporterKingCol - bestPawnCol));
-                    int defenderDist = Math.Max(Math.Abs(defenderKingRow - promotionRow), Math.Abs(defenderKingCol - bestPawnCol));
-
-                    string supporterSide = bestIsWhite ? "White" : "Black";
-                    string defenderSide = bestIsWhite ? "Black" : "White";
-                    string supporterSq = $"{(char)('a' + supporterKingCol)}{8 - supporterKingRow}";
-
-                    int diff = defenderDist - supporterDist;
-
-                    // Only surface the non-obvious case: the defending king is close enough
-                    // to intercept. The "supporting king is ahead" case is visible on the board.
-                    if (diff <= -2)
-                        return $"{defenderSide} king {defenderDist} moves from {promoSquare} — may intercept the passed pawn";
-
-                    return null;
-                }
-
-                // No passed pawns — nothing non-obvious to say about king activity
-                return null;
+                if (s.Count(PieceType.Bishop) != 1 || s.Pawns.Count < 4) continue;
+                var bishop = s.Officers.First(o => o.type == PieceType.Bishop);
+                int same = s.Pawns.Count(p => IsLight(p.r, p.c) == IsLight(bishop.r, bishop.c));
+                int held = s.Pawns.Count(p => IsLight(p.r, p.c) == IsLight(bishop.r, bishop.c) && pos.Board.GetPiece(p.r + s.Forward, p.c) != '.');
+                if (same * 4 >= s.Pawns.Count * 3 && held >= 2)
+                    return $"{(same == s.Pawns.Count ? "all" : $"{same} of")} {s.Name}'s {s.Pawns.Count} pawns stand on its bishop's colour and limit it";
             }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // OPPOSITION DETECTION
-        // Critical concept in pawn endgames
-        // =============================
-
-        /// <summary>
-        /// Detect if kings are in opposition (same file or rank, 1 square apart)
-        /// The side NOT to move has the opposition (advantage)
-        /// </summary>
-        public static string? DetectOpposition(ChessBoard board, bool whiteToMove)
-        {
-            try
-            {
-                int whiteKingRow = -1, whiteKingCol = -1;
-                int blackKingRow = -1, blackKingCol = -1;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == 'K') { whiteKingRow = r; whiteKingCol = c; }
-                        if (piece == 'k') { blackKingRow = r; blackKingCol = c; }
-                    }
-                }
-
-                if (whiteKingRow < 0 || blackKingRow < 0) return null;
-
-                // Direct opposition: same file or rank, exactly 2 squares apart
-                bool directOpposition = false;
-
-                // Vertical opposition (same column)
-                if (whiteKingCol == blackKingCol && Math.Abs(whiteKingRow - blackKingRow) == 2)
-                    directOpposition = true;
-
-                // Horizontal opposition (same row)
-                if (whiteKingRow == blackKingRow && Math.Abs(whiteKingCol - blackKingCol) == 2)
-                    directOpposition = true;
-
-                // Diagonal opposition (2 squares diagonally)
-                if (Math.Abs(whiteKingRow - blackKingRow) == 2 && Math.Abs(whiteKingCol - blackKingCol) == 2)
-                    directOpposition = true;
-
-                if (directOpposition)
-                {
-                    // The side NOT to move has the opposition
-                    string holder = whiteToMove ? "Black" : "White";
-                    string mover = whiteToMove ? "White" : "Black";
-                    return $"{holder} has the opposition — {mover}'s king must move aside";
-                }
-
-                // Distant opposition (same file/rank, even number of squares apart)
-                // Only report in pure king+pawn endgames where it's most relevant
-                bool hasPieces = false;
-                for (int r = 0; r < 8 && !hasPieces; r++)
-                    for (int c = 0; c < 8 && !hasPieces; c++)
-                    {
-                        char p = board.GetPiece(r, c);
-                        if (p != '.' && p != 'K' && p != 'k' && p != 'P' && p != 'p')
-                            hasPieces = true;
-                    }
-
-                if (!hasPieces && (whiteKingCol == blackKingCol || whiteKingRow == blackKingRow))
-                {
-                    int distance = whiteKingCol == blackKingCol
-                        ? Math.Abs(whiteKingRow - blackKingRow)
-                        : Math.Abs(whiteKingCol - blackKingCol);
-
-                    if (distance > 2 && distance % 2 == 0)
-                    {
-                        string holder = whiteToMove ? "Black" : "White";
-                        string mover = whiteToMove ? "White" : "Black";
-                        return $"{holder} has distant opposition — {mover}'s king must give way";
-                    }
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // WRONG COLOR BISHOP
-        // Rook pawn + bishop that can't control promotion square = draw
-        // =============================
-
-        /// <summary>
-        /// Detect wrong color bishop scenario with rook pawn
-        /// Bishop + rook pawn where bishop can't control promotion square = drawn
-        /// </summary>
-        public static string? DetectWrongColorBishop(ChessBoard board)
-        {
-            try
-            {
-                int whiteBishopRow = -1, whiteBishopCol = -1;
-                int blackBishopRow = -1, blackBishopCol = -1;
-                List<(int row, int col, bool isWhite)> rookPawns = new();
-                int otherPieces = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (piece == 'B') { whiteBishopRow = r; whiteBishopCol = c; }
-                        else if (piece == 'b') { blackBishopRow = r; blackBishopCol = c; }
-                        else if (piece == 'P' && (c == 0 || c == 7))
-                            rookPawns.Add((r, c, true));
-                        else if (piece == 'p' && (c == 0 || c == 7))
-                            rookPawns.Add((r, c, false));
-                        else if (piece != 'K' && piece != 'k' && piece != 'P' && piece != 'p')
-                            otherPieces++;
-                    }
-                }
-
-                // Need exactly one bishop and rook pawns, no other pieces
-                if (otherPieces > 0) return null;
-
-                // Check white bishop + white rook pawn
-                if (whiteBishopRow >= 0 && blackBishopRow < 0)
-                {
-                    int bishopSquareColor = (whiteBishopRow + whiteBishopCol) % 2;
-                    foreach (var (pawnRow, pawnCol, isWhite) in rookPawns)
-                    {
-                        if (!isWhite) continue;
-                        // Promotion square color (row 0)
-                        int promotionSquareColor = (0 + pawnCol) % 2;
-                        if (bishopSquareColor != promotionSquareColor)
-                            return "wrong color bishop (rook pawn cannot promote)";
-                    }
-                }
-
-                // Check black bishop + black rook pawn
-                if (blackBishopRow >= 0 && whiteBishopRow < 0)
-                {
-                    int bishopSquareColor = (blackBishopRow + blackBishopCol) % 2;
-                    foreach (var (pawnRow, pawnCol, isWhite) in rookPawns)
-                    {
-                        if (isWhite) continue;
-                        // Promotion square color (row 7)
-                        int promotionSquareColor = (7 + pawnCol) % 2;
-                        if (bishopSquareColor != promotionSquareColor)
-                            return "wrong color bishop (rook pawn cannot promote)";
-                    }
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // INSUFFICIENT MATERIAL
-        // Inspired by FIDE rules and engine implementation
-        // =============================
-
-        /// <summary>
-        /// Detect insufficient mating material (automatic draw)
-        /// </summary>
-        public static string? DetectInsufficientMaterial(ChessBoard board)
-        {
-            try
-            {
-                int whiteKnights = 0, whiteBishops = 0;
-                int blackKnights = 0, blackBishops = 0;
-                int whitePawns = 0, blackPawns = 0;
-                int whiteRooks = 0, blackRooks = 0;
-                int whiteQueens = 0, blackQueens = 0;
-                int whiteBishopColor = -1, blackBishopColor = -1;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        switch (piece)
-                        {
-                            case 'P': whitePawns++; break;
-                            case 'p': blackPawns++; break;
-                            case 'N': whiteKnights++; break;
-                            case 'n': blackKnights++; break;
-                            case 'B':
-                                whiteBishops++;
-                                whiteBishopColor = (r + c) % 2;
-                                break;
-                            case 'b':
-                                blackBishops++;
-                                blackBishopColor = (r + c) % 2;
-                                break;
-                            case 'R': whiteRooks++; break;
-                            case 'r': blackRooks++; break;
-                            case 'Q': whiteQueens++; break;
-                            case 'q': blackQueens++; break;
-                        }
-                    }
-                }
-
-                // If any pawns, rooks, or queens exist, material is sufficient
-                if (whitePawns + blackPawns + whiteRooks + blackRooks + whiteQueens + blackQueens > 0)
-                    return null;
-
-                // King vs King
-                if (whiteKnights + whiteBishops + blackKnights + blackBishops == 0)
-                    return "insufficient material (King vs King)";
-
-                // King + minor vs King
-                int whiteMaterial = whiteKnights + whiteBishops;
-                int blackMaterial = blackKnights + blackBishops;
-
-                if (whiteMaterial <= 1 && blackMaterial == 0)
-                    return "insufficient material (cannot force checkmate)";
-
-                if (blackMaterial <= 1 && whiteMaterial == 0)
-                    return "insufficient material (cannot force checkmate)";
-
-                // King + Bishop vs King + Bishop (same color)
-                if (whiteBishops == 1 && blackBishops == 1 && whiteKnights == 0 && blackKnights == 0)
-                {
-                    if (whiteBishopColor == blackBishopColor)
-                        return "insufficient material (same-colored bishops)";
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // MOP-UP EVALUATION
-        // Inspired by Stockfish's mop-up for KBN vs K, KQ vs K, etc.
-        // =============================
-
-        /// <summary>
-        /// Calculate mop-up score for endgames where we have mating material
-        /// Goal: Push enemy king to corner/edge
-        /// Returns positive for White advantage, negative for Black
-        /// </summary>
-        public static int CalculateMopUpScore(ChessBoard board)
-        {
-            try
-            {
-                int whiteKingRow = -1, whiteKingCol = -1;
-                int blackKingRow = -1, blackKingCol = -1;
-                int whiteMaterial = 0, blackMaterial = 0;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        if (piece == 'K') { whiteKingRow = r; whiteKingCol = c; }
-                        else if (piece == 'k') { blackKingRow = r; blackKingCol = c; }
-                        else if (char.IsUpper(piece))
-                            whiteMaterial += GetPieceValue(PieceHelper.GetPieceType(piece));
-                        else
-                            blackMaterial += GetPieceValue(PieceHelper.GetPieceType(piece));
-                    }
-                }
-
-                if (whiteKingRow < 0 || blackKingRow < 0) return 0;
-
-                int score = 0;
-
-                // White has mating advantage - push black king to corner
-                if (whiteMaterial >= 3 && blackMaterial == 0)
-                {
-                    // Bonus for enemy king near corner
-                    score += CornerProximityTable[blackKingRow, blackKingCol] * 10;
-
-                    // Bonus for own king close to enemy king (to restrict movement)
-                    int kingDistance = Math.Max(
-                        Math.Abs(whiteKingRow - blackKingRow),
-                        Math.Abs(whiteKingCol - blackKingCol)
-                    );
-                    score += (8 - kingDistance) * 5;
-                }
-
-                // Black has mating advantage - push white king to corner
-                if (blackMaterial >= 3 && whiteMaterial == 0)
-                {
-                    // Bonus for enemy king near corner
-                    score -= CornerProximityTable[whiteKingRow, whiteKingCol] * 10;
-
-                    // Bonus for own king close to enemy king
-                    int kingDistance = Math.Max(
-                        Math.Abs(whiteKingRow - blackKingRow),
-                        Math.Abs(whiteKingCol - blackKingCol)
-                    );
-                    score -= (8 - kingDistance) * 5;
-                }
-
-                return score;
-            }
-            catch
-            {
-                return 0;
-            }
-        }
-
-        // =============================
-        // PASSED PAWN EVALUATION
-        // Inspired by Stockfish's passed pawn bonuses
-        // =============================
-
-        /// <summary>
-        /// Find all passed pawns on the board
-        /// </summary>
-        public static List<(int row, int col, bool isWhite)> FindPassedPawns(ChessBoard board)
-        {
-            var passedPawns = new List<(int row, int col, bool isWhite)>();
-
-            try
-            {
-                for (int r = 1; r < 7; r++) // Pawns can't be on first or last rank
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-
-                        if (piece == 'P') // White pawn
-                        {
-                            bool isPassed = true;
-                            // Check for blocking or adjacent black pawns ahead
-                            for (int checkRow = r - 1; checkRow >= 0; checkRow--)
-                            {
-                                for (int checkCol = Math.Max(0, c - 1); checkCol <= Math.Min(7, c + 1); checkCol++)
-                                {
-                                    if (board.GetPiece(checkRow, checkCol) == 'p')
-                                    {
-                                        isPassed = false;
-                                        break;
-                                    }
-                                }
-                                if (!isPassed) break;
-                            }
-                            if (isPassed) passedPawns.Add((r, c, true));
-                        }
-                        else if (piece == 'p') // Black pawn
-                        {
-                            bool isPassed = true;
-                            // Check for blocking or adjacent white pawns ahead
-                            for (int checkRow = r + 1; checkRow <= 7; checkRow++)
-                            {
-                                for (int checkCol = Math.Max(0, c - 1); checkCol <= Math.Min(7, c + 1); checkCol++)
-                                {
-                                    if (board.GetPiece(checkRow, checkCol) == 'P')
-                                    {
-                                        isPassed = false;
-                                        break;
-                                    }
-                                }
-                                if (!isPassed) break;
-                            }
-                            if (isPassed) passedPawns.Add((r, c, false));
-                        }
-                    }
-                }
-            }
-            catch (Exception ex) { CrashLogger.LogHandled(ex, "EndgameAnalysis.FindPassedPawns"); }
-
-            return passedPawns;
-        }
-
-        /// <summary>
-        /// Calculate passed pawn advancement bonus
-        /// More advanced = exponentially more dangerous
-        /// </summary>
-        public static int GetPassedPawnBonus(int row, bool isWhite)
-        {
-            // Distance to promotion (rank 0 for white, rank 7 for black)
-            int distanceToPromotion = isWhite ? row : (7 - row);
-
-            // Exponential bonus: 6th rank pawn is very dangerous
-            return distanceToPromotion switch
-            {
-                1 => 100, // One step from promotion
-                2 => 60,  // Two steps
-                3 => 30,  // Three steps
-                4 => 15,  // Four steps
-                5 => 8,   // Five steps
-                _ => 4    // Six steps
-            };
-        }
-
-        /// <summary>
-        /// Evaluate passed pawn advantage
-        /// </summary>
-        public static string? EvaluatePassedPawns(ChessBoard board)
-        {
-            try
-            {
-                var passedPawns = FindPassedPawns(board);
-                if (passedPawns.Count == 0) return null;
-
-                int whiteBonus = 0, blackBonus = 0;
-                string? mostAdvanced = null;
-                int mostAdvancedBonus = 0;
-
-                foreach (var (row, col, isWhite) in passedPawns)
-                {
-                    int bonus = GetPassedPawnBonus(row, isWhite);
-                    if (isWhite)
-                        whiteBonus += bonus;
-                    else
-                        blackBonus += bonus;
-
-                    if (bonus > mostAdvancedBonus)
-                    {
-                        mostAdvancedBonus = bonus;
-                        string square = $"{(char)('a' + col)}{8 - row}";
-                        int ranksFromPromotion = isWhite ? row : (7 - row);
-                        string side = isWhite ? "White" : "Black";
-                        // Only show the rank count when the pawn is genuinely threatening (≤ 3 ranks)
-                        // — counting squares on a far-away pawn adds no insight
-                        if (ranksFromPromotion <= 3)
-                        {
-                            string rankWord = ranksFromPromotion == 1 ? "rank" : "ranks";
-                            mostAdvanced = $"{side}'s passed pawn on {square} ({ranksFromPromotion} {rankWord} from promotion)";
-                        }
-                        else
-                        {
-                            mostAdvanced = $"{side} has a passed pawn on {square}";
-                        }
-                    }
-                }
-
-                return mostAdvanced;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // KING TROPISM TO PASSED PAWNS
-        // Inspired by Stockfish's king proximity to passed pawns
-        // =============================
-
-        /// <summary>
-        /// Evaluate king proximity to passed pawns
-        /// Supporting king near passed pawn = good, defending king far = bad
-        /// </summary>
-        public static string? EvaluateKingTropism(ChessBoard board)
-        {
-            try
-            {
-                var passedPawns = FindPassedPawns(board);
-                if (passedPawns.Count == 0) return null;
-
-                int whiteKingRow = -1, whiteKingCol = -1;
-                int blackKingRow = -1, blackKingCol = -1;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == 'K') { whiteKingRow = r; whiteKingCol = c; }
-                        if (piece == 'k') { blackKingRow = r; blackKingCol = c; }
-                    }
-                }
-
-                if (whiteKingRow < 0 || blackKingRow < 0) return null;
-
-                foreach (var (pawnRow, pawnCol, isWhite) in passedPawns)
-                {
-                    int promotionRow = isWhite ? 0 : 7;
-
-                    // Distance of each king to the promotion square
-                    int supporterDist = isWhite
-                        ? Math.Max(Math.Abs(whiteKingRow - promotionRow), Math.Abs(whiteKingCol - pawnCol))
-                        : Math.Max(Math.Abs(blackKingRow - promotionRow), Math.Abs(blackKingCol - pawnCol));
-
-                    int defenderDist = isWhite
-                        ? Math.Max(Math.Abs(blackKingRow - promotionRow), Math.Abs(blackKingCol - pawnCol))
-                        : Math.Max(Math.Abs(whiteKingRow - promotionRow), Math.Abs(whiteKingCol - pawnCol));
-
-                    // If supporting king is close and defender is far, that's good
-                    if (supporterDist <= 2 && defenderDist >= 4)
-                    {
-                        string side = isWhite ? "White" : "Black";
-                        return $"{side} king well-placed to support passed pawn";
-                    }
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // FORTRESS DETECTION
-        // Recognize drawable fortress positions
-        // =============================
-
-        /// <summary>
-        /// Detect potential fortress positions (defensive setup that can't be broken)
-        /// </summary>
-        public static string? DetectFortress(ChessBoard board)
-        {
-            try
-            {
-                int whiteRooks = 0, blackRooks = 0;
-                int whitePawns = 0, blackPawns = 0;
-                int otherWhite = 0, otherBlack = 0;
-                int whitePawnRow = -1, whitePawnCol = -1;
-                int blackPawnRow = -1, blackPawnCol = -1;
-
-                for (int r = 0; r < 8; r++)
-                {
-                    for (int c = 0; c < 8; c++)
-                    {
-                        char piece = board.GetPiece(r, c);
-                        if (piece == '.') continue;
-
-                        switch (piece)
-                        {
-                            case 'R': whiteRooks++; break;
-                            case 'r': blackRooks++; break;
-                            case 'P': whitePawns++; whitePawnRow = r; whitePawnCol = c; break;
-                            case 'p': blackPawns++; blackPawnRow = r; blackPawnCol = c; break;
-                            case 'K': case 'k': break;
-                            default:
-                                if (char.IsUpper(piece)) otherWhite++;
-                                else otherBlack++;
-                                break;
-                        }
-                    }
-                }
-
-                // R+P vs R with exactly one pawn
-                if (whiteRooks == 1 && blackRooks == 1 && otherWhite == 0 && otherBlack == 0)
-                {
-                    if (whitePawns == 1 && blackPawns == 0)
-                    {
-                        // Rook pawn: Lucena bridge doesn't work, corner draw always available
-                        if (whitePawnCol == 0 || whitePawnCol == 7)
-                            return "rook pawn (R+P vs R) — draw if defending king reaches the corner; Lucena bridge technique does not apply to rook pawns";
-
-                        // Pawn on 7th rank: Lucena territory
-                        if (whitePawnRow == 1)
-                            return "R+P vs R, pawn on 7th rank — White aims for Lucena position: rook steps to 4th rank to shield the king from lateral checks (bridge-building)";
-
-                        // Standard R+P vs R
-                        return "R+P vs R — theoretical draw with precise play: Black holds with Philidor's method (rook to 3rd rank, switch to rear checks when pawn advances) or Karstedt's active king defense; White wins by reaching the Lucena position";
-                    }
-
-                    if (blackPawns == 1 && whitePawns == 0)
-                    {
-                        // Rook pawn: corner draw always available
-                        if (blackPawnCol == 0 || blackPawnCol == 7)
-                            return "rook pawn (R+P vs R) — draw if defending king reaches the corner; Lucena bridge technique does not apply to rook pawns";
-
-                        // Pawn on 7th rank (from Black's side): Lucena territory
-                        if (blackPawnRow == 6)
-                            return "R+P vs R, pawn on 7th rank — Black aims for Lucena position: rook steps to 4th rank to shield the king from lateral checks (bridge-building)";
-
-                        // Standard R+P vs R
-                        return "R+P vs R — theoretical draw with precise play: White holds with Philidor's method (rook to 3rd rank, switch to rear checks when pawn advances) or Karstedt's active king defense; Black wins by reaching the Lucena position";
-                    }
-                }
-
-                return null;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        // =============================
-        // COMPREHENSIVE ENDGAME ASSESSMENT
-        // =============================
-
-        /// <summary>
-        /// Get comprehensive endgame analysis with all applicable insights
-        /// </summary>
-        public static List<string> GetEndgameInsights(ChessBoard board, bool whiteToMove)
-        {
-            var insights = new List<string>();
-
-            try
-            {
-                if (!IsEndgame(board)) return insights;
-
-                // Check for insufficient material (auto-draw)
-                var insufficientMaterial = DetectInsufficientMaterial(board);
-                if (insufficientMaterial != null)
-                {
-                    insights.Add(insufficientMaterial);
-                    return insights; // No other analysis needed
-                }
-
-                // Check for wrong color bishop
-                var wrongBishop = DetectWrongColorBishop(board);
-                if (wrongBishop != null) insights.Add(wrongBishop);
-
-                // Check for unstoppable pawn
-                var unstoppable = DetectUnstoppablePawn(board, whiteToMove);
-                if (unstoppable != null) insights.Add(unstoppable);
-
-                // King activity — only the non-obvious case: defender may intercept a passed pawn
-                var kingActivity = EvaluateKingActivity(board);
-                if (kingActivity != null) insights.Add(kingActivity);
-
-                // Check for fortress
-                var fortress = DetectFortress(board);
-                if (fortress != null) insights.Add(fortress);
-
-                // Check for opposite colored bishops
-                var oppBishops = DetectOppositeBishops(board);
-                if (oppBishops != null) insights.Add(oppBishops);
-
-                // K+P vs K specific guidance
-                var kpk = DetectKPvK(board, whiteToMove);
-                if (kpk != null) insights.Add(kpk);
-            }
-            catch (Exception ex) { CrashLogger.LogHandled(ex, "EndgameAnalysis.GetEndgameInsights"); }
-
-            return insights;
+            return null;
         }
     }
 }

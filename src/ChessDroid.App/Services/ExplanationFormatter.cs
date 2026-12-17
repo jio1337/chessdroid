@@ -309,7 +309,7 @@ namespace ChessDroid.Services
                 {
                     "ShowTacticalAnalysis" => "Detect pins, forks, skewers, and other tactical patterns",
                     "ShowPositionalAnalysis" => "Analyze pawn structure, piece activity, and king safety",
-                    "ShowEndgameAnalysis" => "Advanced endgame analysis (rule of square, opposition, king activity)",
+                    "ShowEndgameAnalysis" => "Which ending it is and what matters in it (won or drawn, pawn races, opposition, passed pawns)",
                     "ShowOpeningPrinciples" => "Show opening principles for the first 20 moves",
                     "ShowSEEValues" => "Show Static Exchange Evaluation for captures",
                     _ => ""

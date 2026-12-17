@@ -130,7 +130,7 @@ Feature toggles (independently controllable):
   Show Explanations   - The text next to each engine line
   Tactical Analysis   - Pins, forks, sacrifices, zwischenzug
   Positional Analysis - Pawn structure, outposts, king safety
-  Endgame Analysis    - Opposition, rule of the square, zugzwang
+  Endgame Analysis    - Which ending it is and what matters in it
   Opening Principles  - Central pawns and development, first moves
   Threats Analysis    - Opponent threats, mate-in-1 detection
   Win/Draw/Loss       - Win/Draw/Loss percentages and the position in words

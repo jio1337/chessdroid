@@ -446,7 +446,7 @@ namespace ChessDroid
             chkEndgame.Size = new Size(138, 18);
             chkEndgame.TabIndex = 15;
             chkEndgame.Text = "Endgame Analysis";
-            toolTip1.SetToolTip(chkEndgame, "King opposition, fortress detection, unstoppable pawns, drawn positions");
+            toolTip1.SetToolTip(chkEndgame, "Which ending it is, and what matters in it: won or drawn king and pawn endings, pawn races, opposition, Lucena and Philidor, passed pawns");
             chkEndgame.UseVisualStyleBackColor = true;
 
             chkOpening.AutoSize = true;

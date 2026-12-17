@@ -230,12 +230,17 @@ returns the strongest reasons, in order of priority:
 4. Sacrifices
 5. Captures, judged by static exchange evaluation (`MoveEvaluation`)
 6. Pawn structure, piece activity, king safety (`PositionalEvaluation`)
-7. Endgame technique (`EndgameAnalysis`)
-8. Opening principles
-9. Winning chances, and a general fallback
+7. Opening principles
+8. What the move is for, read from the engine line (`LinePurpose`): where a piece is heading, a
+   pawn it stops, what the line wins later
+9. Winning chances
 
 `ThreatDetection` and `DefenseDetection` add the threats a move creates and the defences it
 makes, comparing the position before and after so only new ones are reported.
+
+`EndgameAnalysis` writes the "Endgame:" section about the position itself: which ending it is and
+up to three facts worked out from the board (king and pawn against king is solved exactly by
+`KpkTable`). It leaves out a claim about who wins when the engine disagrees.
 
 ### Game review
 

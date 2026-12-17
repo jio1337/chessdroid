@@ -167,6 +167,19 @@ namespace ChessDroid.Services
                 DisplayBookMoves(bookMoves, fen);
         }
 
+        /// <summary>"Endgame: rook ending, White a pawn up" and up to three facts about the position.</summary>
+        private void DisplayEndgame(string fen, string? evaluation)
+        {
+            if (config is not { ShowEndgameAnalysis: true, ShowExplanations: true }) return;
+            if (EndgameAnalysis.Describe(fen, evaluation) is not { } report) return;
+            AppendTextWithFormat($"Endgame: {report.Title}{Environment.NewLine}", richTextBox.BackColor,
+                GetThemeColor(Color.FromArgb(152, 144, 128), Color.FromArgb(64, 54, 40)), FontStyle.Regular);
+            foreach (string note in report.Notes)
+                AppendTextWithFormat($"  • {note}{Environment.NewLine}", richTextBox.BackColor,
+                    GetThemeColor(Color.FromArgb(158, 178, 200), Color.FromArgb(60, 82, 108)), FontStyle.Regular);
+            ResetFormatting();
+        }
+
         private void RichTextBox_MouseClick(object? sender, MouseEventArgs e)
         {
             int charIndex = richTextBox.GetCharIndexFromPosition(e.Location);
@@ -3121,6 +3134,7 @@ namespace ChessDroid.Services
                     DisplayWDLInfo(wdl, whiteToMoveForWdl, report.Best?.Eval);
 
                 AppendOpeningAndBook(fen, bookMoves);
+                DisplayEndgame(fen, report.Best?.Eval);
 
                 bool isDarkMode = ThemeService.IsDarkTheme(config?.Theme);
                 Color pvExplanationColor = isDarkMode ? Color.FromArgb(158, 178, 200) : Color.FromArgb(60, 82, 108);
@@ -3312,6 +3326,7 @@ namespace ChessDroid.Services
                     DisplayWDLInfo(wdl, whiteToMove, evaluation);
 
                 AppendOpeningAndBook(fen, bookMoves);
+                DisplayEndgame(fen, evaluation);
 
                 bool isDark = ThemeService.IsDarkTheme(config?.Theme);
                 Color[] lineColors = isDark
@@ -3408,6 +3423,7 @@ namespace ChessDroid.Services
             // Prepend opening/book info — context set before engine started
             if (_activeBookFen != null)
                 AppendOpeningAndBook(_activeBookFen, _activeBookMoves);
+            DisplayEndgame(fen, evaluation);
 
             Color[] lineColors = isDark
                 ? new[] { Color.PaleGreen, Color.Khaki, Color.LightCoral }
