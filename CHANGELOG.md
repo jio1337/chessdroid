@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.26.0] - 2026-12-17
+
+The move explanations name far more of what a line contains, quiet moves say what they're for, and
+endgames get a section of their own. The board is smoother too: the animation is quicker and shows
+three times as many frames, and continuous analysis no longer holds up the window. The suite grew
+from 1,183 to 1,329 tests.
+
+### Added
+- **What a quiet move is for** — "knight heads for f4", "king goes for pawn on a7", "offers knight trade", "makes way for Rd1", "stops a-pawn", "then wins rook (Qxb2)", where the text used to be only "winning position" or "equal position". Best moves that said nothing specific went from 2,455 to 851 of 20,000 Lichess puzzles.
+- **Endgame section** — names the ending ("rook ending, White a pawn up") and gives up to three facts about the position: who wins king and pawn against king (solved exactly), Lucena and Philidor, the wrong bishop, pawn races, the opposition, passed pawns and the rooks behind them, pawn majorities. A claim about who wins is left out when the engine disagrees.
+- **Zugzwang** — "puts White in zugzwang", "then Black is in zugzwang (Kf5)", and in the Endgame section when it's that side's turn. In endings with at most four pieces, the engine also checks what would happen if the side to move could pass. Fixed-depth analysis only.
+- **Five more named mates** — kill box, Vuković, blind swine, triangle and Balestra mates.
+- **X-ray support and cleared lines** — a capture backed up through the piece that takes back, "clears d-file for rook", and a move that cuts a defender's line.
+- **Double and discovered checks later in the line** — "then double check (Nh6+)", "mates with discovered check (Rg7#)".
+
+### Changed
+- **More tactics named**, measured on the 20,000 puzzles: promotions from 50% to 90%, double checks from 68% to 98%, discovered checks from 67% to 93%, trapped pieces from 60% to 82%, decoys from 60% to 69%, captured defenders from 53% to 61%, deflections from 28% to 50%, pins from 22% to 42%.
+- **Smoother moves** — the animation follows the clock: about 160 ms instead of 263 ms, with 36 frames instead of 11.
+- **Faster piece sets** — sets you've used stay in memory. Going back to one takes about 7 ms instead of 53 ms, and running through the list in the menu no longer stutters.
+- **Continuous analysis leaves room for the window** — it uses three quarters of the processor's threads, at a lower priority. Each move used to block the window for about 0.65 s and now takes 0.05 s, with no loss in analysis speed.
+- A decoy sacrifice says which piece is given: "decoy sacrifice (bishop)".
+- When a threat or a defence already explains a move, "winning position" no longer stands next to it.
+
+### Fixed
+- The **Endgame Analysis** setting did nothing since the old section was removed. It controls the new one.
+- "prepares b4" for 2.c3 in the Sicilian: it now names the push the line plays, or the one nearer the centre (d4).
+- Many knight mates were called corner mates with no rook or queen confining the king, and some queen mates lost their name.
+- Some double checks were called discovered checks, and a discovered check on the move itself could read "discovered attack".
+
+---
+
 ## [3.25.0] - 2026-12-15
 
 What chessdroid already knows about a position is now shown instead of searched again. After an
