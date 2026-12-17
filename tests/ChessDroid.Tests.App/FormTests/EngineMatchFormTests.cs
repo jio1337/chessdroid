@@ -48,8 +48,10 @@ public class EngineMatchFormTests
     private static List<string> OpeningLines(FormDriver d)
         => d.AnalysisText.Split('\n').Where(l => l.StartsWith("Opening: ", StringComparison.Ordinal)).ToList();
 
+    // "1. h4" and "1.h4": some catalog lines have no space after the move number.
     private static List<string> SanMoves(string moves)
-        => moves.Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(t => !char.IsDigit(t[0])).ToList();
+        => System.Text.RegularExpressions.Regex.Replace(moves, @"\d+\.+", " ")
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries).ToList();
 
     [EngineFact]
     public void ARandomOpeningIsPlayedInFullAndVariesFromMatchToMatch() => FormTestHost.Run(async d =>
@@ -65,9 +67,11 @@ public class EngineMatchFormTests
             names.Add(line);
 
             // The whole line is in the move list from move 1, as with a chosen opening.
-            var opening = Catalog.Value.First(o => line == $"Opening: {o.Eco}  {o.Name} (random)");
-            var expected = SanMoves(opening.Moves);
-            Assert.Equal(expected, d.MainLine().Take(expected.Count));
+            // Hundreds of openings share their name with another line: one of them must be there whole.
+            var lines = Catalog.Value.Where(o => line == $"Opening: {o.Eco}  {o.Name} (random)").Select(o => SanMoves(o.Moves)).ToList();
+            var played = d.MainLine().ToList();
+            Assert.True(lines.Any(l => l.SequenceEqual(played.Take(l.Count))),
+                $"{line}: played {string.Join(' ', played)}, catalog: {string.Join(" | ", lines.Select(l => string.Join(' ', l)))}");
             d.StopMatch();
             await FormDriver.WaitUntil(() => !d.MatchOn, "the match to stop", 30);
         }
