@@ -182,6 +182,9 @@ public class ExplanationAuditHarness
         exp = Regex.Replace(exp, @"sets up [^(]*\([^)]*\)(, )?", "");
         // "then promotion wins rook (c8=Q)" too.
         exp = Regex.Replace(exp, @"then promotion wins [^(]*\([^)]*\)(, )?", "");
+        // "then wins pawn (Qxa6)": the line has to end ahead.
+        var lateWin = Regex.Match(exp, @"then wins [^(]*\([^)]*\)");
+        exp = Regex.Replace(exp, @"then wins [^(]*\([^)]*\)(, )?", "");
         string all = $"{exp} | {def} | {thr}".ToLowerInvariant();
         var moves = pv.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         bool moverWhite = fen.Split(' ')[1] == "w";
@@ -194,6 +197,12 @@ public class ExplanationAuditHarness
         {
             f = ApplyUci(f, m);
             nets.Add(Balance(f, moverWhite) - start);
+        }
+        if (lateWin.Success)
+        {
+            string end = f;
+            foreach (var m in moves.Skip(6)) end = ApplyUci(end, m);
+            if (Balance(end, moverWhite) - start < 1) yield return $"LATE_WIN: {lateWin.Value} but the line ends at {Balance(end, moverWhite) - start:+0;-0;0}";
         }
         int stable = nets.Count >= 5 ? nets[4] : nets.Count >= 3 ? nets[2] : nets[0];
 

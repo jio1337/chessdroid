@@ -651,6 +651,23 @@ namespace ChessDroid.Services
                     cleanedExplanation = LineMaterialOutcome.DescribeEvaluationAfter(firstMove, completeFen, evaluation) ?? "";
             }
 
+            // Nothing but the standing, or a label that fits any move: say what the move is for. A mistake
+            // keeps its standing, which is what's wrong with it.
+            if (showExplanation && string.IsNullOrEmpty(overrideExplanation) && !forcedMateLine &&
+                (string.IsNullOrWhiteSpace(cleanedExplanation) || cleanedExplanation.Split(", ").All(PlainLabel.IsMatch)) &&
+                !LineMaterialOutcome.IsMistakeNextToBest(evaluation, bestEvaluation, completeFen))
+            {
+                bool standing = string.IsNullOrWhiteSpace(cleanedExplanation) || Standing.IsMatch(cleanedExplanation);
+                string? purpose = LinePurpose.Describe(completeFen, pvs.FirstOrDefault(p => p.Split(' ')[0] == firstMove)
+                    ?.Split(' ', StringSplitOptions.RemoveEmptyEntries), labelled: !standing);
+                if (purpose != null)
+                    cleanedExplanation = standing ? purpose : $"{cleanedExplanation}, {purpose}";
+                // "winning position | threatens checkmate on g7": the threat is the explanation.
+                else if (standing && !string.IsNullOrEmpty(threatsText + defensesText) && !cleanedExplanation.Contains("losing", StringComparison.Ordinal) &&
+                         !cleanedExplanation.Contains("disadvantage", StringComparison.Ordinal))
+                    cleanedExplanation = "";
+            }
+
             // Filter threats whose meaning the explanation already gives (it's richer; don't show
             // both). Against the explanation as shown: a claim dropped above no longer covers one
             // (Rd8+ Qxd8 "forks king and queen" is refuted, so "gives check" stays).
@@ -671,6 +688,15 @@ namespace ChessDroid.Services
 
             return (cleanedExplanation, threatsText, defensesText);
         }
+
+        private static readonly System.Text.RegularExpressions.Regex Standing = new(
+            "^((winning|losing|equal) position|slight edge|clear advantage|(slight|clear) disadvantage|improves (endgame )?position)$",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        private static readonly System.Text.RegularExpressions.Regex PlainLabel = new(
+            "^((winning|losing|equal) position|slight edge|clear advantage|(slight|clear) disadvantage|improves (endgame )?position|controls center|" +
+            "activates (knight|bishop|rook|queen)|[a-h]-pawn break|advances [a-h]-pawn)$",
+            System.Text.RegularExpressions.RegexOptions.Compiled);
 
         private static readonly System.Text.RegularExpressions.Regex LineTactic = new(
             @"^(decoys |decoy sacrifice$|deflects |forces interference|lets [a-h]-pawn promote|[a-h]-pawn promotes in|removes defender|wins pinned|skewers |forks |royal fork|discovered |sets up )",

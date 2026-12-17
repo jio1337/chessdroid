@@ -1726,7 +1726,7 @@ namespace ChessDroid.Services
         /// and the tactic that began after <paramref name="before"/> plies gains too (Nxd4 Bxd4 Bxg4:
         /// the knights come off, the bishop is won).
         /// </summary>
-        private static string? GainAt(string fen, string[] plies, int capture, int before, PieceType won, PieceType ours)
+        internal static string? GainAt(string fen, string[] plies, int capture, int before, PieceType won, PieceType ours)
         {
             var line = new List<string> { string.Join(' ', plies) };
             bool retaken = plies.Length > capture + 1 && plies[capture + 1].Length >= 4 &&
@@ -1973,7 +1973,7 @@ namespace ChessDroid.Services
         }
 
         /// <summary>The board after the first <paramref name="count"/> plies of the line.</summary>
-        private static ChessBoard BoardAfter(string fen, string[] plies, int count)
+        internal static ChessBoard BoardAfter(string fen, string[] plies, int count)
         {
             string[] parts = fen.Split(' ');
             var board = ChessBoard.FromFEN(fen);
