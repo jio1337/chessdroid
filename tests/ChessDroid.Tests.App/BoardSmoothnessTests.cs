@@ -153,7 +153,8 @@ public sealed class BoardSmoothnessTests : IDisposable
     public void ContinuousAnalysisLeavesThreadsForTheWindow(int processors, int threads)
         => Assert.Equal(threads, ChessEngineService.ContinuousThreads(processors));
 
-    // Behind the window only once continuous analysis runs; a fixed-depth search (engine games) stays normal.
+    // Behind the window only once continuous analysis runs; a fixed-depth search (engine games) leaves the
+    // priority alone. Not always Normal: an engine started below normal, as on CI, inherits that.
     [Fact]
     public async Task ContinuousAnalysisRunsBehindTheWindow()
     {
@@ -161,9 +162,10 @@ public sealed class BoardSmoothnessTests : IDisposable
         using var svc = new ChessEngineService(new AppConfig { EngineResponseTimeoutMs = 5000, MaxEngineRetries = 2 });
         await svc.InitializeAsync(FakeEngineFixture.NormalPath);
         var process = (Process)typeof(ChessEngineService).GetField("engineProcess", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(svc)!;
+        var started = process.PriorityClass;
         await svc.GetBestMoveAsync(fen, depth: 5, multiPV: 1);
         process.Refresh();
-        Assert.Equal(ProcessPriorityClass.Normal, process.PriorityClass);
+        Assert.Equal(started, process.PriorityClass);
 
         using var cts = new CancellationTokenSource();
         var streamed = new TaskCompletionSource();
