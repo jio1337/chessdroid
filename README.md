@@ -22,11 +22,16 @@ Website: [chessdroid.net](https://chessdroid.net)
 ## Features
 
 ### Analysis Board
-- **Auto-analysis** on every move, with up to 3 engine lines, each explained in plain English
+- **Auto-analysis** on every move, with up to 3 engine lines, each explained in plain English: the tactic, the named mate, or what a quiet move is for
+- **Fixed depth or continuous**: stop at the depth you choose, or watch the lines deepen live
+- **Endgame section**: names the ending and what matters in it, such as Lucena and Philidor, pawn races, the opposition and zugzwang
 - **Engine arrows** for the top lines, **threat arrows** for the opponent's threats, and your own right-click arrows and highlights
-- **Move tree with variations**: click or drag moves, branch freely, and play any engine line out with **[See line]**
+- **Move tree with variations**: click or drag moves and branch freely
+- **Engine lines you can play out**: click a line's evaluation to add it to the move tree and watch it on the board, or the **...** at its end to read the rest of a long line
 - **Your move, graded**: a move that isn't among the engine's top lines is searched on its own and graded, and so is every variation you try
 - **Evaluation bar, eval graph and WDL**: win/draw/loss odds, and a score graph you can click to jump to any move
+- **Auto-play** steps through a game at the speed you set
+- **Openings**: the opening's name, the book's moves as arrows, and an explorer to find an opening and load it onto the board
 - **PGN import/export** with nested variations, comments and review symbols; multi-game PGN files open with a game picker
 - **Game Library**: save games and reload them with their review
 - **Position Editor**, FEN load and copy, and **Chess960** with a browser of all 960 start positions
@@ -35,7 +40,7 @@ Website: [chessdroid.net](https://chessdroid.net)
 ### Game Review
 - **Move classification**: Brilliant !!, Precise !, Best, Excellent, Good, Inaccuracy ?!, Mistake ?, Blunder ??
 - **Accuracy** per side, a list of the key moments, and a quality badge on each move's square while you step through
-- Explanations name the tactic (pins, forks, skewers, discovered attacks, zwischenzug, sacrifices and more), what a blunder allows, and the threats and defences a move creates
+- Explanations name the tactic (pins, forks, skewers, discovered attacks, deflections, decoys, zwischenzug, sacrifices and more), what a blunder allows, and the threats and defences a move creates
 
 ### Play and Compete
 - **Play vs Bot** at a chosen Elo (1320–3190) or a preset, in Friendly mode (analysis on) or Challenge mode (no hints), from the start or any position, Chess960 included
