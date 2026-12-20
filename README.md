@@ -85,6 +85,8 @@ files into the `Puzzles/` folder.
 4. **Review a game**: Import PGN (paste or open a file), then Analyze to classify every move.
 5. **Change engine** or anything else under ⚙ Settings.
 
+The [User Guide](USER_GUIDE.md) covers each mode in more detail.
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |

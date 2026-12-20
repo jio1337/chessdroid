@@ -71,6 +71,8 @@ FEATURES AT A GLANCE
 
   • Move explanations: tactics (pins, forks, skewers, x-rays...)
     and positional ideas, next to each engine line
+  • Endgame section: the ending and what matters in it, zugzwang
+    included
   • Game review: Brilliant !! to Blunder ??, accuracy per side
   • Continuous analysis with live depth-by-depth streaming
   • Opening book (Polyglot .bin) + ECO opening names
@@ -81,7 +83,9 @@ FEATURES AT A GLANCE
   • Opening Explorer -- browse the openings, load one onto the board
   • Game Library -- save games (with their review) and open them again
   • Annotated PGN import/export (NAGs, evals, review accuracy)
-  • Eval bar + eval graph + [See line] animated PV exploration
+  • Eval bar + eval graph
+  • Click a line's evaluation to play it out on the board, or the
+    "..." at its end to read the rest of a long line
   • Threat arrows (red), engine arrows and book arrows
   • Sound effects, board effects (gradient, vignette, glow, frame)
   • 21 piece sets, 8 UI themes, custom board colors

@@ -31,6 +31,14 @@ public class HelpFormTests
         Assert.Contains($"{Directory.GetDirectories(templates).Length} piece sets", Help, StringComparison.Ordinal);
     }
 
+    // "[See line]" was replaced long ago: the evaluation plays the line out, "..." shows the rest.
+    [Fact]
+    public void TheHelpSaysHowToPlayALineOut()
+    {
+        Assert.DoesNotContain("See line", Help, StringComparison.Ordinal);
+        Assert.Contains("Click a line's evaluation to play it out", Help, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void TheHelpNamesTheBundledEngines()
     {

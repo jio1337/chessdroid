@@ -26,11 +26,13 @@ The Analysis Board is the heart of chessdroid — a complete interactive workspa
 
 **Capabilities:**
 - **Interactive Board** — Click or drag to make moves with legal move validation
-- **Engine Arrows** — Colored arrows on the board showing engine recommended moves (green=best, yellow=2nd, red=3rd)
-- **[See line]** — Click to load any PV line into the move tree as a variation with animated playback
+- **Engine Arrows** — Colored arrows on the board showing engine recommended moves (green=best, yellow=2nd, red=3rd); choose in Settings how many to show, or only the best move when it is the only good one
+- **Play out an engine line** — Click a line's evaluation to add the line to the move tree as a variation and watch it on the board; click the **...** at the end of a long line to read the rest of it
 - **Free-Draw Arrows** — Right-click and drag to draw arrows from any square to any square for your own analysis
 - **Move Tree** — All moves tracked in a navigable list with variation branching
-- **Auto-Analysis** — Engine analysis runs automatically on every move, new game, and form open, with caching for instant results
+- **Auto-Analysis** — Engine analysis runs automatically on every move, new game, and form open, with caching for instant results. It stops at the depth set in Settings, or with **Continuous analysis** deepens live
+- **Auto-play** — The **>>** button steps through the game by itself; its speed is in Settings
+- **Opening Explorer** — The **📖 Openings** button lists the openings; pick one to load it onto the board
 - **FEN Support** — Load any position via FEN string or start from the standard position
 - **Position Editor** — Set up an arbitrary position piece by piece, including castling rights and side to move
 - **Flip Board** — View from White or Black's perspective
@@ -56,7 +58,7 @@ The Analysis Board is the heart of chessdroid — a complete interactive workspa
 Challenge any UCI engine directly on the Analysis Board.
 
 **Starting a game:**
-1. Click the **♞ vs Bot** button on the Analysis Board
+1. Click the **♞** button on the Analysis Board
 2. Set your target Elo (1320–3190) or pick a preset: Beginner (1350) / Club (1700) / Advanced (2100) / Expert (2500)
 3. Choose **Friendly** or **Challenge** mode — Challenge hides engine arrows, eval bar, and analysis output, and disables take-back
 4. Pick your engine, color (White or Black), then click Start — the board auto-flips if you play Black
@@ -64,7 +66,7 @@ Challenge any UCI engine directly on the Analysis Board.
 **During the game:**
 - In Friendly mode, analysis keeps running so you can see engine recommendations for your own moves
 - Click **Take Back** (or Backspace) to undo your last move and the bot's response — only available in Friendly mode
-- Click **⏹ Stop Bot** to exit bot mode at any time
+- Click the bot button again (**Stop Bot**) to exit bot mode at any time
 
 **Draw detection:** chessdroid automatically detects threefold repetition, insufficient material, and the 50-move rule.
 
@@ -79,9 +81,9 @@ Challenge any UCI engine directly on the Analysis Board.
 Play chess with randomized starting positions for the back rank.
 
 **Starting a Chess 960 game:**
-1. Click the **♞960** button in the toolbar to open the position browser
+1. Click the **960** button in the toolbar to open the position browser
 2. Browse all 960 starting positions (each has an SP number and FEN)
-3. Click **Load** to set up the position on the board, or **Play vs Bot** to start immediately
+3. Click **Load Position** to set up the position on the board, or **vs Bot** to start immediately
 4. Click **Random** to jump to a random position
 
 **Rules:** Chess 960 uses standard chess rules except for castling — the king and rook move to the same destination squares as in standard chess (g1/c1 for White, g8/c8 for Black), regardless of where they start. The path between king and rook must be clear of other pieces.
@@ -95,13 +97,14 @@ Play chess with randomized starting positions for the back rank.
 Watch two chess engines battle head-to-head on the Analysis Board.
 
 **Setting up a match:**
-1. Look for the **Engine Match** panel on the Analysis Board
+1. Click the **⚔** button to open the **Engine Match** panel
 2. Select engines for White and Black from your Engines folder
-3. Choose a time control: Fixed Depth, Time per Move, or Total Time + Increment
-4. Optionally check "Start from current position" to begin from any board position
-5. Click Start to begin the match
+3. Choose a time control, such as Fixed Depth, Time per Move, or Total Time + Increment
+4. Set the number of games (1–20); the engines swap colours between games
+5. Optionally start from the current position or an opening from the book, play Chess960, or auto-adjudicate decided and drawn games
+6. Click **Start Match**
 
-The match runs automatically until checkmate, stalemate, or you click Stop. All moves are recorded in the move list for post-game analysis, and the finished game is auto-saved to the Game Library. If both engines have a CCRL rating configured, the match also updates their Chessdroid rating (see below).
+The match runs automatically until checkmate, stalemate, or you click Stop. All moves are recorded in the move list for post-game analysis, and with **Auto-save PGN** checked each finished game is saved in the `MatchGames` folder next to chessdroid.exe. The moves keep the analysis made during the match, so stepping back through them shows it at once. If both engines have a CCRL rating configured, the match also updates their Chessdroid rating (see below).
 
 ---
 
@@ -110,7 +113,7 @@ The match runs automatically until checkmate, stalemate, or you click Stop. All 
 Run multiple engine-vs-engine match series at once, in a 2×2 live board grid.
 
 **Setting up a tournament:**
-1. Open Tournament mode and choose a pairing mode:
+1. Click the **🏆** button and choose a pairing mode:
    - **Round-robin** — pick a pool of engines, every pair plays a series against each other
    - **Manual** — set up to 4 specific pairings yourself
 2. Set games per match, time control, and whether to auto-adjudicate clearly decided/drawn positions
@@ -134,23 +137,23 @@ CCRL ratings come from thousands of games under fixed conditions on dedicated ha
 
 It uses a higher K-factor (32, vs. FIDE's 10) so it converges to a meaningful estimate after a few dozen games instead of needing thousands. Think of it as a rough pecking order among the engines you actually have installed, not a competitor to CCRL.
 
-View and compare engine ratings in the **Engine Profiles** dialog.
+View and compare engine ratings with the **Profiles** button in the Engine Match panel.
 
 ---
 
 ### **4. Move Classification**
 
-chessdroid uses Chess.com-inspired move classification based on centipawn loss (how much evaluation the actual move gave up compared to the engine's best move), with thresholds that adapt slightly to your Aggressiveness setting:
+Click **Analyze** to review a game. chessdroid uses Chess.com's symbols and judges each move by how much it lowers your winning chances compared to the engine's best move, so a slip matters less once the game is already decided. The thresholds adapt slightly to your Aggressiveness setting:
 
-- **Inaccuracy (?!)** — roughly 50+ centipawns lost
-- **Mistake (?)** — roughly 100+ centipawns lost
-- **Blunder (??)** — roughly 300+ centipawns lost, or missing/allowing forced checkmate
+- **Inaccuracy (?!)** — your winning chances drop by 5 points out of 100 (about 0.5 pawns in an equal position)
+- **Mistake (?)** — by 10 points (about 1.1 pawns)
+- **Blunder (??)** — by 20 points (about 2.3 pawns)
 
 **For the Best Move:**
 - **Brilliant (!!)** — Piece sacrifice that maintains good position
   - Must sacrifice a piece (not recapturable by pawn)
   - Position remains good after the sacrifice
-  - Shows explanation like "sacrifices rook for decisive advantage"
+  - Says what the sacrifice is for, like "sacrifices queen, decoys queen to g5"
 - **Precise (!)** — The only move that keeps a winning or saving advantage in a critical position
 
 **Blunder Explanations:**
@@ -179,12 +182,12 @@ See your winning chances with detailed WDL probabilities:
 Position: W:72% D:20% L:8% (clear advantage)
 ```
 
-**Position Types:**
-- **Decisive** — One side is winning (W% > 80% or L% > 80%)
-- **Clear advantage** — Significant edge (65-80% range)
-- **Slight edge** — Small advantage (55-65% range)
-- **Balanced** — Equal position (45-55% range)
-- **Sharp** — High win AND lose chances, low draw chance
+The percentages are the engine's own numbers for the best line, for the side to move (an estimate if the engine doesn't report any). The words follow the evaluation in pawns:
+
+- **Equal position** — less than 0.30 either way
+- **Slight edge** / **slight disadvantage** — from 0.30
+- **Clear advantage** / **clear disadvantage** — from 0.70
+- **Winning position** / **losing position** — from 1.50
 
 ---
 
@@ -205,7 +208,7 @@ When your play style differs from the engine's top choice, chessdroid shows a "R
 
 ### **7. Tactical Pattern Detection**
 
-chessdroid detects 30+ tactical patterns automatically:
+Each engine line says what the move does, checked against the line itself:
 
 - **Fork** — One piece attacks multiple targets
 - **Pin** — Piece can't move without exposing more valuable piece
@@ -214,7 +217,14 @@ chessdroid detects 30+ tactical patterns automatically:
 - **Zwischenzug** — Intermediate move inserted into a tactical sequence
 - **Deflection** — Force piece away from defense
 - **Desperado** — Piece about to be captured makes final move
-- And many more...
+- **Decoy** — A piece is given up to draw the king or queen onto a bad square
+- **Double and discovered checks**, x-rays, interference, trapped pieces and removed defenders
+- **Promotions** — "h-pawn promotes in 3"
+- **Named mates** — From smothered and back-rank mates to Vuković and Balestra mates
+
+A tactic that comes a move or two later is named too: "sets up fork (wins rook)", "then double check (Nh6+)".
+
+When there is no tactic, the text says what the move is for: "knight heads for f4", "offers queen trade", "stops a-pawn", "king goes for pawn on a7". If nothing certain can be said, it shows the evaluation in words, such as "equal position".
 
 ---
 
@@ -244,41 +254,59 @@ Threats show only what CHANGED — if your piece was already attacking something
 
 ---
 
-### **10. Training & Study**
+### **10. Endgame Analysis**
+
+In an ending, an **Endgame** section above the engine lines names it and gives up to three facts about the position:
+
+```
+Endgame: rook ending, White a pawn up
+  • Lucena position: White wins with the bridge, the rook goes to the 4th rank to block the side checks
+```
+
+- **King and pawn against king** — solved exactly: who wins, and whether it depends on whose move it is
+- **Known positions** — Lucena, Philidor, the wrong bishop, queen against a pawn about to promote
+- **Pawns** — races, the opposition, passed pawns and the rooks behind them, majorities
+- **Zugzwang** — checked with the engine after the lines are shown, with fixed-depth analysis and at most four pieces besides kings and pawns
+
+A claim about who wins is left out when the engine disagrees. Turn the section off with **Endgame Analysis** in Settings.
+
+---
+
+### **11. Training & Study**
 
 chessdroid includes a full training suite, accessible from the Training panel:
 
-- **Puzzle Training** — 5.94M Lichess puzzles (CC0). Includes **Puzzle Rush** (as many as you can solve against the clock), **Puzzle Gauntlet** (survival streak — one wrong move ends the run), and a **Daily Puzzle**. Filter by opening or rating range.
+- **Puzzle Training** — 400,000 Lichess puzzles (CC0) are included; the [puzzle pack](https://github.com/jio1337/chessdroid/releases/tag/puzzles-pack) adds the rest of the 5.94 million. Includes **Puzzle Rush** (as many as you can solve against the clock), **Puzzle Gauntlet** (survival streak — one wrong move ends the run), and a **Daily Puzzle**. Filter by theme, opening or rating range.
 - **Opening Training** — Recreate an opening move by move from memory; lifetime stats are kept per opening (total runs, perfect runs, mistakes, best run)
-- **Vision Training** — Board coordinate recognition drills, with Timed and Survival modes and personal bests
-- **Square Training** — Easy and Challenge difficulty, with separate personal bests for White, Black, and Random square sets
+- **Vision Training** — Is the named square light or dark? With Training, Timed and Survival modes and personal bests
+- **Square Training** — Find the named square on an empty board: Easy and Challenge difficulty, with separate personal bests for White, Black, and Random square sets
 - **Training Stats** — Click the 📊 button for a unified view of personal bests across every training mode
 
 ---
 
-### **11. Endgame & Tactics Drills**
+### **12. Endgame & Tactics Drills**
 
 Ten curated drill sets covering common endgame and tactical motifs, loaded from PGN study files.
 
-- **Drill vs Bot** — Play out a drill position against the engine. The rest of the UI (mode switcher, New Game, etc.) locks while a drill is active, so you can't accidentally abandon it mid-game.
-- **Drill: Watch Engines** — Let two engines play the position out against each other while you observe
+- **Practice vs Bot** — Play out a drill position against the engine. The rest of the UI (mode switcher, New Game, etc.) locks while a drill is active, so you can't accidentally abandon it mid-game.
+- **Watch engines** — Let two engines play the position out against each other while you observe
 
 ---
 
-### **12. Feature Toggles**
+### **13. Feature Toggles**
 
 Customize which analysis features you want to see, in Settings:
 
-- **Show Best/Second/Third Line** and **Engine Arrow Count** — Multi-PV display control
+- **Show Best / 2nd Best / 3rd Best Line** and **Engine Arrows** — How many engine lines and arrows to show
 - **Tactical Analysis** — Pins, forks, skewers, discovered attacks
 - **Positional Analysis** — Pawn structure, outposts, mobility
-- **Endgame Analysis** — Zugzwang, patterns, endgame techniques
+- **Endgame Analysis** — The Endgame section: which ending it is and what matters in it
 - **Opening Principles** — Center control, development
-- **Show Threats** — Threat and defense information
-- **Show WDL** — Win/Draw/Loss probabilities
+- **Threats Analysis** — Threat and defense information
+- **Win/Draw/Loss** — The percentages and the position in words
 - **Show Opening Name** — Detected opening
 - **Show Book Moves** — Opening book suggestions
-- **Show Move Quality** — Brilliant/Precise/Blunder/Mistake/Inaccuracy labels
+- **Move Quality** — Brilliant/Precise/Blunder/Mistake/Inaccuracy labels
 - **Show Explanations** — Toggle full explanations off for a bare depth header + clickable PVs only
 
 ---
@@ -300,11 +328,11 @@ Customize which analysis features you want to see, in Settings:
 
 ### **Accessing Settings**
 
-Click the **⚙** button on the Analysis Board to open Settings, organized into General, Board, Engine, and Training tabs.
+Click the **⚙** button on the Analysis Board to open Settings, organized into Engine, Analysis, Board, Effects and Style tabs.
 
 ### **Board Colors**
 
-Under the **Board Colors** group in Settings, click the color buttons next to "Light Squares" and "Dark Squares" to open the full Windows RGB color picker. Your chosen colors are applied immediately when you click **Save** and persist across sessions.
+In the **Board** tab, click the color buttons next to "Light Squares" and "Dark Squares" to open the full Windows RGB color picker. Your chosen colors are applied immediately when you click **Save & Apply** and persist across sessions.
 
 ### **Panel Layout**
 
@@ -315,9 +343,9 @@ Choose how the Board, Moves, and Analysis panels are arranged from 6 presets —
 If you're new to chessdroid, a reasonable starting point:
 - Enable Tactical Analysis, Opening Principles, and Engine Arrows so you can see what the engine is suggesting and why
 - Leave Aggressiveness at 50 (Balanced) until you have a feel for how the slider affects recommendations
-- Turn on WDL Display once you're comfortable reading evaluations, for a more intuitive sense of winning chances
+- Turn on Win/Draw/Loss once you're comfortable reading evaluations, for a more intuitive sense of winning chances
 
-As you get more comfortable, enable Show Threats and Positional/Endgame Analysis for deeper explanations.
+As you get more comfortable, enable Threats Analysis and Positional/Endgame Analysis for deeper explanations.
 
 ---
 
@@ -335,7 +363,7 @@ As you get more comfortable, enable Show Threats and Positional/Endgame Analysis
 Enable 2nd and 3rd best lines to understand why one move is better than another.
 
 ### **Tip 3: Study Endgames with Specialized Analysis**
-In endgame positions, chessdroid provides insights on opposition, rule of the square, and king activity.
+In an ending, read the Endgame section first: it tells you which ending it is and what decides it.
 
 ### **Tip 4: Use Play Style to Match Your Games**
 Playing a must-win game? Set to 80-100. Need a safe draw? Set to 0-20.
@@ -350,7 +378,7 @@ When evaluation is similar, WDL helps understand the true nature of the position
 Set up a round-robin between the engines you have installed and let the Chessdroid rating ladder tell you which actually performs best under your own settings and time control.
 
 ### **Tip 8: Add Custom Piece Sets**
-Create a folder in `Templates/` with 12 PNG files (wK, wQ, wR, wB, wN, wP, bK, bQ, bR, bB, bN, bP) for your own piece theme.
+Create a folder in `Templates/` with 12 PNG or SVG files (wK, wQ, wR, wB, wN, wP, bK, bQ, bR, bB, bN, bP) for your own piece theme.
 
 ---
 
@@ -364,7 +392,7 @@ Create a folder in `Templates/` with 12 PNG files (wK, wQ, wR, wB, wN, wP, bK, b
 
 ### **Game Review**
 1. Import your game via PGN
-2. Click Classify Moves to review the entire game
+2. Click **Analyze** to review the entire game
 3. Step through each move to see classifications
 4. Focus on blunders and mistakes — read the explanations for why they're bad
 5. Save it to your Game Library if you want to come back to it later
