@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.26.1] - 2026-12-20
+
+A fix for games against the bot, and a calmer look across every window.
+
+### Fixed
+- **After a game against the bot ended, the board didn't take moves.** Going back through the game to try other moves did nothing until Take Back or New Game. The board is free again as soon as the game ends.
+- Boxes that ran past the window's edge in Tournament (manual pairings), Watch Engines and Edit Position.
+
+### Changed
+- **One font for the interface**: Segoe UI instead of Courier New. The analysis, the FEN box, the clocks and Help stay monospaced, and the console font setting still applies.
+- **Softer buttons**: thin borders in the theme's own colours, a lighter shade under the mouse, and readable text on disabled buttons and options in dark themes.
+- **Drop-down lists follow the theme**: they were light grey in every theme.
+
+---
+
 ## [3.26.0] - 2026-12-17
 
 The move explanations name far more of what a line contains, quiet moves say what they're for, and
