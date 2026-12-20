@@ -28,7 +28,7 @@ namespace ChessDroid
             // 
             // lblSearch
             // 
-            lblSearch.Font = new Font("Courier New", 9F);
+            lblSearch.Font = new Font("Segoe UI", 9F);
             lblSearch.Location = new Point(13, 14);
             lblSearch.Name = "lblSearch";
             lblSearch.Size = new Size(52, 20);
@@ -38,7 +38,7 @@ namespace ChessDroid
             // txtSearch
             // 
             txtSearch.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            txtSearch.Font = new Font("Courier New", 9F);
+            txtSearch.Font = new Font("Segoe UI", 9F);
             txtSearch.Location = new Point(67, 10);
             txtSearch.Name = "txtSearch";
             txtSearch.Size = new Size(724, 21);
@@ -51,10 +51,10 @@ namespace ChessDroid
             grid.AllowUserToResizeRows = false;
             grid.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             grid.BackgroundColor = SystemColors.Window;
-            grid.BorderStyle = BorderStyle.Fixed3D;
+            grid.BorderStyle = BorderStyle.FixedSingle;
             grid.ColumnHeadersHeight = 24;
             grid.Columns.AddRange(new DataGridViewColumn[] { colEco, colName, colEval });
-            grid.Font = new Font("Courier New", 9F);
+            grid.Font = new Font("Segoe UI", 9F);
             grid.Location = new Point(13, 40);
             grid.MultiSelect = false;
             grid.Name = "grid";
@@ -98,7 +98,7 @@ namespace ChessDroid
             // 
             lblMoves.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             lblMoves.AutoEllipsis = true;
-            lblMoves.Font = new Font("Courier New", 8.25F);
+            lblMoves.Font = new Font("Segoe UI", 8.25F);
             lblMoves.Location = new Point(13, 467);
             lblMoves.Name = "lblMoves";
             lblMoves.Size = new Size(778, 20);
@@ -108,7 +108,7 @@ namespace ChessDroid
             //
             btnLoadRandom.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnLoadRandom.FlatStyle = FlatStyle.Flat;
-            btnLoadRandom.Font = new Font("Courier New", 9F);
+            btnLoadRandom.Font = new Font("Segoe UI", 9F);
             btnLoadRandom.Location = new Point(13, 492);
             btnLoadRandom.Name = "btnLoadRandom";
             btnLoadRandom.Size = new Size(130, 28);
@@ -120,7 +120,7 @@ namespace ChessDroid
             btnLoad.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnLoad.Enabled = false;
             btnLoad.FlatStyle = FlatStyle.Flat;
-            btnLoad.Font = new Font("Courier New", 9F);
+            btnLoad.Font = new Font("Segoe UI", 9F);
             btnLoad.Location = new Point(583, 492);
             btnLoad.Name = "btnLoad";
             btnLoad.Size = new Size(120, 28);
@@ -132,7 +132,7 @@ namespace ChessDroid
             btnClose.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnClose.DialogResult = DialogResult.Cancel;
             btnClose.FlatStyle = FlatStyle.Flat;
-            btnClose.Font = new Font("Courier New", 9F);
+            btnClose.Font = new Font("Segoe UI", 9F);
             btnClose.Location = new Point(711, 492);
             btnClose.Name = "btnClose";
             btnClose.Size = new Size(80, 28);
@@ -151,7 +151,7 @@ namespace ChessDroid
             Controls.Add(btnLoadRandom);
             Controls.Add(btnLoad);
             Controls.Add(btnClose);
-            Font = new Font("Courier New", 9F);
+            Font = new Font("Segoe UI", 9F);
             MaximizeBox = false;
             MinimumSize = new Size(560, 440);
             Name = "OpeningExplorerDialog";

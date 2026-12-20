@@ -237,7 +237,7 @@ namespace ChessDroid
 
             chkContinuousAnalysis.Location = new Point(10, 150);
             chkContinuousAnalysis.Name = "chkContinuousAnalysis";
-            chkContinuousAnalysis.Size = new Size(280, 18);
+            chkContinuousAnalysis.Size = new Size(280, 20);
             chkContinuousAnalysis.TabIndex = 12;
             chkContinuousAnalysis.Text = "Continuous analysis (go infinite)";
             toolTip1.SetToolTip(chkContinuousAnalysis, "When enabled, engine runs go infinite and updates PV lines live.");
@@ -260,7 +260,7 @@ namespace ChessDroid
 
             lblSyzygy.Location = new Point(10, 228);
             lblSyzygy.Name = "lblSyzygy";
-            lblSyzygy.Size = new Size(400, 16);
+            lblSyzygy.Size = new Size(400, 18);
             lblSyzygy.TabIndex = 15;
             lblSyzygy.Text = "Syzygy tablebase path (optional):";
             toolTip1.SetToolTip(lblSyzygy, "Folder containing Syzygy .rtbw/.rtbz files. Leave blank to disable.");
@@ -270,6 +270,7 @@ namespace ChessDroid
             txtSyzygyPath.Size = new Size(380, 20);
             txtSyzygyPath.TabIndex = 16;
 
+            btnBrowseSyzygy.FlatStyle = FlatStyle.Flat;
             btnBrowseSyzygy.Location = new Point(398, 246);
             btnBrowseSyzygy.Name = "btnBrowseSyzygy";
             btnBrowseSyzygy.Size = new Size(72, 24);
@@ -395,9 +396,9 @@ namespace ChessDroid
             toolTip1.SetToolTip(lblConsoleFont, "Font used in analysis output and move list");
 
             btnChooseFont.FlatStyle = FlatStyle.Flat;
-            btnChooseFont.Location = new Point(118, 135);
+            btnChooseFont.Location = new Point(118, 133);
             btnChooseFont.Name = "btnChooseFont";
-            btnChooseFont.Size = new Size(160, 22);
+            btnChooseFont.Size = new Size(160, 25);
             btnChooseFont.TabIndex = 11;
             btnChooseFont.Text = "Consolas 10pt";
             btnChooseFont.TextAlign = ContentAlignment.MiddleLeft;
@@ -910,7 +911,7 @@ namespace ChessDroid
             tabStyle.Text = "Style";
             tabStyle.UseVisualStyleBackColor = true;
 
-            lblTheme.Font = new Font("Courier New", 10F);
+            lblTheme.Font = new Font("Segoe UI", 10F);
             lblTheme.Location = new Point(10, 18);
             lblTheme.Name = "lblTheme";
             lblTheme.Size = new Size(160, 20);
@@ -920,7 +921,7 @@ namespace ChessDroid
 
             cmbTheme.BackColor = Color.FromArgb(60, 60, 65);
             cmbTheme.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbTheme.Font = new Font("Courier New", 10F);
+            cmbTheme.Font = new Font("Segoe UI", 10F);
             cmbTheme.ForeColor = Color.White;
             cmbTheme.Location = new Point(175, 16);
             cmbTheme.Name = "cmbTheme";
@@ -929,8 +930,8 @@ namespace ChessDroid
             cmbTheme.SelectedIndexChanged += CmbTheme_SelectedIndexChanged;
 
             // Action buttons (below tab control)
-            btnSave.FlatStyle = FlatStyle.Popup;
-            btnSave.Font = new Font("Courier New", 14.25F);
+            btnSave.FlatStyle = FlatStyle.Flat;
+            btnSave.Font = new Font("Segoe UI", 10F);
             btnSave.ForeColor = SystemColors.ControlLightLight;
             btnSave.Location = new Point(8, 438);
             btnSave.Name = "btnSave";
@@ -940,8 +941,8 @@ namespace ChessDroid
             btnSave.UseVisualStyleBackColor = true;
             btnSave.Click += BtnSave_Click;
 
-            btnReset.FlatStyle = FlatStyle.Popup;
-            btnReset.Font = new Font("Courier New", 14.25F);
+            btnReset.FlatStyle = FlatStyle.Flat;
+            btnReset.Font = new Font("Segoe UI", 10F);
             btnReset.ForeColor = SystemColors.ControlLightLight;
             btnReset.Location = new Point(171, 438);
             btnReset.Name = "btnReset";
@@ -951,8 +952,8 @@ namespace ChessDroid
             btnReset.UseVisualStyleBackColor = true;
             btnReset.Click += BtnReset_Click;
 
-            btnHelp.FlatStyle = FlatStyle.Popup;
-            btnHelp.Font = new Font("Courier New", 14.25F);
+            btnHelp.FlatStyle = FlatStyle.Flat;
+            btnHelp.Font = new Font("Segoe UI", 10F);
             btnHelp.ForeColor = SystemColors.ControlLightLight;
             btnHelp.Location = new Point(334, 438);
             btnHelp.Name = "btnHelp";
@@ -963,8 +964,8 @@ namespace ChessDroid
             btnHelp.Click += BtnHelp_Click;
 
             btnCancel.DialogResult = DialogResult.Cancel;
-            btnCancel.FlatStyle = FlatStyle.Popup;
-            btnCancel.Font = new Font("Courier New", 14.25F);
+            btnCancel.FlatStyle = FlatStyle.Flat;
+            btnCancel.Font = new Font("Segoe UI", 10F);
             btnCancel.ForeColor = SystemColors.ControlLightLight;
             btnCancel.Location = new Point(497, 438);
             btnCancel.Name = "btnCancel";
@@ -976,7 +977,7 @@ namespace ChessDroid
 
             // SettingsForm
             AcceptButton = btnSave;
-            AutoScaleDimensions = new SizeF(7F, 14F);
+            AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             BackColor = Color.FromArgb(45, 45, 48);
             CancelButton = btnCancel;
@@ -986,7 +987,7 @@ namespace ChessDroid
             Controls.Add(btnReset);
             Controls.Add(btnHelp);
             Controls.Add(btnCancel);
-            Font = new Font("Courier New", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             Icon = (Icon)resources.GetObject("$this.Icon");
             MaximizeBox = false;

@@ -55,6 +55,8 @@ namespace ChessDroid.Views
 
         private static void Apply(Control c, ColorScheme s, bool overlay)
         {
+            ControlLook.Style(c);
+
             switch (RoleOf(c))
             {
                 case ThemeRole.Untouched: return;

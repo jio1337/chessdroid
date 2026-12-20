@@ -18,6 +18,7 @@ namespace ChessDroid
             InitializeControls();
             LoadEngines();
             ApplyTheme(isDarkMode);
+            Views.ControlLook.Apply(this);
         }
 
         private void InitializeControls()
@@ -35,14 +36,14 @@ namespace ChessDroid
                 Text = "Engine:",
                 Location = new Point(15, 18),
                 Size = new Size(170, 18),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             lstEngines = new ListBox
             {
                 Location = new Point(15, 38),
                 Size = new Size(170, 225),
-                Font = new Font("Courier New", 9F),
+                Font = new Font("Segoe UI", 9F),
                 IntegralHeight = false
             };
             lstEngines.SelectedIndexChanged += LstEngines_SelectedIndexChanged;
@@ -52,14 +53,14 @@ namespace ChessDroid
                 Text = "Display Name:",
                 Location = new Point(200, 38),
                 Size = new Size(160, 18),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             txtDisplayName = new TextBox
             {
                 Location = new Point(200, 58),
                 Size = new Size(160, 22),
-                Font = new Font("Courier New", 9F),
+                Font = new Font("Segoe UI", 9F),
                 MaxLength = 40,
                 Enabled = false
             };
@@ -69,14 +70,14 @@ namespace ChessDroid
                 Text = "CCRL Rating:",
                 Location = new Point(200, 92),
                 Size = new Size(160, 18),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             numElo = new NumericUpDown
             {
                 Location = new Point(200, 112),
                 Size = new Size(100, 22),
-                Font = new Font("Courier New", 9F),
+                Font = new Font("Segoe UI", 9F),
                 Minimum = 0,
                 Maximum = 5000,
                 Value = 0,
@@ -88,7 +89,7 @@ namespace ChessDroid
                 Text = "(0 = unknown)",
                 Location = new Point(200, 138),
                 Size = new Size(160, 16),
-                Font = new Font("Courier New", 8F),
+                Font = new Font("Segoe UI", 8F),
                 ForeColor = Color.Gray
             };
 
@@ -97,7 +98,7 @@ namespace ChessDroid
                 Text = "Chessdroid Rating:",
                 Location = new Point(200, 163),
                 Size = new Size(160, 18),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             lblChessdroidValue = new Label
@@ -105,7 +106,7 @@ namespace ChessDroid
                 Text = "—",
                 Location = new Point(200, 183),
                 Size = new Size(160, 18),
-                Font = new Font("Courier New", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
             btnResetChessdroid = new Button
@@ -114,7 +115,7 @@ namespace ChessDroid
                 Location = new Point(200, 207),
                 Size = new Size(160, 24),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 8F),
+                Font = new Font("Segoe UI", 8F),
                 Enabled = false
             };
             btnResetChessdroid.Click += BtnResetChessdroid_Click;
@@ -125,7 +126,7 @@ namespace ChessDroid
                 Location = new Point(200, 245),
                 Size = new Size(75, 28),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
                 Enabled = false
             };
             btnSave.Click += BtnSave_Click;
@@ -136,7 +137,7 @@ namespace ChessDroid
                 Location = new Point(285, 245),
                 Size = new Size(75, 28),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
             btnClose.Click += (s, e) => Close();
 
@@ -261,7 +262,6 @@ namespace ChessDroid
                 if (c is Button btn)
                 {
                     btn.BackColor = Color.FromArgb(60, 60, 65);
-                    btn.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 105);
                 }
                 else if (c is TextBox txt)
                     txt.BackColor = Color.FromArgb(60, 60, 65);

@@ -35,6 +35,7 @@ namespace ChessDroid
             InitializeComponent();
 
             LoadSettings();
+            Views.ControlLook.Apply(this);
         }
 
         private void PopulateEnginesComboBox()

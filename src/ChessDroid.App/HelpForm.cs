@@ -27,7 +27,7 @@ namespace ChessDroid
                 Size = new Size(665, 650),
                 ReadOnly = true,
                 BackColor = Color.White,
-                Font = new Font("Courier New", 9F, FontStyle.Regular),
+                Font = new Font("Consolas", 9F, FontStyle.Regular),
                 BorderStyle = BorderStyle.FixedSingle,
                 ScrollBars = RichTextBoxScrollBars.Vertical
             };

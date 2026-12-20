@@ -158,7 +158,7 @@ namespace ChessDroid
             // 
             // lblPieces
             // 
-            lblPieces.Font = new Font("Courier New", 8.25F);
+            lblPieces.Font = new Font("Segoe UI", 9F);
             lblPieces.Location = new Point(407, 537);
             lblPieces.Name = "lblPieces";
             lblPieces.Size = new Size(50, 20);
@@ -168,7 +168,7 @@ namespace ChessDroid
             // cmbBoardColor
             //
             cmbBoardColor.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbBoardColor.Font = new Font("Courier New", 8.25F);
+            cmbBoardColor.Font = new Font("Segoe UI", 9F);
             cmbBoardColor.Location = new Point(10, 0);
             cmbBoardColor.Name = "cmbBoardColor";
             cmbBoardColor.Size = new Size(120, 22);
@@ -178,7 +178,7 @@ namespace ChessDroid
             // cmbPieces
             //
             cmbPieces.DropDownStyle = ComboBoxStyle.DropDownList;
-            cmbPieces.Font = new Font("Courier New", 8.25F);
+            cmbPieces.Font = new Font("Segoe UI", 9F);
             cmbPieces.Location = new Point(462, 534);
             cmbPieces.Name = "cmbPieces";
             cmbPieces.Size = new Size(93, 22);
@@ -341,7 +341,7 @@ namespace ChessDroid
             //
             // lblFen
             // 
-            lblFen.Font = new Font("Courier New", 8.25F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            lblFen.Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
             lblFen.Location = new Point(10, 574);
             lblFen.Name = "lblFen";
             lblFen.Size = new Size(35, 23);
@@ -359,7 +359,7 @@ namespace ChessDroid
             // btnLoadFen
             // 
             btnLoadFen.FlatStyle = FlatStyle.Flat;
-            btnLoadFen.Font = new Font("Courier New", 8.25F);
+            btnLoadFen.Font = new Font("Segoe UI", 9F);
             btnLoadFen.Location = new Point(360, 569);
             btnLoadFen.Name = "btnLoadFen";
             btnLoadFen.Size = new Size(55, 28);
@@ -370,7 +370,7 @@ namespace ChessDroid
             // btnCopyFen
             // 
             btnCopyFen.FlatStyle = FlatStyle.Flat;
-            btnCopyFen.Font = new Font("Courier New", 8.25F);
+            btnCopyFen.Font = new Font("Segoe UI", 9F);
             btnCopyFen.Location = new Point(420, 569);
             btnCopyFen.Name = "btnCopyFen";
             btnCopyFen.Size = new Size(55, 28);
@@ -380,7 +380,7 @@ namespace ChessDroid
             // 
             // lblStatus
             // 
-            lblStatus.Font = new Font("Courier New", 10F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            lblStatus.Font = new Font("Segoe UI", 9.75F, FontStyle.Regular, GraphicsUnit.Point, 0);
             lblStatus.Location = new Point(10, 603);
             lblStatus.Name = "lblStatus";
             lblStatus.Size = new Size(391, 22);
@@ -448,7 +448,7 @@ namespace ChessDroid
             //
             btnClassifyMoves.Dock = DockStyle.Fill;
             btnClassifyMoves.FlatStyle = FlatStyle.Flat;
-            btnClassifyMoves.Font = new Font("Courier New", 8.25F);
+            btnClassifyMoves.Font = new Font("Segoe UI", 9F);
             btnClassifyMoves.Margin = new Padding(1);
             btnClassifyMoves.Name = "btnClassifyMoves";
             btnClassifyMoves.TabIndex = 0;
@@ -459,7 +459,7 @@ namespace ChessDroid
             //
             btnExportPgn.Dock = DockStyle.Fill;
             btnExportPgn.FlatStyle = FlatStyle.Flat;
-            btnExportPgn.Font = new Font("Courier New", 8.25F);
+            btnExportPgn.Font = new Font("Segoe UI", 9F);
             btnExportPgn.Margin = new Padding(1);
             btnExportPgn.Name = "btnExportPgn";
             btnExportPgn.TabIndex = 1;
@@ -470,7 +470,7 @@ namespace ChessDroid
             //
             btnImportPgn.Dock = DockStyle.Fill;
             btnImportPgn.FlatStyle = FlatStyle.Flat;
-            btnImportPgn.Font = new Font("Courier New", 8.25F);
+            btnImportPgn.Font = new Font("Segoe UI", 9F);
             btnImportPgn.Margin = new Padding(1);
             btnImportPgn.Name = "btnImportPgn";
             btnImportPgn.TabIndex = 2;
@@ -481,7 +481,7 @@ namespace ChessDroid
             //
             btnSaveToLibrary.Dock = DockStyle.Fill;
             btnSaveToLibrary.FlatStyle = FlatStyle.Flat;
-            btnSaveToLibrary.Font = new Font("Courier New", 8.25F);
+            btnSaveToLibrary.Font = new Font("Segoe UI", 9F);
             btnSaveToLibrary.Margin = new Padding(1);
             btnSaveToLibrary.Name = "btnSaveToLibrary";
             btnSaveToLibrary.TabIndex = 3;
@@ -492,7 +492,7 @@ namespace ChessDroid
             //
             btnOpenLibrary.Dock = DockStyle.Fill;
             btnOpenLibrary.FlatStyle = FlatStyle.Flat;
-            btnOpenLibrary.Font = new Font("Courier New", 8.25F);
+            btnOpenLibrary.Font = new Font("Segoe UI", 9F);
             btnOpenLibrary.Margin = new Padding(1);
             btnOpenLibrary.Name = "btnOpenLibrary";
             btnOpenLibrary.TabIndex = 4;
@@ -503,7 +503,7 @@ namespace ChessDroid
             //
             btnOpenings.Dock = DockStyle.Fill;
             btnOpenings.FlatStyle = FlatStyle.Flat;
-            btnOpenings.Font = new Font("Courier New", 8.25F);
+            btnOpenings.Font = new Font("Segoe UI", 9F);
             btnOpenings.Margin = new Padding(1);
             btnOpenings.Name = "btnOpenings";
             btnOpenings.TabIndex = 5;
@@ -582,7 +582,7 @@ namespace ChessDroid
             //
             // analysisOutput
             // 
-            analysisOutput.BorderStyle = BorderStyle.FixedSingle;
+            analysisOutput.BorderStyle = BorderStyle.None;
             analysisOutput.Dock = DockStyle.Fill;
             analysisOutput.Font = new Font("Consolas", 10F);
             analysisOutput.Location = new Point(5, 265);
@@ -596,7 +596,7 @@ namespace ChessDroid
             // grpEngineMatch
             // 
             grpEngineMatch.Dock = DockStyle.Top;
-            grpEngineMatch.Font = new Font("Courier New", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            grpEngineMatch.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
             grpEngineMatch.Location = new Point(5, 25);
             grpEngineMatch.Name = "grpEngineMatch";
             grpEngineMatch.Size = new Size(337, 375);

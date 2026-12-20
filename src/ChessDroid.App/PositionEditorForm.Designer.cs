@@ -37,16 +37,16 @@ namespace ChessDroid
             // 
             // lblPalette
             // 
-            lblPalette.Font = new Font("Consolas", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
+            lblPalette.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
             lblPalette.Location = new Point(504, 11);
             lblPalette.Name = "lblPalette";
-            lblPalette.Size = new Size(195, 17);
+            lblPalette.Size = new Size(132, 17);
             lblPalette.TabIndex = 1;
             lblPalette.Text = "Palette";
             // 
             // lblSideToMove
             // 
-            lblSideToMove.Location = new Point(522, 339);
+            lblSideToMove.Location = new Point(504, 339);
             lblSideToMove.Name = "lblSideToMove";
             lblSideToMove.Size = new Size(111, 17);
             lblSideToMove.TabIndex = 2;
@@ -67,16 +67,16 @@ namespace ChessDroid
             // 
             rdoBlack.Location = new Point(582, 359);
             rdoBlack.Name = "rdoBlack";
-            rdoBlack.Size = new Size(70, 19);
+            rdoBlack.Size = new Size(62, 19);
             rdoBlack.TabIndex = 4;
             rdoBlack.Text = "Black";
             rdoBlack.CheckedChanged += RdoBlack_CheckedChanged;
             // 
             // lblCastling
             // 
-            lblCastling.Location = new Point(515, 383);
+            lblCastling.Location = new Point(504, 383);
             lblCastling.Name = "lblCastling";
-            lblCastling.Size = new Size(195, 17);
+            lblCastling.Size = new Size(132, 17);
             lblCastling.TabIndex = 5;
             lblCastling.Text = "Castling rights:";
             // 
@@ -84,9 +84,9 @@ namespace ChessDroid
             // 
             chkCastleWK.Checked = true;
             chkCastleWK.CheckState = CheckState.Checked;
-            chkCastleWK.Location = new Point(532, 403);
+            chkCastleWK.Location = new Point(504, 403);
             chkCastleWK.Name = "chkCastleWK";
-            chkCastleWK.Size = new Size(44, 19);
+            chkCastleWK.Size = new Size(58, 19);
             chkCastleWK.TabIndex = 6;
             chkCastleWK.Text = "WK";
             chkCastleWK.CheckedChanged += ChkCastleWK_CheckedChanged;
@@ -95,9 +95,9 @@ namespace ChessDroid
             // 
             chkCastleWQ.Checked = true;
             chkCastleWQ.CheckState = CheckState.Checked;
-            chkCastleWQ.Location = new Point(579, 403);
+            chkCastleWQ.Location = new Point(582, 403);
             chkCastleWQ.Name = "chkCastleWQ";
-            chkCastleWQ.Size = new Size(44, 19);
+            chkCastleWQ.Size = new Size(58, 19);
             chkCastleWQ.TabIndex = 7;
             chkCastleWQ.Text = "WQ";
             chkCastleWQ.CheckedChanged += ChkCastleWQ_CheckedChanged;
@@ -106,9 +106,9 @@ namespace ChessDroid
             // 
             chkCastleBK.Checked = true;
             chkCastleBK.CheckState = CheckState.Checked;
-            chkCastleBK.Location = new Point(532, 426);
+            chkCastleBK.Location = new Point(504, 426);
             chkCastleBK.Name = "chkCastleBK";
-            chkCastleBK.Size = new Size(44, 19);
+            chkCastleBK.Size = new Size(58, 19);
             chkCastleBK.TabIndex = 8;
             chkCastleBK.Text = "BK";
             chkCastleBK.CheckedChanged += ChkCastleBK_CheckedChanged;
@@ -117,9 +117,9 @@ namespace ChessDroid
             // 
             chkCastleBQ.Checked = true;
             chkCastleBQ.CheckState = CheckState.Checked;
-            chkCastleBQ.Location = new Point(579, 426);
+            chkCastleBQ.Location = new Point(582, 426);
             chkCastleBQ.Name = "chkCastleBQ";
-            chkCastleBQ.Size = new Size(50, 19);
+            chkCastleBQ.Size = new Size(58, 19);
             chkCastleBQ.TabIndex = 9;
             chkCastleBQ.Text = "BQ";
             chkCastleBQ.CheckedChanged += ChkCastleBQ_CheckedChanged;
@@ -174,7 +174,7 @@ namespace ChessDroid
             // 
             // PositionEditorForm
             // 
-            AutoScaleDimensions = new SizeF(7F, 14F);
+            AutoScaleDimensions = new SizeF(7F, 15F);
             AutoScaleMode = AutoScaleMode.Font;
             ClientSize = new Size(648, 592);
             Controls.Add(pnlBoard);
@@ -192,7 +192,7 @@ namespace ChessDroid
             Controls.Add(lblStatus);
             Controls.Add(btnApply);
             Controls.Add(btnCancel);
-            Font = new Font("Consolas", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
+            Font = new Font("Segoe UI", 9F, FontStyle.Regular, GraphicsUnit.Point, 0);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;

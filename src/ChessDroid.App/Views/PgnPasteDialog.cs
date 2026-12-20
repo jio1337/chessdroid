@@ -94,6 +94,7 @@ namespace ChessDroid.Views
             inputForm.AcceptButton = btnOk;
             inputForm.CancelButton = btnCancel;
 
+            ControlLook.Apply(inputForm);
             return inputForm.ShowDialog(owner) == DialogResult.OK ? txtPgn.Text.Trim() : null;
         }
     }

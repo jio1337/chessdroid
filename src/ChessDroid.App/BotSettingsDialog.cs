@@ -32,6 +32,7 @@ namespace ChessDroid
             _engineFileNames = engines;
             InitializeControls(engines, profiles, defaultEngine, drillMode);
             ApplyTheme(isDarkMode);
+            Views.ControlLook.Apply(this);
         }
 
         private void InitializeControls(string[] engines,
@@ -52,7 +53,7 @@ namespace ChessDroid
                 Text = "Target Elo:",
                 Location = new Point(15, 18),
                 Size = new Size(80, 20),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             nudElo = new NumericUpDown
@@ -63,7 +64,7 @@ namespace ChessDroid
                 Increment = 10,
                 Location = new Point(100, 15),
                 Size = new Size(155, 22),
-                Font = new Font("Courier New", 9F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
                 TextAlign = HorizontalAlignment.Right
             };
 
@@ -83,7 +84,7 @@ namespace ChessDroid
                     Location = new Point(i * (btnW + gap), 0),
                     Size = new Size(btnW, 26),
                     FlatStyle = FlatStyle.Flat,
-                    Font = new Font("Courier New", 7.5F),
+                    Font = new Font("Segoe UI", 7.5F),
                     Tag = elo
                 };
                 btn.Click += (s, _) => nudElo.Value = (int)((Button)s!).Tag!;
@@ -96,13 +97,13 @@ namespace ChessDroid
                 Text = "Engine",
                 Location = new Point(15, 83),
                 Size = new Size(240, 50),
-                Font = new Font("Courier New", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
             cmbEngine = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Courier New", 9F),
+                Font = new Font("Segoe UI", 9F),
                 Location = new Point(10, 18),
                 Size = new Size(220, 23),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
@@ -129,7 +130,7 @@ namespace ChessDroid
                 Text = "Play as",
                 Location = new Point(15, 143),
                 Size = new Size(240, 65),
-                Font = new Font("Courier New", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
             rbPlayWhite = new RadioButton
@@ -138,14 +139,14 @@ namespace ChessDroid
                 Location = new Point(15, 25),
                 Size = new Size(90, 25),
                 Checked = true,
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
             rbPlayBlack = new RadioButton
             {
                 Text = "Black",
                 Location = new Point(130, 25),
                 Size = new Size(90, 25),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             grpColor.Controls.Add(rbPlayWhite);
@@ -157,7 +158,7 @@ namespace ChessDroid
                 Text = "Type",
                 Location = new Point(15, 218),
                 Size = new Size(240, 65),
-                Font = new Font("Courier New", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
 
             rbFriendly = new RadioButton
@@ -166,14 +167,14 @@ namespace ChessDroid
                 Location = new Point(15, 25),
                 Size = new Size(95, 25),
                 Checked = true,
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
             rbChallenge = new RadioButton
             {
                 Text = "Challenge",
                 Location = new Point(120, 25),
                 Size = new Size(110, 25),
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
 
             grpType.Controls.Add(rbFriendly);
@@ -204,7 +205,7 @@ namespace ChessDroid
                 Location = new Point(55, btnY),
                 Size = new Size(80, 35),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
             btnStart.Click += (s, e) =>
             {
@@ -227,7 +228,7 @@ namespace ChessDroid
                 Location = new Point(145, btnY),
                 Size = new Size(80, 35),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
             btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
 
@@ -256,7 +257,6 @@ namespace ChessDroid
                 {
                     btn.BackColor = Color.FromArgb(60, 60, 65);
                     btn.ForeColor = Color.White;
-                    btn.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 105);
                 }
                 else if (c is NumericUpDown nud)
                 {
@@ -273,7 +273,6 @@ namespace ChessDroid
                         if (pc is Button pb)
                         {
                             pb.BackColor = Color.FromArgb(60, 60, 65);
-                            pb.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 105);
                         }
                     }
                 }

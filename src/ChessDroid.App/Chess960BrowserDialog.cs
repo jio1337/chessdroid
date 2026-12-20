@@ -122,7 +122,7 @@ namespace ChessDroid
                 SortMode = DataGridViewColumnSortMode.NotSortable,
                 DefaultCellStyle = new DataGridViewCellStyle
                 {
-                    Font = new Font("Courier New", 9f),
+                    Font = new Font("Consolas", 9f),
                     Alignment = DataGridViewContentAlignment.MiddleLeft,
                 },
             });
@@ -151,6 +151,7 @@ namespace ChessDroid
 
             AcceptButton = btnLoad;
             CancelButton = btnCancel;
+            Views.ControlLook.Apply(this);
         }
 
         private void PopulateGrid(IReadOnlyList<(int Pos, string Rank)> rows)

@@ -47,7 +47,7 @@ namespace ChessDroid
                 GridLines = false,
                 MultiSelect = false,
                 BorderStyle = BorderStyle.None,
-                Font = new Font("Consolas", 9F),
+                Font = new Font("Segoe UI", 9F),
                 HeaderStyle = ColumnHeaderStyle.Nonclickable
             };
             _listView.Columns.Add("White", 120);
@@ -75,7 +75,7 @@ namespace ChessDroid
                 Dock = DockStyle.Left,
                 Width = 320,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Font = new Font("Consolas", 8.5F)
+                Font = new Font("Segoe UI", 8.5F)
             };
 
             _btnClose = new Button
@@ -84,7 +84,7 @@ namespace ChessDroid
                 Size = new Size(80, 30),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
             _btnClose.Click += (s, e) => { CommitEdit(); DialogResult = DialogResult.Cancel; Close(); };
 
@@ -94,7 +94,7 @@ namespace ChessDroid
                 Size = new Size(80, 30),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F),
+                Font = new Font("Segoe UI", 9F),
                 Enabled = false
             };
             _btnDelete.Click += (s, e) => DeleteSelected();
@@ -105,7 +105,7 @@ namespace ChessDroid
                 Size = new Size(80, 30),
                 Dock = DockStyle.Right,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
                 Enabled = false
             };
             _btnOpen.Click += (s, e) => OpenSelected();
@@ -146,6 +146,7 @@ namespace ChessDroid
 
             ApplyTheme();
             PopulateList();
+            Views.ControlLook.Apply(this);
         }
 
         // ─── List management ───────────────────────────────────────────────
@@ -344,7 +345,6 @@ namespace ChessDroid
             var bg = Color.FromArgb(45, 45, 48);
             var panelBg = Color.FromArgb(30, 30, 35);
             var btnBg = Color.FromArgb(60, 60, 65);
-            var border = Color.FromArgb(100, 100, 105);
 
             BackColor = bg;
             ForeColor = Color.White;
@@ -362,7 +362,6 @@ namespace ChessDroid
                     if (pc is Button btn)
                     {
                         btn.BackColor = btnBg;
-                        btn.FlatAppearance.BorderColor = border;
                     }
                     else
                     {

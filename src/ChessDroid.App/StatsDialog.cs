@@ -27,12 +27,13 @@ namespace ChessDroid
         {
             _config  = config;
             _isDark  = Services.ThemeService.IsDarkTheme(theme);
-            _headerFont  = new Font("Courier New", 8.5f, FontStyle.Bold);
-            _dataFont    = new Font("Courier New", 9f);
-            _dimFont     = new Font("Courier New", 8.5f, FontStyle.Italic);
+            _headerFont  = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            _dataFont    = new Font("Segoe UI", 9f);
+            _dimFont     = new Font("Segoe UI", 8.5f, FontStyle.Italic);
             _headerColor = _isDark ? Color.FromArgb(200, 180, 100) : Color.FromArgb(60, 80, 140);
             _dimColor    = _isDark ? Color.FromArgb(130, 130, 135) : Color.FromArgb(130, 130, 130);
             BuildUI(_isDark);
+            Views.ControlLook.Apply(this);
         }
 
         private void BuildUI(bool isDark)

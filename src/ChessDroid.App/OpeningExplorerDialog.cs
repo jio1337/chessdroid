@@ -43,6 +43,7 @@ namespace ChessDroid
 
             ApplyTheme(isDark);
             PopulateGrid(_allEntries);
+            Views.ControlLook.Apply(this);
         }
 
         private void AdjustNameColumn()
@@ -223,7 +224,6 @@ namespace ChessDroid
             {
                 btn.BackColor = btnBg;
                 btn.ForeColor = fg;
-                btn.FlatAppearance.BorderColor = isDark ? Color.FromArgb(80, 80, 80) : SystemColors.ActiveBorder;
             }
         }
     }

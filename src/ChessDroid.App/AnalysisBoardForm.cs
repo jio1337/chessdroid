@@ -218,7 +218,7 @@ namespace ChessDroid
             boardControl.AnimationCompleted += (_, _) => _match.AnimationCompleted();
 
             // Engine info labels — overlay right side of material strips during engine matches
-            var infoLabelFont = new Font("Consolas", 8F);
+            var infoLabelFont = new Font("Segoe UI", 8.25F);
             // Player labels — overlay the right side of the material strips: engine name + Elo in
             // engine matches, the PGN's White/Black (+ Elo) for a loaded game.
             _lblBlackEngineInfo = new Label

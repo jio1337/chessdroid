@@ -20,6 +20,7 @@ namespace ChessDroid
             _engineFileNames = engines;
             InitializeControls(engines, profiles, defaultEngine);
             ApplyTheme(isDarkMode);
+            Views.ControlLook.Apply(this);
         }
 
         private void InitializeControls(string[] engines,
@@ -36,12 +37,12 @@ namespace ChessDroid
             var lblWhite = new Label
             {
                 Text = "White:", Location = new Point(15, 18),
-                Size = new Size(50, 20), Font = new Font("Courier New", 9F)
+                Size = new Size(50, 20), Font = new Font("Segoe UI", 9F)
             };
             var lblBlack = new Label
             {
                 Text = "Black:", Location = new Point(15, 55),
-                Size = new Size(50, 20), Font = new Font("Courier New", 9F)
+                Size = new Size(50, 20), Font = new Font("Segoe UI", 9F)
             };
 
             cmbWhite = BuildEngineCombo(engines, profiles, defaultEngine, new Point(70, 15));
@@ -54,7 +55,7 @@ namespace ChessDroid
             {
                 Text = "Start", Location = new Point(45, 110),
                 Size = new Size(80, 35), FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold)
             };
             btnStart.Click += (_, _) =>
             {
@@ -67,7 +68,7 @@ namespace ChessDroid
             {
                 Text = "Cancel", Location = new Point(145, 110),
                 Size = new Size(80, 35), FlatStyle = FlatStyle.Flat,
-                Font = new Font("Courier New", 9F)
+                Font = new Font("Segoe UI", 9F)
             };
             btnCancel.Click += (_, _) => { DialogResult = DialogResult.Cancel; Close(); };
 
@@ -82,9 +83,9 @@ namespace ChessDroid
             var cmb = new ComboBox
             {
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Courier New", 9F),
+                Font = new Font("Segoe UI", 9F),
                 Location = location,
-                Size = new Size(195, 23)
+                Size = new Size(179, 23)
             };
             int defaultIdx = 0;
             for (int i = 0; i < engines.Length; i++)
@@ -113,7 +114,6 @@ namespace ChessDroid
                 if (c is Button btn)
                 {
                     btn.BackColor = Color.FromArgb(60, 60, 65);
-                    btn.FlatAppearance.BorderColor = Color.FromArgb(100, 100, 105);
                 }
                 else if (c is ComboBox cmb)
                     cmb.BackColor = Color.FromArgb(60, 60, 65);

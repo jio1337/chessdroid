@@ -95,7 +95,7 @@ namespace ChessDroid
             StartPosition   = FormStartPosition.CenterParent;
             BackColor       = Color.FromArgb(25, 25, 25);
             ForeColor       = Color.FromArgb(220, 220, 220);
-            Font            = new Font("Courier New", 9f);
+            Font            = new Font("Segoe UI", 9f);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox     = false;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
@@ -106,7 +106,7 @@ namespace ChessDroid
             var title = new Label
             {
                 Text      = "⚔  Tournament Setup",
-                Font      = new Font("Courier New", 14f, FontStyle.Bold),
+                Font      = new Font("Segoe UI", 14f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(220, 180, 80),
                 AutoSize  = true,
                 Location  = new Point(20, 16)
@@ -132,7 +132,7 @@ namespace ChessDroid
             _pnlManualPairs = new Panel
             {
                 Location = new Point(20, 132),
-                Size     = new Size(420, 130),
+                Size     = new Size(314, 130),
                 Visible  = false
             };
 
@@ -145,10 +145,10 @@ namespace ChessDroid
                 int y   = row * 30;
                 var lbl = MakeLbl($"Match {row + 1}:", new Point(0, y + 5));
                 lbl.Width = 60;
-                _cmbWhite[row] = MakeEngineCombo(available, new Point(65, y));
-                _lblVs[row]    = MakeLbl("vs", new Point(215, y + 5));
+                _cmbWhite[row] = MakeEngineCombo(available, new Point(60, y));
+                _lblVs[row]    = MakeLbl("vs", new Point(177, y + 5));
                 _lblVs[row].Width = 20;
-                _cmbBlack[row] = MakeEngineCombo(available, new Point(240, y));
+                _cmbBlack[row] = MakeEngineCombo(available, new Point(199, y));
                 _pnlManualPairs.Controls.AddRange(
                     new Control[] { lbl, _cmbWhite[row], _lblVs[row], _cmbBlack[row] });
             }
@@ -184,7 +184,7 @@ namespace ChessDroid
 
             // Time control
             var lblTC = MakeLbl("Time Control:", new Point(20, 342));
-            lblTC.Font = new Font("Courier New", 9f, FontStyle.Bold);
+            lblTC.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
 
             _rbDepth    = MakeRadio("Depth",      new Point(20,  362), true);
             _rbMovetime = MakeRadio("Time/move",  new Point(100, 362), false);
@@ -263,7 +263,7 @@ namespace ChessDroid
                 BackColor = Color.FromArgb(60, 120, 60),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font      = new Font("Courier New", 10f, FontStyle.Bold),
+                Font      = new Font("Segoe UI", 10f, FontStyle.Bold),
                 Cursor    = Cursors.Hand
             };
             _btnStart.FlatAppearance.BorderSize = 0;
@@ -414,7 +414,7 @@ namespace ChessDroid
             _lblTournamentTitle = new Label
             {
                 Text      = "Tournament",
-                Font      = new Font("Courier New", 10f, FontStyle.Bold),
+                Font      = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(220, 180, 80),
                 AutoSize  = false,
                 Height    = 28,
@@ -428,7 +428,7 @@ namespace ChessDroid
                 BackColor = Color.FromArgb(120, 40, 40),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font      = new Font("Courier New", 9f),
+                Font      = new Font("Segoe UI", 9f),
                 Cursor    = Cursors.Hand
             };
             _btnStop.FlatAppearance.BorderSize = 0;
@@ -449,7 +449,7 @@ namespace ChessDroid
             var lblStand = new Label
             {
                 Text      = "Standings",
-                Font      = new Font("Courier New", 8.5f, FontStyle.Bold),
+                Font      = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(200, 200, 200),
                 AutoSize  = true,
                 Location  = new Point(8, 4)
@@ -464,7 +464,7 @@ namespace ChessDroid
                 ForeColor      = Color.FromArgb(210, 210, 210),
                 BorderStyle    = BorderStyle.None,
                 HeaderStyle    = ColumnHeaderStyle.Nonclickable,
-                Font           = new Font("Courier New", 8.5f),
+                Font           = new Font("Segoe UI", 8.5f),
                 Location       = new Point(8, 24),
                 Size           = new Size(600, 106)
             };
@@ -515,6 +515,7 @@ namespace ChessDroid
 
             Shown    += (_, _) => { if (available.Length >= 2) { _lstRREngines.SetItemChecked(0, true); _lstRREngines.SetItemChecked(1, true); } };
             FormClosing += TournamentForm_Closing;
+            Views.ControlLook.Apply(this);
         }
 
         // ── Start ────────────────────────────────────────────────────────────
@@ -1117,7 +1118,8 @@ namespace ChessDroid
             var c = new ComboBox
             {
                 Location      = loc,
-                Size          = new Size(145, 26),
+                Size          = new Size(114, 26),
+                DropDownWidth = 180,
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 BackColor     = Color.FromArgb(40, 40, 40),
                 ForeColor     = Color.FromArgb(220, 220, 220),

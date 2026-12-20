@@ -32,7 +32,7 @@ namespace ChessDroid
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             BackColor       = isDark ? Color.FromArgb(28, 28, 33) : Color.White;
             ForeColor       = isDark ? Color.FromArgb(220, 220, 220) : Color.Black;
-            Font            = new Font("Courier New", 9f);
+            Font            = new Font("Segoe UI", 9f);
 
             // ── Top label ────────────────────────────────────────────────────
             var pnlTop = new Panel
@@ -50,7 +50,7 @@ namespace ChessDroid
                 Dock      = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleLeft,
                 ForeColor = isDark ? Color.FromArgb(180, 180, 180) : Color.FromArgb(80, 80, 80),
-                Font      = new Font("Courier New", 8.5f)
+                Font      = new Font("Segoe UI", 8.5f)
             };
             pnlTop.Controls.Add(lblInfo);
 
@@ -153,7 +153,7 @@ namespace ChessDroid
                 ForeColor     = isDark ? Color.FromArgb(210, 210, 210) : Color.Black,
                 BorderStyle   = BorderStyle.None,
                 HeaderStyle   = ColumnHeaderStyle.Nonclickable,
-                Font          = new Font("Courier New", 8.5f)
+                Font          = new Font("Segoe UI", 8.5f)
             };
             _listView.Columns.Add("#",       38);
             _listView.Columns.Add("White",  155);
@@ -220,6 +220,7 @@ namespace ChessDroid
             AcceptButton = btnLoad;
             CancelButton = btnCancel;
             ActiveControl = txtSearch; // start typing straight away; Enter loads the top match
+            Views.ControlLook.Apply(this);
         }
 
         private void ConfirmSelection()

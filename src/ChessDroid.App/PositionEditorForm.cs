@@ -43,6 +43,7 @@ namespace ChessDroid
             LoadImages(templateSet, templatesPath);
             ApplyTheme(isDarkMode);
             LoadFen(initialFen);
+            Views.ControlLook.Apply(this);
         }
 
         private void BuildPalette()

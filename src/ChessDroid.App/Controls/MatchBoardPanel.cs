@@ -138,8 +138,8 @@ namespace ChessDroid.Controls
             BackColor = Color.FromArgb(30, 30, 30);
             Cursor = Cursors.Hand;
 
-            _fontBold    = new Font("Courier New", 8.5f, FontStyle.Bold);
-            _fontRegular = new Font("Courier New", 8f,   FontStyle.Regular);
+            _fontBold    = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            _fontRegular = new Font("Segoe UI", 8f,   FontStyle.Regular);
 
             _board = new ChessBoardControl
             {
@@ -164,7 +164,7 @@ namespace ChessDroid.Controls
                 ForeColor   = Color.FromArgb(210, 210, 210),
                 BorderStyle = BorderStyle.None,
                 ScrollBars  = RichTextBoxScrollBars.Vertical,
-                Font        = new Font("Courier New", 8f),
+                Font        = new Font("Segoe UI", 8f),
                 WordWrap    = false
             };
 

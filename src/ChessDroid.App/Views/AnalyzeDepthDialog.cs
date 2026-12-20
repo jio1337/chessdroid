@@ -10,7 +10,7 @@ namespace ChessDroid.Views
             Color fg    = isDark ? Color.White                 : Color.Black;
             Color btnBg = isDark ? Color.FromArgb(55, 55, 55) : SystemColors.ButtonFace;
 
-            using var fnt = new Font("Courier New", 9f);
+            using var fnt = new Font("Segoe UI", 9f);
 
             // Layout constants
             const int pad  = 10;
@@ -75,6 +75,7 @@ namespace ChessDroid.Views
             dlg.CancelButton = btnCancel;
             dlg.Controls.AddRange([lblInfo, numDepth, btnOk, btnCancel]);
 
+            ControlLook.Apply(dlg);
             return dlg.ShowDialog(owner) == DialogResult.OK ? (int)numDepth.Value : -1;
         }
     }

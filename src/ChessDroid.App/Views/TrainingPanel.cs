@@ -148,7 +148,7 @@ namespace ChessDroid.Views
 
             // Local font factory — every call returns a new instance (safe for WinForms disposal)
             Font F(float size, bool bold = false) =>
-                new Font("Courier New", size, bold ? FontStyle.Bold : FontStyle.Regular);
+                new Font("Segoe UI", size, bold ? FontStyle.Bold : FontStyle.Regular);
 
 
             // ── Start panel ───────────────────────────────────────────────────
