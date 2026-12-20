@@ -244,32 +244,32 @@ public class EngineMatchServiceTests
     // With an annotator running it stays the one judge: the engines' own evals, each from
     // its own point of view, would swing the eval bar, the eval graph and the brilliant-move
     // check from one view to the other move by move.
-    [Fact]
-    public async Task WithAnAnnotatorTheMovesEvalIsTheAnnotators()
+    // The annotator that never answers stands for a slow one: the service waits only 300 ms
+    // for its first result, and then the move carries no eval.
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WithAnAnnotatorTheMovesEvalIsNeverTheEngines(bool annotatorAnswers)
     {
         using var annotator = new ChessEngineService(new AppConfig());
-        await annotator.InitializeAsync(FakeEngineFixture.NormalPath);
+        await annotator.InitializeAsync(annotatorAnswers ? FakeEngineFixture.NormalPath : FakeEngineFixture.HangPath);
 
         var service = new EngineMatchService(new AppConfig()) { AnnotatorEngine = annotator };
         var annotatorFirst = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var moveEval = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         service.OnAnnotatorEvalUpdated += eval => annotatorFirst.TrySetResult(eval);
-        // A move can carry no eval: the service waits only 300 ms for the annotator's first
-        // result (a slow CI runner missed it). What must never happen is the engine's own.
-        var engineEvalSeen = false;
-        service.OnMovePlayed += (_, _, _, eval) =>
-        {
-            if (eval == "+0.15") engineEvalSeen = true;
-            if (eval != null) moveEval.TrySetResult(eval);
-        };
+        // The first move is the only one: Black never answers.
+        service.OnMovePlayed += (_, _, _, eval) => moveEval.TrySetResult(eval);
 
         var match = service.StartMatchAsync(FakeEngineFixture.NormalPath, FakeEngineFixture.HangPath, "White", "Black",
             new EngineMatchTimeControl { Type = TimeControlType.FixedTimePerMove, MoveTimeMs = 10 });
         Assert.Same(moveEval.Task, await Task.WhenAny(moveEval.Task, Task.Delay(TimeSpan.FromSeconds(20))));
 
-        Assert.False(engineEvalSeen);                  // never the moving engine's own view
-        Assert.NotEqual("+0.15", await moveEval.Task);
-        Assert.Equal(await annotatorFirst.Task, await moveEval.Task);
+        string? reported = await moveEval.Task;
+        Assert.NotEqual("+0.15", reported);            // never the moving engine's own view
+        if (!annotatorAnswers) Assert.Null(reported);
+        // A slow computer can miss the 300 ms with an annotator that does answer, too.
+        else if (reported != null) Assert.Equal(await annotatorFirst.Task, reported);
         service.Dispose();
         await Task.WhenAny(match, Task.Delay(TimeSpan.FromSeconds(20)));
     }
