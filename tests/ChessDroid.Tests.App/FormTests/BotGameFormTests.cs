@@ -14,6 +14,8 @@ public class BotGameFormTests
     private static readonly string[] FirstMoves = { "e2e4", "d2d4", "c2c4", "g1f3", "b1c3" };
     private const string BackRankMate = "7k/6pp/8/8/8/8/8/R5K1 w - - 0 1";   // Ra8#
 
+    private static readonly string[] MateAndVariation = { "Ra8#", "Ra7" };
+
     [EngineFact]
     public void TheBotRepliesTakeBackUndoesBothMovesAndStopEndsTheGame() => FormTestHost.Run(async d =>
     {
@@ -77,7 +79,7 @@ public class BotGameFormTests
         Assert.Equal("Ra8#", Assert.Single(d.MainLine()));
         Assert.Equal("Checkmate — Bot wins!", d.Status);
         Assert.Equal("♞", d.PlayBotButton);
-        Assert.False(d.BoardInteractive);
+        Assert.True(d.BoardInteractive);                       // back to analysis
         Assert.True(d.Enabled("New Game"));
     });
 
@@ -89,7 +91,13 @@ public class BotGameFormTests
         d.UserMove("a1a8");
         await FormDriver.WaitUntil(() => !d.BotActive, "the game to end");
         Assert.Equal("Checkmate — You win!", d.Status);
-        Assert.False(d.BoardInteractive);
+
+        // Going back and trying another move makes a variation (the board stayed locked).
+        Assert.True(d.BoardInteractive);
+        d.Click("Previous");
+        d.ClickMove("a1a7");
+        Assert.Equal("Ra7", d.CurrentSan);
+        Assert.Equal(MateAndVariation, d.StartChildren);
     });
 
     [EngineFact]

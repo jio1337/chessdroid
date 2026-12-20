@@ -192,7 +192,10 @@ namespace ChessDroid.Modes
             host.AppendConsole($"\n{result}\n");
             if (checkmate) board.TriggerParticles();
             host.PlayGameEndSound();
-            board.InteractionEnabled = false;
+            // Back to analysis: the board takes moves again, so the game can be gone through
+            // and other moves tried (the bot's last "thinking" switched it off). In the final
+            // position of a mate or stalemate there is no move to make anyway.
+            board.InteractionEnabled = true;
             host.ShowBotButton(playing: false);
             host.ApplyModeGating();
 

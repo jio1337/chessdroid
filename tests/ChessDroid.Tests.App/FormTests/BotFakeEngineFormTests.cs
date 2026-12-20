@@ -20,6 +20,8 @@ public sealed class BotFakeEngineFormTests
         d.UseEngines(DrillFormTests.FakeEngines("fakeuciengine", engine), engine + ".exe");
     }
 
+    private static readonly string[] GameMoveAndVariation = { "e4", "d4" };
+
     [Fact]
     public void PlayBotStartsANewGameFromTheStart() => FormTestHost.Run(async d =>
     {
@@ -86,8 +88,10 @@ public sealed class BotFakeEngineFormTests
         Assert.True(d.Enabled("New Game"));                    // the toolbar is back
     });
 
+    // The board stayed locked after the game: going back through it and trying another move
+    // did nothing, until Take Back or New Game.
     [Fact]
-    public void AGameTheEngineEndsLocksTheBoard() => FormTestHost.Run(async d =>
+    public void AfterAGameEndsTheBoardTakesMovesForVariations() => FormTestHost.Run(async d =>
     {
         UseFakeEngine(d, "fakeuciengine-nullmove");
         await d.ClickPlayBotAsync();
@@ -95,7 +99,12 @@ public sealed class BotFakeEngineFormTests
         await FormDriver.WaitUntil(() => !d.BotActive, "the game to end", 30);
         Assert.Equal("Bot error — engine timed out or crashed", d.Status);
         Assert.Contains("Bot error — engine timed out or crashed", d.AnalysisText, StringComparison.Ordinal);
-        Assert.False(d.BoardInteractive);
+        Assert.True(d.BoardInteractive);
         Assert.Equal("♞", d.PlayBotButton);
+
+        d.Click("Previous");
+        d.ClickMove("d2d4");                                   // with the mouse, as a user does
+        Assert.Equal("d4", d.CurrentSan);
+        Assert.Equal(GameMoveAndVariation, d.StartChildren);   // a variation beside the game's move
     });
 }

@@ -999,6 +999,30 @@ internal sealed class FormDriver
     /// <summary>Plays a move on the board as the user would (drag/click).</summary>
     public void UserMove(string uci) { Board.MakeMove(uci); Application.DoEvents(); }
 
+    /// <summary>
+    /// Plays <paramref name="uci"/> by clicking its two squares with the mouse: unlike
+    /// <see cref="UserMove"/>, refused when the board takes no moves.
+    /// </summary>
+    public void ClickMove(string uci)
+    {
+        var board = Board;
+        int square = Math.Min(board.Width, board.Height) / 8;
+        foreach (var at in new[] { uci[..2], uci[2..4] })
+        {
+            int col = at[0] - 'a', row = '8' - at[1];              // from White's side
+            if (board.IsFlipped) { col = 7 - col; row = 7 - row; }
+            int x = (board.Width - 8 * square) / 2 + col * square + square / 2;
+            int y = (board.Height - 8 * square) / 2 + row * square + square / 2;
+            var lParam = (IntPtr)((y << 16) | x);
+            SendMessage(board.Handle, 0x0201, (IntPtr)1, lParam);   // WM_LBUTTONDOWN (MK_LBUTTON)
+            SendMessage(board.Handle, 0x0202, IntPtr.Zero, lParam); // WM_LBUTTONUP
+            Application.DoEvents();
+        }
+    }
+
+    /// <summary>The moves (SAN) played from the start position: the game's first move and its variations.</summary>
+    public IReadOnlyList<string> StartChildren => Tree.Root.Children.Select(c => c.SanMove ?? "").ToList();
+
     /// <summary>Waits (pumping messages) until <paramref name="done"/> holds; fails after <paramref name="seconds"/>.</summary>
     public static async Task WaitUntil(Func<bool> done, string what, int seconds = 20)
     {
