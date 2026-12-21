@@ -29,7 +29,7 @@ namespace ChessDroid.Views
         /// <summary>Styles one control, once; the kinds that need nothing are left alone.</summary>
         public static void Style(Control c)
         {
-            if (c is not (ButtonBase or ComboBox or GroupBox or TextBox or ListBox) || Styled.TryGetValue(c, out _)) return;
+            if (c is not (ButtonBase or ComboBox or GroupBox or TextBox or ListBox or NumericUpDown) || Styled.TryGetValue(c, out _)) return;
             object state = c;
             switch (c)
             {
@@ -37,6 +37,7 @@ namespace ChessDroid.Views
                 case CheckBox or RadioButton: c.Paint += PaintDisabledCheckText; break;
                 case ComboBox { DropDownStyle: ComboBoxStyle.DropDownList } box: state = new DropDownPainter(box); break;
                 case GroupBox g: g.Paint += PaintFrame; break;
+                case NumericUpDown n: StyleArrows(n); state = new NumberBoxFrame(n); break;
                 case TextBox { BorderStyle: BorderStyle.Fixed3D } t: t.BorderStyle = BorderStyle.FixedSingle; break;
                 case ListBox { BorderStyle: BorderStyle.Fixed3D } l: l.BorderStyle = BorderStyle.FixedSingle; break;
             }
@@ -80,6 +81,37 @@ namespace ChessDroid.Views
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
+        // Windows draws a number box's arrows near-white whatever its colours.
+        private static void StyleArrows(NumericUpDown n)
+        {
+            var arrows = n.Controls[0];
+            arrows.Paint += (_, e) =>
+            {
+                var g = e.Graphics;
+                g.Clear(n.BackColor);
+                int half = arrows.Height / 2;
+                var mouse = arrows.PointToClient(Cursor.Position);
+                if (n.Enabled && arrows.ClientRectangle.Contains(mouse))
+                    using (var lit = new SolidBrush(Shift(n.BackColor, Pressed)))
+                        g.FillRectangle(lit, 0, mouse.Y < half ? 0 : half, arrows.Width, half);
+                var fore = n.Enabled ? n.ForeColor : Dim(n.ForeColor, n.BackColor);
+                DrawChevron(g, fore, arrows.Width / 2, half / 2, up: true);
+                DrawChevron(g, fore, arrows.Width / 2, half + half / 2, up: false);
+            };
+            // Only the text field inside reports the box's colour changes.
+            var field = n.Controls[1];
+            field.BackColorChanged += (_, _) => arrows.Invalidate();
+            field.ForeColorChanged += (_, _) => arrows.Invalidate();
+        }
+
+        private static void DrawChevron(Graphics g, Color color, int x, int y, bool up, int size = 3)
+        {
+            int tip = up ? -1 : 1;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using var pen = new Pen(color, 1.3f);
+            g.DrawLines(pen, new[] { new PointF(x - size, y - tip * size / 2f), new PointF(x, y + tip * size / 2f), new PointF(x + size, y - tip * size / 2f) });
+        }
+
         private static void PaintFrame(object? sender, PaintEventArgs e)
         {
             if (sender is not GroupBox g) return;
@@ -90,6 +122,35 @@ namespace ChessDroid.Views
                 e.Graphics.DrawRectangle(pen, 0, top, g.Width - 1, g.Height - top - 1);
             if (g.Text.Length > 0)
                 TextRenderer.DrawText(e.Graphics, g.Text, g.Font, new Point(7, 0), g.ForeColor, g.BackColor);
+        }
+
+        /// <summary>
+        /// Draws a number box's frame in a shade of its own colour, over the near-white one it
+        /// draws last (after its Paint event).
+        /// </summary>
+        private sealed class NumberBoxFrame : NativeWindow
+        {
+            private const int WM_PAINT = 0x000F, WM_PRINTCLIENT = 0x0318;
+            private readonly NumericUpDown _box;
+
+            public NumberBoxFrame(NumericUpDown box)
+            {
+                _box = box;
+                if (box.IsHandleCreated) AssignHandle(box.Handle);
+                box.HandleCreated += (_, _) => AssignHandle(box.Handle);
+                box.HandleDestroyed += (_, _) => ReleaseHandle();
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                base.WndProc(ref m);
+                if (m.Msg is not (WM_PAINT or WM_PRINTCLIENT)) return;
+                using var g = m.Msg == WM_PAINT ? Graphics.FromHwnd(Handle) : Graphics.FromHdc(m.WParam);
+                var area = new Rectangle(0, 0, _box.ClientSize.Width - 1, _box.ClientSize.Height - 1);
+                using (var inner = new Pen(_box.BackColor)) g.DrawRectangle(inner, Rectangle.Inflate(area, -1, -1));
+                using var frame = new Pen(Shift(_box.BackColor, Border));
+                g.DrawRectangle(frame, area);
+            }
         }
 
         /// <summary>
@@ -153,12 +214,7 @@ namespace ChessDroid.Views
                     g.DrawRectangle(pen, 0, 0, area.Width - 1, area.Height - 1);
 
                 const int arrow = 18;
-                int x = area.Right - arrow / 2 - 1, y = area.Height / 2;
-                using (var pen = new Pen(fore, 1.5f))
-                {
-                    g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-                    g.DrawLines(pen, new[] { new PointF(x - 4, y - 2), new PointF(x, y + 2), new PointF(x + 4, y - 2) });
-                }
+                DrawChevron(g, fore, area.Right - arrow / 2 - 1, area.Height / 2, up: false, size: 4);
                 var text = new Rectangle(3, 0, area.Width - arrow - 3, area.Height);
                 TextRenderer.DrawText(g, box.GetItemText(box.SelectedItem), box.Font, text, fore,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis

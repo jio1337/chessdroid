@@ -78,6 +78,35 @@ public class ControlLookTests
         Assert.Equal(box.BackColor.ToArgb(), picture.GetPixel(60, box.Height / 2).ToArgb());
     });
 
+    // Windows draws a number box's frame and arrows near-white whatever its colours.
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void ANumberBoxIsPaintedInItsOwnColours(string theme) => OnUiThread(() =>
+    {
+        Application.EnableVisualStyles();
+        using var box = new NumericUpDown { Width = 80 };
+        Theming.Apply(box, ThemeService.GetColorScheme("Light"));
+        Theming.Apply(box, ThemeService.GetColorScheme(theme));   // the arrows follow a change too
+        using var picture = Render(box);
+        Assert.Equal(ControlLook.Shift(box.BackColor, 0.16f).ToArgb(), picture.GetPixel(40, 0).ToArgb());
+        Assert.Equal(box.BackColor.ToArgb(), picture.GetPixel(box.Width - 4, 3).ToArgb());
+    });
+
+    // A number box doesn't report its own colour changes, so its arrows kept the old theme's.
+    [Fact]
+    public void ANumberBoxsArrowsAreRepaintedWhenTheThemeChanges() => OnUiThread(() =>
+    {
+        using var form = new Form { StartPosition = FormStartPosition.Manual, Location = new Point(-4000, -4000), ShowInTaskbar = false };
+        var box = new NumericUpDown();
+        form.Controls.Add(box);
+        Theming.Apply(form, ThemeService.GetColorScheme("Miami"));
+        form.Show();
+        bool repainted = false;
+        box.Controls[0].Invalidated += (_, _) => repainted = true;
+        Theming.Apply(form, ThemeService.GetColorScheme("Dark"));
+        Assert.True(repainted);
+    });
+
     // Disabled text was almost black: unreadable on a dark button.
     [Fact]
     public void ADisabledButtonsTextIsReadableInTheDarkTheme() => OnUiThread(() =>
