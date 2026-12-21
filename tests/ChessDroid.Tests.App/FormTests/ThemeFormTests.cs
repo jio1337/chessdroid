@@ -55,6 +55,20 @@ public class ThemeFormTests
         Assert.True(InPanel(d.MatchControl("cmbMatchVariant")).Bottom < InPanel(d.MatchControl("chkFromPosition")).Top);
     });
 
+    // The eval graph kept a fixed near-black background: a black box in Miami, Nord, Dracula...
+    [Theory]
+    [InlineData("Miami")]
+    [InlineData("Light")]
+    public void TheEvalGraphTakesTheThemesBackground(string theme) => FormTestHost.Run(d =>
+    {
+        d.SetTheme(theme);
+        var graph = d.AllControls().Single(c => c.Name == "evalGraph");
+        using var picture = new Bitmap(graph.Width, graph.Height);
+        graph.DrawToBitmap(picture, new Rectangle(Point.Empty, graph.Size));
+        Assert.Equal(ThemeService.GetColorScheme(theme).FormBackColor.ToArgb(),
+                     picture.GetPixel(graph.Width / 2, graph.Height / 4).ToArgb());   // no game: empty above the centre line
+    });
+
     private static HashSet<int> SchemeColors(string theme)
         => typeof(ColorScheme).GetProperties()
             .Where(p => p.PropertyType == typeof(Color))

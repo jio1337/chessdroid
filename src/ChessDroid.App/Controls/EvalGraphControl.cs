@@ -44,8 +44,14 @@ namespace ChessDroid.Controls
             _whiteAdvBrush = new SolidBrush(_isDarkMode ? Color.FromArgb(195, 195, 195) : Color.FromArgb(225, 225, 225));
             _blackAdvBrush = new SolidBrush(_isDarkMode ? Color.FromArgb(55, 55, 55)  : Color.FromArgb(90, 90, 90));
             _linePen       = new Pen(_isDarkMode ? Color.FromArgb(140, 140, 140) : Color.FromArgb(100, 100, 100), 1.5f);
-            _centerLinePen = new Pen(_isDarkMode ? Color.FromArgb(70, 70, 70)    : Color.FromArgb(155, 155, 155), 1f);
-            _borderPen     = new Pen(_isDarkMode ? Color.FromArgb(60, 60, 60)    : Color.FromArgb(180, 180, 180));
+            _centerLinePen = new Pen(Views.ControlLook.Shift(BackColor, 0.22f), 1f);
+            _borderPen     = new Pen(Views.ControlLook.Shift(BackColor, 0.16f));
+        }
+
+        protected override void OnBackColorChanged(EventArgs e)
+        {
+            base.OnBackColorChanged(e);
+            RebuildThemeResources();
         }
 
         public void SetData(MoveTree? tree, MoveNode? currentNode, bool isDarkMode)
@@ -66,8 +72,7 @@ namespace ChessDroid.Controls
             var g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
-            Color bg = _isDarkMode ? Color.FromArgb(28, 28, 28) : Color.FromArgb(245, 245, 245);
-            g.Clear(bg);
+            g.Clear(BackColor);   // the theme's (Views/Theming.cs)
 
             _nodePositions.Clear();
 

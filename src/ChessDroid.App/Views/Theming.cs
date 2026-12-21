@@ -96,6 +96,9 @@ namespace ChessDroid.Views
                     Paint(c, s.GroupBoxBackColor, s.TextColor);
                     ApplyToChildren(c, s, overlay);
                     break;
+                case Controls.EvalGraphControl:
+                    c.BackColor = s.FormBackColor;
+                    break;
                 case Panel or SplitContainer or UserControl:
                     if (overlay && c is Panel) c.BackColor = Color.Transparent;
                     ApplyToChildren(c, s, overlay);
