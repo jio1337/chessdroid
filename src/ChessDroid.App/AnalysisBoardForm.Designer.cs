@@ -599,7 +599,7 @@ namespace ChessDroid
             grpEngineMatch.Font = new Font("Segoe UI", 9F, FontStyle.Bold, GraphicsUnit.Point, 0);
             grpEngineMatch.Location = new Point(5, 25);
             grpEngineMatch.Name = "grpEngineMatch";
-            grpEngineMatch.Size = new Size(337, 375);
+            grpEngineMatch.Size = new Size(337, 356);
             grpEngineMatch.TabIndex = 2;
             grpEngineMatch.TabStop = false;
             grpEngineMatch.Text = "Engine Match";
@@ -610,7 +610,7 @@ namespace ChessDroid
             lblAnalysis.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
             lblAnalysis.Location = new Point(5, 5);
             lblAnalysis.Name = "lblAnalysis";
-            lblAnalysis.Size = new Size(337, 20);
+            lblAnalysis.Size = new Size(337, 25);
             lblAnalysis.TabIndex = 0;
             lblAnalysis.Text = "Engine Analysis";
             // 

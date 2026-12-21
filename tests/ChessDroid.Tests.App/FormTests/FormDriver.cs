@@ -502,6 +502,10 @@ internal sealed class FormDriver
 
     private ChessDroid.Views.MatchPanel Panel => Get<ChessDroid.Views.MatchPanel>("grpEngineMatch");
 
+    /// <summary>A control of the Engine Match panel by its field name.</summary>
+    public Control MatchControl(string field)
+        => (Control)typeof(ChessDroid.Views.MatchPanel).GetField(field, Flags)!.GetValue(Panel)!;
+
     public void StartMatch() => Panel.btnStartMatch.PerformClick();
     public void StopMatch() => Panel.btnStopMatch.PerformClick();
     /// <summary>Disposes the match controller, as closing the window does.</summary>

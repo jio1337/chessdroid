@@ -32,6 +32,29 @@ public class ThemeFormTests
         Assert.Equal(dark.TextColor.ToArgb(), box.ForeColor.ToArgb());
     });
 
+    // "Variant:" sat to the right, in the middle of the check boxes, lined up with nothing.
+    [Fact]
+    public void TheEngineMatchFieldsLineUpInOneColumn() => FormTestHost.Run(d =>
+    {
+        var rows = new (string label, string field)[]
+        {
+            ("lblWhiteEngine", "cmbWhiteEngine"), ("lblBlackEngine", "cmbBlackEngine"),
+            ("lblTimeControl", "cmbTimeControlType"), ("lblMatchVariant", "cmbMatchVariant"), ("lblGames", "numGames"),
+        };
+        Rectangle InPanel(Control c) => c.Parent is Panel inner && c.Parent.Name == "pnlTimeParams"
+            ? new Rectangle(c.Left + inner.Left, c.Top + inner.Top, c.Width, c.Height) : c.Bounds;
+        int depth = InPanel(d.MatchControl("numDepth")).Left;       // inside the time control's own panel
+        foreach (var (label, field) in rows)
+        {
+            Assert.Equal(InPanel(d.MatchControl(rows[0].label)).Left, InPanel(d.MatchControl(label)).Left);
+            Assert.Equal(depth, InPanel(d.MatchControl(field)).Left);
+            Assert.InRange(InPanel(d.MatchControl(label)).Top - InPanel(d.MatchControl(field)).Top, 0, 4);   // on its field's row
+        }
+        var ys = rows.Select(r => InPanel(d.MatchControl(r.field)).Top).ToList();
+        Assert.Equal(ys.OrderBy(y => y), ys);                        // top to bottom in this order
+        Assert.True(InPanel(d.MatchControl("cmbMatchVariant")).Bottom < InPanel(d.MatchControl("chkFromPosition")).Top);
+    });
+
     private static HashSet<int> SchemeColors(string theme)
         => typeof(ColorScheme).GetProperties()
             .Where(p => p.PropertyType == typeof(Color))
